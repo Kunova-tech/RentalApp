@@ -15,43 +15,38 @@
   z-index: 1;
 }
 
+/* The page card lines up with the sidebar: same top and bottom edge */
 .app__main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 6px 4px 16px;
+  gap: 16px;
 }
 
-/* ---------- Top bar ---------- */
+/* ---------- Top bar (phones only: ☰ button + page name) ----------
+   On larger screens the sidebar already shows where you are, so the bar is
+   hidden visually but its heading stays available to screen readers. */
 
 .app__topbar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 56px;
-}
-
-.app__heading {
-  min-width: 0;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .app__title {
+  min-width: 0;
   margin: 0;
-  font-size: 34px;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   color: var(--text-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.app__subtitle {
-  margin: 4px 0 0;
-  font-size: 16px;
-  color: var(--text-muted);
 }
 
 .app__icon-btn {
@@ -84,8 +79,22 @@
 
 .app__content {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* Desktop and tablet: the page is exactly one screen tall, so the card's top
+   and bottom always line up with the sidebar. Long lists scroll inside the
+   card instead of stretching the page. */
+@media (min-width: 641px) {
+  .app {
+    height: 100svh;
+  }
+
+  .app__main {
+    min-height: 0;
+  }
 }
 
 /* ---------- Phone ---------- */
@@ -95,16 +104,20 @@
     padding: 12px;
   }
 
+  .app__topbar {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 48px;
+  }
+
   .app__menu-btn {
     display: grid;
-  }
-
-  .app__title {
-    font-size: 24px;
-  }
-
-  .app__subtitle {
-    display: none;
   }
 
   .app__scrim {

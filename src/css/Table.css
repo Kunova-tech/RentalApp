@@ -180,6 +180,10 @@
   color: var(--text-strong);
   background: linear-gradient(180deg, #eef4ff, #e6efff);
   border-bottom: 1px solid rgba(203, 216, 240, 0.9);
+  /* Header stays in view when the list scrolls inside the card */
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .data-table td {

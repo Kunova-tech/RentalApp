@@ -111,10 +111,9 @@ export default function AppLayout() {
             <MenuIcon />
           </button>
 
-          <div className="app__heading">
-            <h1 className="app__title">{title}</h1>
-            <p className="app__subtitle">{t('login.title')}</p>
-          </div>
+          {/* Shown on phones next to ☰; on larger screens it stays hidden
+              but is still read out by screen readers */}
+          <h1 className="app__title">{title}</h1>
         </header>
 
         <main className="app__content">
