@@ -1,0 +1,165 @@
+/* Right-side panel over the page; a bottom sheet on phones */
+
+.side-panel__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(13, 27, 76, 0.22);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: side-panel-fade 0.25s ease;
+}
+
+.side-panel {
+  position: fixed;
+  z-index: 50;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(520px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(13, 27, 76, 0.25);
+  animation: side-panel-in 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Header: blue icon, title and note on a soft blue wash, divider below */
+.side-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 24px 20px;
+  border-bottom: 1px solid rgba(221, 229, 242, 0.9);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(82, 160, 255, 0.16), transparent 60%),
+    linear-gradient(180deg, #f5f9ff, #fff);
+}
+
+.side-panel__icon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: #fff;
+  background: linear-gradient(145deg, #4a9bff, #1f6bff);
+  box-shadow:
+    0 10px 22px rgba(31, 107, 255, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.side-panel__titles {
+  min-width: 0;
+}
+
+.side-panel__head h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.2;
+  color: var(--text-strong);
+}
+
+.side-panel__head p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.side-panel__close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0 -6px 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-placeholder);
+  cursor: pointer;
+}
+
+.side-panel__close:hover {
+  background: rgba(31, 107, 255, 0.08);
+  color: var(--primary);
+}
+
+.side-panel__close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.side-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px 8px;
+}
+
+.side-panel__foot {
+  padding: 16px 24px 20px;
+  border-top: 1px solid rgba(221, 229, 242, 0.9);
+  background: #fff;
+}
+
+@keyframes side-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes side-panel-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .side-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 92svh;
+    border-radius: 24px 24px 0 0;
+    animation-name: side-panel-up;
+  }
+
+  .side-panel__head {
+    padding: 18px 18px 16px;
+  }
+
+  .side-panel__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+  }
+
+  .side-panel__body {
+    padding: 16px 16px 8px;
+  }
+
+  .side-panel__foot {
+    padding: 12px 18px 18px;
+  }
+
+  @keyframes side-panel-up {
+    from {
+      opacity: 0;
+      transform: translateY(40px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-panel,
+  .side-panel__overlay {
+    animation: none;
+  }
+}

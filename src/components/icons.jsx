@@ -247,3 +247,50 @@ export function MoreIcon(props) {
     </svg>
   )
 }
+
+export function CloseIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}
+
+export function AlertIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5h.01" />
+    </svg>
+  )
+}
+
+export function CheckCircleIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5l2.8 2.8L16 10" />
+    </svg>
+  )
+}
+
+export function UserPlusIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="10" cy="8" r="3.8" />
+      <path d="M3 20c.9-3.6 3.6-5.6 7-5.6 1.5 0 2.9.4 4 1.1" />
+      <path d="M18.5 14.5v6M15.5 17.5h6" />
+    </svg>
+  )
+}
+
+export function BuildingIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="4" y="3.5" width="11" height="17" rx="1.8" />
+      <path d="M15 9h3.2A1.8 1.8 0 0 1 20 10.8v9.7H15" />
+      <path d="M7.5 7.5h1M10.5 7.5h1M7.5 11h1M10.5 11h1M7.5 14.5h1M10.5 14.5h1" />
+      <path d="M8.5 20.5v-3h2v3" />
+    </svg>
+  )
+}

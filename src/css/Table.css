@@ -499,9 +499,18 @@ th[aria-sort='descending'] .sort-btn svg {
     flex-basis: 100%;
   }
 
-  .data-toolbar .btn__label,
   .data-toolbar__count {
     display: none;
+  }
+
+  /* Icon-only on phones; the text stays for screen readers */
+  .data-toolbar .btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   /* Fixed columns so long names shorten with "…" instead of widening the table */

@@ -1,18 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import Pagination from '../components/Pagination'
 import RowMenu from '../components/RowMenu'
 import SearchBox from '../components/SearchBox'
 import TableState from '../components/TableState'
+import Toast from '../components/Toast'
 import { FilterIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '../components/icons'
 import { useLanguage } from '../js/context'
 import { DEMO_CUSTOMERS } from '../js/demoCustomers'
 import '../css/Table.css'
 import '../css/CustomerPage.css'
+import AddCustomerPanel from './AddCustomerPanel'
 
 const PAGE_SIZE = 8
 
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
-const STATUS_BADGE = { active: 'badge--green', overdue: 'badge--orange', inactive: 'badge--grey' }
+const STATUS_BADGE = {
+  active: 'badge--green',
+  overdue: 'badge--orange',
+  inactive: 'badge--grey',
+}
 
 // First letters of the first two words, e.g. "Tan Wei Ming" → "TW"
 function initials(name) {
@@ -28,10 +34,7 @@ function initials(name) {
 // Header cell that can be clicked to sort; shows the arrow when it is the active column
 function SortHeader({ col, label, sort, onSort, className = '' }) {
   return (
-    <th
-      className={className}
-      aria-sort={sort.key === col ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
-    >
+    <th className={className} aria-sort={sort.key === col ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
       <button type="button" className="sort-btn" onClick={() => onSort(col)}>
         {label}
         <SortIcon />
@@ -41,12 +44,15 @@ function SortHeader({ col, label, sort, onSort, className = '' }) {
 }
 
 // Design only: search, sort and pages work on the demo list in the browser.
-// Buttons (Filter, Add customer, row menu) do nothing yet.
+// Add customer opens the form panel; Filter and the row menu do nothing yet.
 export default function CustomerPage() {
   const { t, lang } = useLanguage()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState({ key: 'name', dir: 1 })
   const [page, setPage] = useState(1)
+  const [adding, setAdding] = useState(false)
+  const [toast, setToast] = useState('')
+  const hideToast = useCallback(() => setToast(''), [])
 
   const customers = DEMO_CUSTOMERS
 
@@ -82,7 +88,7 @@ export default function CustomerPage() {
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }))
 
   const addButton = (
-    <button type="button" className="btn btn--primary">
+    <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
       <PlusIcon width={18} height={18} />
       <span className="btn__label">{t('customer.add')}</span>
     </button>
@@ -121,9 +127,21 @@ export default function CustomerPage() {
                 <SortHeader col="name" label={t('customer.col.customer')} sort={sort} onSort={sortBy} />
                 <th className="col-p3">{t('customer.col.type')}</th>
                 <th className="col-p3">{t('customer.col.contact')}</th>
-                <SortHeader col="rentals" label={t('customer.col.rentals')} sort={sort} onSort={sortBy} className="num col-p2" />
+                <SortHeader
+                  col="rentals"
+                  label={t('customer.col.rentals')}
+                  sort={sort}
+                  onSort={sortBy}
+                  className="num col-p2"
+                />
                 <th className="status-col">{t('customer.col.status')}</th>
-                <SortHeader col="joined" label={t('customer.col.joined')} sort={sort} onSort={sortBy} className="col-p3" />
+                <SortHeader
+                  col="joined"
+                  label={t('customer.col.joined')}
+                  sort={sort}
+                  onSort={sortBy}
+                  className="col-p3"
+                />
                 <th className="menu-col">
                   <span className="visually-hidden">{t('table.actions')}</span>
                 </th>
@@ -183,26 +201,39 @@ export default function CustomerPage() {
   }
 
   return (
-    <section className="data-card" aria-label={t('nav.customer')}>
-      <div className="data-toolbar">
-        <SearchBox
-          value={query}
-          onChange={search}
-          placeholder={t('customer.search')}
-          label={t('customer.searchLabel')}
-        />
-        <button type="button" className="btn">
-          <FilterIcon width={18} height={18} />
-          <span className="btn__label">{t('table.filter')}</span>
-        </button>
-        {/* Announced to screen readers when the search changes the count */}
-        <span className="data-toolbar__count" role="status" aria-live="polite">
-          {list.length === 1 ? t('customer.countOne') : t('customer.count', { count: list.length })}
-        </span>
-        {addButton}
-      </div>
+    <>
+      <section className="data-card" aria-label={t('nav.customer')}>
+        <div className="data-toolbar">
+          <SearchBox
+            value={query}
+            onChange={search}
+            placeholder={t('customer.search')}
+            label={t('customer.searchLabel')}
+          />
+          <button type="button" className="btn">
+            <FilterIcon width={18} height={18} />
+            <span className="btn__label">{t('table.filter')}</span>
+          </button>
+          {/* Announced to screen readers when the search changes the count */}
+          <span className="data-toolbar__count" role="status" aria-live="polite">
+            {list.length === 1 ? t('customer.countOne') : t('customer.count', { count: list.length })}
+          </span>
+          {addButton}
+        </div>
 
-      {body}
-    </section>
+        {body}
+      </section>
+
+      {/* Outside the card: its blur effect would otherwise pin these to the card */}
+      <AddCustomerPanel
+        open={adding}
+        onClose={() => setAdding(false)}
+        onSaved={(name) => {
+          setAdding(false)
+          setToast(t('addCustomer.saved', { name }))
+        }}
+      />
+      <Toast message={toast} onDone={hideToast} />
+    </>
   )
 }

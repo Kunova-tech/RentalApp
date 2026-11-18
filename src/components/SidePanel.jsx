@@ -1,0 +1,89 @@
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { useLanguage } from '../js/context'
+import { CloseIcon } from './icons'
+import '../css/SidePanel.css'
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+
+// Panel that slides in from the right over the page (a bottom sheet on phones).
+// Keyboard: focus moves into the panel and stays there; Escape asks to close;
+// when it closes, focus goes back to the button that opened it.
+export default function SidePanel({
+  open,
+  title,
+  subtitle,
+  icon: Icon,
+  onRequestClose,
+  footer,
+  children,
+  initialFocusRef,
+}) {
+  const { t } = useLanguage()
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement
+    // The panel is already in the page when this runs, so focus it right away
+    const target = initialFocusRef?.current ?? panelRef.current?.querySelector(FOCUSABLE)
+    target?.focus()
+    return () => opener?.focus?.()
+  }, [open, initialFocusRef])
+
+  if (!open) return null
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      onRequestClose()
+      return
+    }
+    if (e.key !== 'Tab') return
+    // Keep Tab inside the panel
+    const items = [...panelRef.current.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null)
+    if (!items.length) return
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+
+  return createPortal(
+    <>
+      <div className="side-panel__overlay" onClick={onRequestClose} />
+      <aside
+        ref={panelRef}
+        className="side-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="side-panel-title"
+        onKeyDown={onKeyDown}
+      >
+        <header className="side-panel__head">
+          {Icon && (
+            <span className="side-panel__icon" aria-hidden="true">
+              <Icon width={24} height={24} />
+            </span>
+          )}
+          <div className="side-panel__titles">
+            <h2 id="side-panel-title">{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={onRequestClose}>
+            <CloseIcon width={22} height={22} />
+          </button>
+        </header>
+        <div className="side-panel__body">{children}</div>
+        {footer && <footer className="side-panel__foot">{footer}</footer>}
+      </aside>
+    </>,
+    document.body,
+  )
+}
