@@ -1,3 +1,20 @@
+:root {
+  --primary: #1f6bff;
+  --primary-dark: #1557e6;
+  --text-strong: #0d1b4c;
+  --text: #3d4766;
+  --text-muted: #4b5675;
+  --text-placeholder: #7a869f;
+  --border: #dde5f2;
+  --border-strong: #c3cde0;
+
+  font-family: Inter, 'SF Pro Display', system-ui, -apple-system, 'Segoe UI', Roboto,
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 *,
 *::before,
 *::after {
@@ -6,5 +23,17 @@
 
 body {
   margin: 0;
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Hidden on screen, still read by screen readers */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

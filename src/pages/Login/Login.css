@@ -1,0 +1,626 @@
+/* ---------- Page and background ---------- */
+
+/* Page = top bar, centred card, footer — stacked top to bottom */
+.login {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding: 24px clamp(20px, 4vw, 48px) 28px;
+  overflow: hidden;
+  background: #eef3ff;
+}
+
+.login__bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Aurora: big blurred glows drifting slowly */
+.login__blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.75;
+  animation: login-drift 18s ease-in-out infinite alternate;
+}
+
+.login__blob--1 {
+  width: max(46vw, 420px);
+  height: max(46vw, 420px);
+  left: -12vw;
+  top: -16vw;
+  background: #7fb0ff;
+}
+
+.login__blob--2 {
+  width: max(40vw, 380px);
+  height: max(40vw, 380px);
+  right: -10vw;
+  bottom: -18vw;
+  background: #6fd6ff;
+  animation-delay: -6s;
+}
+
+.login__blob--3 {
+  width: max(26vw, 260px);
+  height: max(26vw, 260px);
+  right: 18vw;
+  top: -6vw;
+  background: #c4b5ff;
+  opacity: 0.55;
+  animation-delay: -12s;
+}
+
+.login__blob--4 {
+  width: max(30vw, 300px);
+  height: max(30vw, 300px);
+  left: 14vw;
+  bottom: -4vw;
+  background: #fff;
+  opacity: 0.9;
+}
+
+@keyframes login-drift {
+  to {
+    transform: translate(4vw, 3vw) scale(1.08);
+  }
+}
+
+/* Grid: strongest in the middle, fades out towards the edges */
+.login__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(31, 107, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(31, 107, 255, 0.09) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(70% 70% at 50% 50%, #000 30%, transparent 85%);
+  mask-image: radial-gradient(70% 70% at 50% 50%, #000 30%, transparent 85%);
+}
+
+/* Fine grain so the glows don't show colour banding */
+.login__grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.login__spark {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 6px rgba(31, 107, 255, 0.12);
+  opacity: 0.7;
+}
+
+.login__spark--faint {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login__blob {
+    animation: none;
+  }
+}
+
+/* Huge faint "RENTAL" behind the card */
+.login__watermark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(160px, 24vw, 380px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(31, 107, 255, 0.12);
+  background: linear-gradient(180deg, rgba(31, 107, 255, 0.1), rgba(31, 107, 255, 0));
+  -webkit-background-clip: text;
+  background-clip: text;
+  user-select: none;
+}
+
+/* Floating glass icons around the card.
+   Three on each side, mirrored around the card, so both sides weigh the same:
+     left              right
+     1  battery  ↖     ↗  calendar  4
+     2  chart    ←     →  users     5
+     3  file     ↙     ↘  refresh   6
+   Positions are measured from the page centre (where the card sits), and
+   left/right are point-mirrored so the layout feels balanced, not rigid. */
+.login__chip {
+  --size: 84px;
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  color: var(--primary);
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 18px 40px rgba(40, 95, 210, 0.16),
+    inset 0 1px 0 #fff;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: login-chip-float 7s ease-in-out infinite;
+}
+
+.login__chip svg {
+  width: 34px;
+  height: 34px;
+}
+
+/* Middle pair is smaller, as if a little further away */
+.login__chip--2,
+.login__chip--5 {
+  --size: 64px;
+  border-radius: 20px;
+}
+
+.login__chip--2 svg,
+.login__chip--5 svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* --x / --y = offset of the icon's centre from the page centre */
+.login__chip {
+  left: calc(50% + var(--x) - var(--size) / 2);
+  top: calc(50% + var(--y) - var(--size) / 2);
+}
+
+.login__chip--1 { --x: -440px; --y: -200px; }
+.login__chip--2 { --x: -540px; --y: 0px; animation-delay: -2.4s; }
+.login__chip--3 { --x: -430px; --y: 210px; animation-delay: -4.8s; }
+.login__chip--4 { --x: 440px; --y: -210px; animation-delay: -1.2s; }
+.login__chip--5 { --x: 540px; --y: 0px; animation-delay: -3.6s; }
+.login__chip--6 { --x: 430px; --y: 200px; animation-delay: -6s; }
+
+/* Faint pair just outside opposite corners of the card (top-left and
+   bottom-right). Smaller, see-through and slightly blurred, they read as
+   further away and add depth without tipping the balance to one side. */
+.login__chip--7,
+.login__chip--8 {
+  --size: 56px;
+  border-radius: 18px;
+  opacity: 0.55;
+  filter: blur(1px);
+}
+
+.login__chip--7 svg,
+.login__chip--8 svg {
+  width: 22px;
+  height: 22px;
+}
+
+.login__chip--7 { --x: -332px; --y: -296px; animation-delay: -1.8s; }
+.login__chip--8 { --x: 332px; --y: 296px; animation-delay: -5.2s; }
+
+@keyframes login-chip-float {
+  50% {
+    transform: translateY(-14px) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login__chip {
+    animation: none;
+  }
+}
+
+/* ---------- Top bar and footer ---------- */
+
+.login__top,
+.login__bottom,
+.login__main {
+  position: relative;
+  z-index: 1;
+}
+
+.login__top,
+.login__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.login__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.login__brand-logo {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(145deg, #4a9bff, #1f6bff);
+  box-shadow: 0 8px 18px rgba(31, 107, 255, 0.3);
+}
+
+.login__help {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 6px 18px rgba(40, 90, 200, 0.1);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--primary-dark);
+  text-decoration: none;
+}
+
+.login__bottom {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.login__links {
+  display: inline-flex;
+  gap: 22px;
+}
+
+.login__links a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.login__help:hover,
+.login__links a:hover {
+  color: var(--primary);
+}
+
+.login__help:focus-visible,
+.login__links a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.login__main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 32px 0;
+}
+
+/* ---------- Card ---------- */
+
+.login__card {
+  width: 100%;
+  max-width: 580px;
+  padding: 52px clamp(28px, 4.2vw, 60px) 44px;
+  border-radius: 40px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 30px 80px rgba(40, 95, 210, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  text-align: center;
+}
+
+.login__logo {
+  width: 94px;
+  height: 94px;
+  margin: 0 auto 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  color: #fff;
+  background: linear-gradient(145deg, #4a9bff 0%, #1f6bff 100%);
+  box-shadow:
+    0 14px 30px rgba(31, 107, 255, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.login__title {
+  margin: 0;
+  font-size: clamp(24px, 2.2vw, 31px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+}
+
+.login__subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 2px;
+  margin: 8px 0 0;
+  font-size: 17px;
+  color: var(--text-muted);
+}
+
+.login__dot {
+  margin: 0 7px;
+  color: #8d97ad;
+}
+
+/* ---------- Form ---------- */
+
+.login__form {
+  margin-top: 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  text-align: left;
+}
+
+.login__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 58px;
+  padding: 0 18px 0 20px;
+  gap: 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border);
+  background: rgba(255, 255, 255, 0.75);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.login__field:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(31, 107, 255, 0.12);
+}
+
+.login__field-icon {
+  flex: none;
+  color: var(--text-placeholder);
+}
+
+.login__field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 19px;
+  color: var(--text-strong);
+}
+
+.login__field input::placeholder {
+  color: var(--text-placeholder);
+}
+
+.login__eye {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-placeholder);
+  cursor: pointer;
+}
+
+.login__eye:hover {
+  color: var(--primary);
+}
+
+.login__eye:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+}
+
+.login__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.login__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.login__check input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.login__check-box {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: #fff;
+  color: transparent;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.login__check input:checked + .login__check-box {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.login__check input:focus-visible + .login__check-box {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.login__forgot {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--primary-dark);
+  text-decoration: none;
+}
+
+.login__forgot:hover {
+  text-decoration: underline;
+}
+
+.login__submit {
+  margin-top: 18px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1546d6 0%, #2f7cf0 55%, #52c4fb 100%);
+  box-shadow: 0 14px 30px rgba(28, 90, 225, 0.32);
+  color: #fff;
+  font: inherit;
+  font-size: 21px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
+}
+
+.login__submit:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 18px 36px rgba(28, 90, 225, 0.38);
+}
+
+.login__submit:active {
+  transform: translateY(1px);
+}
+
+.login__submit:focus-visible {
+  outline: 3px solid rgba(31, 107, 255, 0.45);
+  outline-offset: 3px;
+}
+
+/* Language switch sits centred under the Login button */
+.login__lang {
+  margin-top: 28px;
+}
+
+/* ---------- Tablet: fewer icons so none hide behind the card ---------- */
+
+/* Large screens: spread the icons a little wider */
+@media (min-width: 1600px) {
+  .login__chip--1 { --x: -500px; --y: -220px; }
+  .login__chip--2 { --x: -620px; }
+  .login__chip--3 { --x: -490px; --y: 230px; }
+  .login__chip--4 { --x: 500px; --y: -230px; }
+  .login__chip--5 { --x: 620px; }
+  .login__chip--6 { --x: 490px; --y: 220px; }
+  .login__chip--7 { --x: -344px; --y: -306px; }
+  .login__chip--8 { --x: 344px; --y: 306px; }
+}
+
+/* Narrower screens: drop the middle pair so nothing hits the edge */
+@media (max-width: 1200px) {
+  .login__chip--2,
+  .login__chip--5 {
+    display: none;
+  }
+
+  .login__chip--1 { --x: -400px; }
+  .login__chip--3 { --x: -390px; }
+  .login__chip--4 { --x: 400px; }
+  .login__chip--6 { --x: 390px; }
+}
+
+/* Tablet portrait: the four icons sit in the side margins */
+@media (max-width: 960px) {
+  .login__chip--7,
+  .login__chip--8 {
+    display: none;
+  }
+
+  .login__chip {
+    --size: 64px;
+    border-radius: 20px;
+  }
+
+  .login__chip svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .login__chip--1 { --x: -332px; --y: -240px; }
+  .login__chip--3 { --x: -332px; --y: 200px; }
+  .login__chip--4 { --x: 332px; --y: -200px; }
+  .login__chip--6 { --x: 332px; --y: 240px; }
+
+  .login__bottom {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* ---------- Phone: no icons, logo-only brand, tighter card ---------- */
+
+@media (max-width: 600px) {
+  .login {
+    padding: 16px 16px 20px;
+  }
+
+  .login__chip {
+    display: none;
+  }
+
+  .login__brand-name {
+    display: none;
+  }
+
+  .login__main {
+    padding: 20px 0;
+  }
+
+  .login__card {
+    padding: 40px 22px 32px;
+    border-radius: 28px;
+  }
+
+  .login__logo {
+    width: 76px;
+    height: 76px;
+    border-radius: 20px;
+  }
+
+  .login__subtitle,
+  .login__check,
+  .login__forgot {
+    font-size: 15px;
+  }
+
+  .login__field input {
+    font-size: 17px;
+  }
+
+  .login__submit {
+    font-size: 19px;
+    height: 56px;
+  }
+}

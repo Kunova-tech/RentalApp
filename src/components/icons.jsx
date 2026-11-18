@@ -1,0 +1,150 @@
+// Line icons used across the app. They take the current text color.
+const base = {
+  width: 22,
+  height: 22,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+  focusable: false,
+}
+
+export function UserIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20.5c1.2-3.6 4.3-5.5 8-5.5s6.8 1.9 8 5.5" />
+    </svg>
+  )
+}
+
+export function LockIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+      <path d="M12 14.5v2" />
+    </svg>
+  )
+}
+
+export function EyeIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+export function EyeOffIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.7" />
+      <path d="M6.4 6.9C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5c1.9 0 3.5-.6 4.9-1.5" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+      <path d="M3 3l18 18" />
+    </svg>
+  )
+}
+
+export function ArrowRightIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </svg>
+  )
+}
+
+export function CheckIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.6} {...props}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+// The app logo: an open box.
+export function BoxIcon(props) {
+  return (
+    <svg {...base} strokeWidth={1.7} {...props}>
+      <path d="M12 2.8 20.5 7.4v9.2L12 21.2l-8.5-4.6V7.4L12 2.8Z" />
+      <path d="M3.5 7.4 12 12l8.5-4.6" />
+      <path d="M12 12v9.2" />
+      <path d="M7.8 5.1l8.5 4.7v3.4" />
+      <path d="M6.2 14.2l2.6 1.4" />
+    </svg>
+  )
+}
+
+export function BatteryIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="2.5" y="7" width="17" height="10" rx="2.5" />
+      <path d="M21.5 10.5v3" />
+      <path d="M6 10v4M9.5 10v4M13 10v4" />
+    </svg>
+  )
+}
+
+export function CalendarIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+      <path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+    </svg>
+  )
+}
+
+export function RefreshIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M20 7.5A8.5 8.5 0 0 0 5.2 6.2L3.5 8" />
+      <path d="M3.5 3.5V8H8" />
+      <path d="M4 16.5a8.5 8.5 0 0 0 14.8 1.3l1.7-1.8" />
+      <path d="M20.5 20.5V16H16" />
+    </svg>
+  )
+}
+
+export function FileCheckIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M14 3H7a2.5 2.5 0 0 0-2.5 2.5v13A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V8.5Z" />
+      <path d="M14 3v5.5h5.5" />
+      <path d="M8.5 14.5l2.3 2.3 4.7-4.8" />
+    </svg>
+  )
+}
+
+export function ChartIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  )
+}
+
+export function UsersIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.8-3.4 3.3-5.5 6.5-5.5s5.7 2.1 6.5 5.5" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.5 3.5 5.2" />
+    </svg>
+  )
+}
+
+// Lightning bolt: charging
+export function ZapIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12l1-8Z" />
+    </svg>
+  )
+}
