@@ -1,4 +1,6 @@
+import { forwardRef } from 'react'
 import CopyButton from './CopyButton'
+import { AlertIcon } from './icons'
 import '../css/Details.css'
 
 // Read-only details shown in groups, e.g. in a "View" side panel.
@@ -36,3 +38,35 @@ export function DetailRow({ label, value, copy = false, copyLabel = label }) {
 export function DetailNote({ children }) {
   return <p className="detail-note">{children}</p>
 }
+
+// The same line in edit mode: the value becomes a text box in the same place.
+// changed: shown in blue once it differs from what was saved; error: shown under the box.
+export const DetailInput = forwardRef(function DetailInput({ id, label, changed, error, ...inputProps }, ref) {
+  const errorId = error ? `${id}-error` : undefined
+  return (
+    <div
+      className={`detail-row detail-row--edit${changed ? ' detail-row--changed' : ''}${error ? ' detail-row--invalid' : ''}`}
+    >
+      <dt>
+        <label htmlFor={id}>{label}</label>
+      </dt>
+      <dd>
+        <input
+          ref={ref}
+          id={id}
+          className="detail-input"
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={errorId}
+          {...inputProps}
+        />
+        {error && (
+          <div className="detail-row__error" id={errorId}>
+            <AlertIcon width={14} height={14} />
+            <span>{error}</span>
+          </div>
+        )}
+      </dd>
+      <span className="detail-row__extra" />
+    </div>
+  )
+})

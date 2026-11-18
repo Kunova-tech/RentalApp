@@ -29,3 +29,49 @@ export function initials(name) {
     .join('')
     .toUpperCase()
 }
+
+// ---------- Form rules, shared by Add Customer and Edit Customer ----------
+
+// Every field of the customer form, in the order they appear
+export const CUSTOMER_FIELD_ORDER = [
+  'name',
+  'phone',
+  'location',
+  'company',
+  'companyNo',
+  'companyLocation',
+  'rep',
+  'repPhone',
+]
+const CUSTOMER_FIELDS = ['name', 'phone', 'location']
+const COMPANY_FIELDS = ['company', 'companyNo', 'companyLocation', 'rep', 'repPhone']
+const CUSTOMER_REQUIRED = { name: 'error.name', phone: 'error.phone', location: 'error.location' }
+const PHONES = ['phone', 'repPhone']
+
+const filled = (values, fields) => fields.some((k) => values[k].trim())
+
+// A customer needs customer details, company details, or both:
+// - once any customer field is filled, name, phone and location are all needed
+// - once any company field is filled, the company name is needed
+// - with nothing at all, Save points to both groups ("either will do")
+// Returns the translation key of the problem with one field, or '' when fine.
+// Phones accept spaces, dashes, brackets and "+"; only the digits are counted.
+export function problemWith(name, values, { onSave = false } = {}) {
+  const v = values[name].trim()
+  const hasCustomer = filled(values, CUSTOMER_FIELDS)
+  const hasCompany = filled(values, COMPANY_FIELDS)
+  if (!v) {
+    if (CUSTOMER_REQUIRED[name] && hasCustomer) return CUSTOMER_REQUIRED[name]
+    if (name === 'company' && hasCompany) return 'error.company'
+    if (onSave && !hasCustomer && !hasCompany) {
+      if (name === 'name') return 'error.eitherCustomer'
+      if (name === 'company') return 'error.eitherCompany'
+    }
+    return ''
+  }
+  if (PHONES.includes(name)) {
+    const digits = v.replace(/\D/g, '').length
+    if (digits < 9 || digits > 12) return 'error.phoneFormat'
+  }
+  return ''
+}

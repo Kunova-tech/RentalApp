@@ -27,11 +27,12 @@ function nextId(list) {
 
 // Design only: search, sort and pages work on the demo list in the browser.
 // Customers added with the form appear in the list until the page is reloaded.
-// The eye icon opens the customer details; Edit and Delete do nothing yet.
+// The eye icon opens the customer details, the pencil opens them ready to edit; Delete does nothing yet.
 export default function CustomerPage() {
   const { t } = useLanguage()
   const [customers, setCustomers] = useState(DEMO_CUSTOMERS)
   const [adding, setAdding] = useState(false)
+  // The customer open in the side panel: { id, editing, opened } (opened makes each opening start fresh)
   const [viewing, setViewing] = useState(null)
   const [toast, setToast] = useState('')
   const [newId, setNewId] = useState('')
@@ -52,6 +53,16 @@ export default function CustomerPage() {
     filterKeys: FILTER_KEYS,
     initialSort: { key: 'displayName', dir: 1 },
   })
+
+  // Save an edited customer; the row flashes so the change is easy to spot
+  const updateCustomer = (id, values) => {
+    const updated = { ...customers.find((c) => c.id === id), ...values }
+    setCustomers((list) => list.map((c) => (c.id === id ? updated : c)))
+    setNewId(id)
+    setToast(t('editCustomer.saved', { name: displayNameOf(updated) }))
+  }
+
+  const viewed = viewing && all.find((c) => c.id === viewing.id)
 
   // Add the new customer and jump to the page where it lands, highlighted
   const addCustomer = (values) => {
@@ -99,7 +110,10 @@ export default function CustomerPage() {
     },
     { key: 'rep', label: t('customer.col.repName'), priority: 'wide', render: (c) => <Clip text={c.rep} /> },
     { key: 'repPhone', label: t('customer.col.repPhone'), priority: 'wide', className: 'phone-col' },
-    useActionColumn((c) => c.displayName, { view: setViewing }),
+    useActionColumn((c) => c.displayName, {
+      view: (c) => setViewing({ id: c.id, editing: false, opened: Date.now() }),
+      edit: (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }),
+    }),
   ]
 
   return (
@@ -133,7 +147,15 @@ export default function CustomerPage() {
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
       <AddCustomerPanel open={adding} onClose={() => setAdding(false)} onSaved={addCustomer} />
-      <CustomerDetailsPanel customer={viewing} onClose={() => setViewing(null)} />
+      {viewed && (
+        <CustomerDetailsPanel
+          key={`${viewing.id}-${viewing.opened}`}
+          customer={viewed}
+          startEditing={viewing.editing}
+          onClose={() => setViewing(null)}
+          onSave={(values) => updateCustomer(viewing.id, values)}
+        />
+      )}
       <Toast message={toast} onDone={hideToast} />
     </>
   )
