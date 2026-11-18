@@ -1,6 +1,6 @@
 // Demo data for the Customer page (design only).
 // Same fields as the Add Customer form; company fields are empty for
-// individuals. The backend team will replace this with real data.
+// individuals, and customer fields can be empty when only the company is known. The backend team will replace this with real data.
 export const DEMO_CUSTOMERS = [
   { id: 'C-1001', name: 'Lim Kah Seng', phone: '+60 12-345 6789', location: 'Shah Alam, Selangor', company: 'Sinar Logistics Sdn Bhd', companyNo: '201901023456', companyLocation: 'Lot 12, Jalan Perindustrian 3, Shah Alam', rep: 'Lim Kah Seng', repPhone: '+60 12-345 6789' },
   { id: 'C-1002', name: 'Tan Wei Ming', phone: '+60 16-221 8890', location: 'Petaling Jaya, Selangor', company: '', companyNo: '', companyLocation: '', rep: '', repPhone: '' },
@@ -13,5 +13,6 @@ export const DEMO_CUSTOMERS = [
   { id: 'C-1009', name: 'Jason Chan', phone: '+60 3-2141 5500', location: 'Kuala Lumpur', company: 'Skyline Film Studio', companyNo: '201801032109', companyLocation: 'Jalan Bukit Bintang, Kuala Lumpur', rep: 'Melissa Yap', repPhone: '+60 16-301 7788' },
   { id: 'C-1010', name: 'Lee Chong Hao', phone: '+60 11-2034 5567', location: 'Melaka', company: '', companyNo: '', companyLocation: '', rep: '', repPhone: '' },
   { id: 'C-1011', name: 'Raymond Teoh', phone: '+60 3-8012 3456', location: 'Cyberjaya, Selangor', company: 'Metro Telecom Services Sdn Bhd', companyNo: '201401056543', companyLocation: 'Persiaran Multimedia, Cyberjaya', rep: 'Farah Nadia', repPhone: '+60 17-662 0954' },
+  { id: 'C-1013', name: '', phone: '', location: '', company: 'Bayu Marine Services Sdn Bhd', companyNo: '201901088765', companyLocation: 'Pelabuhan Klang, Selangor', rep: 'Hafiz Rahman', repPhone: '+60 12-605 3318' },
   { id: 'C-1012', name: 'Siti Hajar', phone: '+60 13-778 4410', location: 'Kuantan, Pahang', company: '', companyNo: '', companyLocation: '', rep: '', repPhone: '' },
 ]

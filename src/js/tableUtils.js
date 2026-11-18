@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 // Rows per page: "-" (null) means nothing chosen yet, so the standard size is used
 export const PAGE_SIZES = [null, 10, 20, 50, 100]
@@ -55,5 +55,102 @@ export function paginate(list, page, pageSize) {
     currentPage,
     from: list.length ? (currentPage - 1) * pageSize + 1 : 0,
     to: Math.min(currentPage * pageSize, list.length),
+  }
+}
+
+const emptyFilters = (keys) => Object.fromEntries(keys.map((k) => [k, []]))
+
+// Everything a list page needs to drive its table: search, filters, sort and pages.
+// rows:         the full list (with any worked-out fields already added)
+// searchFields: fields the search box looks in (a constant list, defined outside the page)
+// filterKeys:   fields that have a filter pill
+// initialSort:  e.g. { key: 'name', dir: 1 }
+// Pass the result straight to <TableCard table={...}>.
+export function useTableState({ rows, searchFields, filterKeys = [], initialSort }) {
+  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState(() => emptyFilters(filterKeys))
+  const [sort, setSort] = useState(initialSort)
+  const [page, setPage] = useState(1)
+  const [pageSizeChoice, pageSize, savePageSize] = usePageSize()
+
+  // Does a row pass the search and the filters? `skip` leaves one filter out,
+  // so each filter option can show how many rows it would give.
+  const passes = useCallback(
+    (row, skip) => {
+      const q = query.trim().toLowerCase()
+      if (
+        q &&
+        !searchFields.some((f) =>
+          String(row[f] ?? '')
+            .toLowerCase()
+            .includes(q),
+        )
+      )
+        return false
+      return Object.entries(filters).every(
+        ([key, values]) => key === skip || !values.length || values.includes(row[key]),
+      )
+    },
+    [query, filters, searchFields],
+  )
+
+  const list = useMemo(
+    () =>
+      sortRows(
+        rows.filter((r) => passes(r)),
+        sort,
+      ),
+    [rows, passes, sort],
+  )
+  const filtering = Object.values(filters).some((values) => values.length > 0)
+
+  const search = (value) => {
+    setQuery(value)
+    setPage(1)
+  }
+
+  const clearFilters = () => {
+    setFilters(emptyFilters(Object.keys(filters)))
+    setPage(1)
+  }
+
+  return {
+    total: rows.length,
+    list,
+    query,
+    search,
+    filters,
+    filtering,
+    clearFilters,
+    // Props for one <FilterPill>: its options (with counts), the choice and the change handler
+    filter: (key, values, labelOf = (v) => v) => ({
+      options: values.map((value) => ({
+        value,
+        label: labelOf(value),
+        count: rows.filter((r) => passes(r, key) && r[key] === value).length,
+      })),
+      selected: filters[key],
+      onChange: (selected) => {
+        setFilters((f) => ({ ...f, [key]: selected }))
+        setPage(1)
+      },
+    }),
+    sort,
+    sortBy: (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 })),
+    ...paginate(list, page, pageSize),
+    setPage,
+    pageSizeChoice,
+    changePageSize: (size) => {
+      savePageSize(size)
+      setPage(1)
+    },
+    // After adding a row: clear search and filters and go to the page where it lands.
+    // nextRows is the full list including the new row.
+    showRow: (id, nextRows) => {
+      const index = sortRows(nextRows, sort).findIndex((r) => r.id === id)
+      setQuery('')
+      setFilters(emptyFilters(Object.keys(filters)))
+      setPage(Math.floor(Math.max(index, 0) / pageSize) + 1)
+    },
   }
 }

@@ -404,3 +404,21 @@ export function SwapIcon(props) {
     </svg>
   )
 }
+
+export function CopyIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <rect x="8" y="8" width="12" height="12" rx="2.5" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </svg>
+  )
+}
+
+export function ContactIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5M16 7h5M16 11h5M18 15h3" />
+    </svg>
+  )
+}

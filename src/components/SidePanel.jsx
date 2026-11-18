@@ -10,11 +10,14 @@ const FOCUSABLE =
 // Panel that slides in from the right over the page (a bottom sheet on phones).
 // Keyboard: focus moves into the panel and stays there; Escape asks to close;
 // when it closes, focus goes back to the button that opened it.
+// media: shown instead of the blue icon (e.g. a customer's initials);
+// subtitle can be text or a small element such as a badge.
 export default function SidePanel({
   open,
   title,
   subtitle,
   icon: Icon,
+  media,
   onRequestClose,
   footer,
   children,
@@ -67,14 +70,15 @@ export default function SidePanel({
         onKeyDown={onKeyDown}
       >
         <header className="side-panel__head">
-          {Icon && (
-            <span className="side-panel__icon" aria-hidden="true">
-              <Icon width={24} height={24} />
-            </span>
-          )}
+          {media ??
+            (Icon && (
+              <span className="side-panel__icon" aria-hidden="true">
+                <Icon width={24} height={24} />
+              </span>
+            ))}
           <div className="side-panel__titles">
             <h2 id="side-panel-title">{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
+            {subtitle && <div className="side-panel__subtitle">{subtitle}</div>}
           </div>
           <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={onRequestClose}>
             <CloseIcon width={22} height={22} />

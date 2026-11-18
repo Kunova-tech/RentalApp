@@ -178,7 +178,15 @@
   padding-right: 24px;
 }
 
+/* Every table has the same header and row height, whatever is in the cells
+   (text, badges, avatars or action icons), so no table looks bigger or smaller. */
+.data-table {
+  --table-head-height: 40px;
+  --table-row-height: 53px;
+}
+
 .data-table th {
+  height: var(--table-head-height);
   padding: 12px 14px;
   text-align: left;
   font-size: 13px;
@@ -194,6 +202,7 @@
 }
 
 .data-table td {
+  height: var(--table-row-height);
   padding: 9px 14px;
   vertical-align: middle;
   color: var(--text);
@@ -242,6 +251,9 @@
 .sort-btn {
   display: inline-flex;
   align-items: center;
+  /* Top-aligned so a reversed button (arrow first, in number columns)
+     doesn't shift the text and make the header taller */
+  vertical-align: top;
   gap: 6px;
   padding: 0;
   border: 0;

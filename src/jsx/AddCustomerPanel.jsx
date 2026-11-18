@@ -17,15 +17,33 @@ const EMPTY = {
   repPhone: '',
 }
 
-const REQUIRED = { name: 'error.name', phone: 'error.phone', location: 'error.location' }
+const CUSTOMER_FIELDS = ['name', 'phone', 'location']
+const COMPANY_FIELDS = ['company', 'companyNo', 'companyLocation', 'rep', 'repPhone']
+const CUSTOMER_REQUIRED = { name: 'error.name', phone: 'error.phone', location: 'error.location' }
 const PHONES = ['phone', 'repPhone']
 const FIELD_ORDER = Object.keys(EMPTY)
 
+const filled = (values, fields) => fields.some((k) => values[k].trim())
+
+// A customer needs customer details, company details, or both:
+// - once any customer field is filled, name, phone and location are all needed
+// - once any company field is filled, the company name is needed
+// - with nothing at all, Save points to both groups ("either will do")
 // Returns the translation key of the problem with one field, or '' when fine.
 // Phones accept spaces, dashes, brackets and "+"; only the digits are counted.
-function problemWith(name, value) {
-  const v = value.trim()
-  if (!v) return REQUIRED[name] ?? ''
+function problemWith(name, values, { onSave = false } = {}) {
+  const v = values[name].trim()
+  const hasCustomer = filled(values, CUSTOMER_FIELDS)
+  const hasCompany = filled(values, COMPANY_FIELDS)
+  if (!v) {
+    if (CUSTOMER_REQUIRED[name] && hasCustomer) return CUSTOMER_REQUIRED[name]
+    if (name === 'company' && hasCompany) return 'error.company'
+    if (onSave && !hasCustomer && !hasCompany) {
+      if (name === 'name') return 'error.eitherCustomer'
+      if (name === 'company') return 'error.eitherCompany'
+    }
+    return ''
+  }
   if (PHONES.includes(name)) {
     const digits = v.replace(/\D/g, '').length
     if (digits < 9 || digits > 12) return 'error.phoneFormat'
@@ -73,17 +91,21 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
     else close()
   }
 
+  // Typing only re-checks errors that are already shown (one field can
+  // change what another needs, e.g. filling the company clears "fill in either")
   const change = (name) => (e) => {
-    const value = e.target.value
-    setValues((v) => ({ ...v, [name]: value }))
-    if (errors[name]) setErrors((er) => ({ ...er, [name]: problemWith(name, value) }))
+    const next = { ...values, [name]: e.target.value }
+    setValues(next)
+    setErrors((er) =>
+      Object.fromEntries(Object.entries(er).map(([k, key]) => [k, key ? problemWith(k, next, { onSave: true }) : key])),
+    )
   }
 
-  const blur = (name) => () => setErrors((er) => ({ ...er, [name]: problemWith(name, values[name]) }))
+  const blur = (name) => () => setErrors((er) => ({ ...er, [name]: problemWith(name, values) }))
 
   const submit = (e) => {
     e.preventDefault()
-    const found = Object.fromEntries(FIELD_ORDER.map((k) => [k, problemWith(k, values[k])]))
+    const found = Object.fromEntries(FIELD_ORDER.map((k) => [k, problemWith(k, values, { onSave: true })]))
     setErrors(found)
     if (FIELD_ORDER.some((k) => found[k])) {
       setShowSummary(true)
@@ -206,7 +228,6 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
             <FormField
               {...field('company', {
                 label: labelOf('company'),
-                optional: true,
                 autoComplete: 'organization',
                 placeholder: t('field.company.ph'),
               })}
