@@ -1,25 +1,133 @@
 
+name: Test AWS OIDC Connection
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-aws:
+    name: Test AWS Connection
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # 1. Checkout Repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Show GitHub Identity
+      - name: Show GitHub identity
+        run: |
+          echo "Organization ID: ${{ github.repository_owner_id }}"
+          echo "Repository ID: ${{ github.repository_id }}"
+          echo "Repository: ${{ github.repository }}"
+          echo "Branch: ${{ github.ref }}"
+
+      # 3. Authenticate AWS with OIDC
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: RentalApp-GitHub-Test
+          aws-region: ap-southeast-5
+
+      # 4. Verify AWS Identity
+      - name: Verify AWS identity
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Verifying AWS identity..."
+
+          aws sts get-caller-identity
+
+          ACCOUNT=$(aws sts get-caller-identity \
+            --query Account --output text)
+
+          if [ "$ACCOUNT" != "867492128192" ]; then
+            echo "ERROR: Unexpected AWS account"
+            exit 1
+          fi
+
+          echo "SUCCESS: AWS account verified"
+
+      # 5. Verify Security Group Exists
+      - name: Verify Rental Security Group
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SG_ID="sg-049aabf00794d9373"
+
+          echo "Checking Rental Security Group..."
+
+          aws ec2 describe-security-groups \
+            --group-ids "$SG_ID" \
+            --query "SecurityGroups[0].{ID:GroupId,Name:GroupName,VPC:VpcId}" \
+            --output table
+
+          echo "SUCCESS: Rental Security Group found"
+
+      # 6. Test SSH Permission (Dry Run)
       - name: Test Rental Security Group permission
         shell: bash
         run: |
           set -euo pipefail
 
-          RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '\r\n')
+          SG_ID="sg-049aabf00794d9373"
+
+          RUNNER_IP=$(curl -fsS \
+            https://checkip.amazonaws.com \
+            | tr -d '\r\n')
+
+          if ! [[ "$RUNNER_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+            echo "ERROR: Invalid Runner IPv4"
+            exit 1
+          fi
+
+          echo "Testing temporary SSH authorization..."
 
           set +e
+
           RESULT=$(aws ec2 authorize-security-group-ingress \
-            --group-id sg-049aabf00794d9373 \
+            --group-id "$SG_ID" \
             --protocol tcp \
             --port 22 \
             --cidr "${RUNNER_IP}/32" \
             --dry-run 2>&1)
+
           STATUS=$?
+
           set -e
 
           if echo "$RESULT" | grep -q "DryRunOperation"; then
-            echo "SUCCESS: AWS Security Group permission verified"
-            exit 0
+            echo "SUCCESS: IAM permission verified"
+            echo "Security Group: $SG_ID"
+            echo "Protocol: TCP"
+            echo "Port: 22"
+            echo "Dry-run: Passed"
           else
+            echo "ERROR: Security Group permission test failed"
             echo "$RESULT"
             exit "$STATUS"
           fi
+
+      # 7. Final Summary
+      - name: Test Summary
+        if: success()
+        run: |
+          echo "=================================="
+          echo "RentalApp AWS Connection Test"
+          echo "=================================="
+          echo "GitHub OIDC: SUCCESS"
+          echo "AWS Identity: SUCCESS"
+          echo "AWS Account: VERIFIED"
+          echo "Rental Security Group: FOUND"
+          echo "SSH IAM Permission: VERIFIED"
+          echo "=================================="
+          echo "All tests passed"
+          echo "No firewall rules were modified"
