@@ -367,3 +367,40 @@ export function ChevronLastIcon(props) {
     </svg>
   )
 }
+
+export function CartIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.5L20.5 8H6.2" />
+      <circle cx="10" cy="20" r="1.3" />
+      <circle cx="17" cy="20" r="1.3" />
+    </svg>
+  )
+}
+
+export function WrenchIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3.5-3.5 1.3-1.3a4 4 0 0 0-5-5L4.5 9.9 3 8.4l5-5 1.5 1.5-1.3 1.3a4 4 0 0 0 5 5" />
+    </svg>
+  )
+}
+
+export function MachineIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <rect x="3" y="8" width="18" height="10" rx="2" />
+      <path d="M7 8V5h6v3M7 13h4M15 12v2" />
+      <circle cx="7" cy="20" r="1" />
+      <circle cx="17" cy="20" r="1" />
+    </svg>
+  )
+}
+
+export function SwapIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M7 4 3.5 7.5 7 11M3.5 7.5h13M17 13l3.5 3.5L17 20M20.5 16.5h-13" />
+    </svg>
+  )
+}

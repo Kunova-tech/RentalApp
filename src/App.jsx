@@ -4,11 +4,13 @@ import AppLayout from './jsx/AppLayout'
 import { NAV_ITEMS } from './js/navItems'
 import CustomerPage from './jsx/CustomerPage'
 import Login from './jsx/Login'
+import MachinePage from './jsx/MachinePage'
 import PlaceholderPage from './jsx/PlaceholderPage'
 
 // Pages that are designed so far; the rest show "This page is being designed."
 const PAGES = {
   '/customer': CustomerPage,
+  '/machine': MachinePage,
 }
 
 function App() {

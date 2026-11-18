@@ -77,7 +77,6 @@
   clear: both;
 }
 
-
 /* ---------- Field ---------- */
 
 .form-field label {
@@ -96,7 +95,8 @@
   color: var(--text-placeholder);
 }
 
-.form-field input {
+.form-field input,
+.form-field__select {
   width: 100%;
   height: 48px;
   padding: 0 14px;
@@ -116,9 +116,187 @@
   color: var(--text-placeholder);
 }
 
-.form-field input:focus {
+.form-field input:focus,
+.form-field__select:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 4px rgba(31, 107, 255, 0.12);
+}
+
+/* Dropdown: same box as a text field, with a chevron on the right */
+.form-field__select {
+  appearance: none;
+  padding-right: 40px;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237a869f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 14px center;
+  cursor: pointer;
+}
+
+.form-field__select:invalid {
+  color: var(--text-placeholder);
+}
+
+/* Money: "RM" tag on the left, amount lined up on the right */
+.form-field__affix {
+  display: flex;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.form-field__affix span {
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: #f1f5fd;
+  border-right: 1.5px solid var(--border);
+}
+
+.form-field .form-field__affix input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.form-field .form-field__affix input:focus {
+  box-shadow: none;
+}
+
+.form-field__affix:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(31, 107, 255, 0.12);
+}
+
+/* Two fields side by side; one column on phones */
+.form-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Small inline button inside a hint, e.g. "Next free: TES0015 [Use]" */
+.form-hint-btn {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(31, 107, 255, 0.1);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-hint-btn:hover {
+  background: rgba(31, 107, 255, 0.18);
+}
+
+.form-hint-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+/* ---------- Segmented choice (Condition: New | Used) ---------- */
+
+.form-segmented {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.form-segmented legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.form-segmented__track {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+}
+
+/* .form-field label styles (margin, baseline) must not reach the choices */
+.form-field .form-segmented__option {
+  position: relative;
+  display: flex;
+  margin: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 9px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.form-field .form-segmented__option:not(:has(input:checked)):hover {
+  background: rgba(31, 107, 255, 0.05);
+}
+
+/* The real radio stays for keyboard and screen readers, but is invisible */
+.form-field .form-segmented__option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.form-segmented__option span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  vertical-align: 1px;
+}
+
+.form-segmented__option:has(input:checked) span::before {
+  opacity: 1;
+}
+
+.form-segmented__option--green:has(input:checked) {
+  color: #0f7a5f;
+  background: rgba(16, 170, 120, 0.13);
+}
+
+.form-segmented__option--blue:has(input:checked) {
+  color: #1f5fd6;
+  background: rgba(31, 107, 255, 0.11);
+}
+
+.form-segmented__option:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
 .form-field__hint {
@@ -141,12 +319,16 @@
   margin-top: 2px;
 }
 
-.form-field--invalid input {
+.form-field--invalid input,
+.form-field--invalid .form-field__select,
+.form-field--invalid .form-field__affix {
   border-color: #ef4444;
   background: #fffafa;
 }
 
-.form-field--invalid input:focus {
+.form-field--invalid input:focus,
+.form-field--invalid .form-field__select:focus,
+.form-field--invalid .form-field__affix:focus-within {
   box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14);
 }
 
@@ -208,6 +390,10 @@
 }
 
 @media (max-width: 640px) {
+  .form-grid--2 {
+    grid-template-columns: 1fr;
+  }
+
   .form-actions .btn {
     flex: 1;
     justify-content: center;

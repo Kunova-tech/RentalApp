@@ -50,37 +50,6 @@
   white-space: nowrap;
 }
 
-/* Long text (addresses, company names) stays on one line with "…" */
-.cell-clip {
-  max-width: 170px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cell-empty {
-  color: var(--text-placeholder);
-}
-
-/* A customer that was just added flashes light blue for a moment */
-.data-table tr.is-new td {
-  animation: customer-new 3s ease-out;
-}
-
-@keyframes customer-new {
-  0%,
-  40% {
-    background: rgba(31, 107, 255, 0.14);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .data-table tr.is-new td {
-    animation: none;
-    background: rgba(31, 107, 255, 0.1);
-  }
-}
-
 @media (max-width: 640px) {
   .data-table .phone-col {
     width: 132px;

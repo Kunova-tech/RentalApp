@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import PageSizeSelect from '../components/PageSizeSelect'
-import Pagination from '../components/Pagination'
 import RowActions from '../components/RowActions'
 import SearchBox from '../components/SearchBox'
+import TableFooter from '../components/TableFooter'
+import { Clip, SortHeader } from '../components/TableCells'
 import TableState from '../components/TableState'
 import Toast from '../components/Toast'
 import FilterPill from '../components/FilterPill'
@@ -13,31 +13,17 @@ import {
   PencilIcon,
   PlusIcon,
   SearchIcon,
-  SortIcon,
   TagIcon,
   TrashIcon,
   UsersIcon,
 } from '../components/icons'
 import { useLanguage } from '../js/context'
 import { DEMO_CUSTOMERS } from '../js/demoCustomers'
+import { paginate, sortRows, usePageSize } from '../js/tableUtils'
 import '../css/Table.css'
 import '../css/CustomerPage.css'
 import AddCustomerPanel from './AddCustomerPanel'
 
-// Rows per page: "-" (null) means nothing chosen yet, so the standard size is used
-const PAGE_SIZES = [null, 10, 20, 50, 100]
-const DEFAULT_PAGE_SIZE = 10
-const PAGE_SIZE_KEY = 'rentalapp.pageSize'
-
-// The rows-per-page choice is remembered in this browser
-function readPageSize() {
-  try {
-    const saved = Number(localStorage.getItem(PAGE_SIZE_KEY))
-    return PAGE_SIZES.includes(saved) ? saved : null
-  } catch {
-    return null
-  }
-}
 const SEARCH_FIELDS = ['name', 'id', 'phone', 'location', 'company', 'companyNo', 'rep', 'repPhone']
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
 
@@ -63,42 +49,10 @@ function initials(name) {
     .toUpperCase()
 }
 
-// A–Z (or Z–A) on one field; empty values always go to the bottom
-function sortCustomers(list, { key, dir }) {
-  return [...list].sort((a, b) => {
-    const x = a[key] ?? ''
-    const y = b[key] ?? ''
-    if (!x || !y) return x ? -1 : y ? 1 : 0
-    return x.localeCompare(y) * dir
-  })
-}
-
 // Next free ID, e.g. C-1012 → C-1013
 function nextId(list) {
   const max = Math.max(1000, ...list.map((c) => Number(c.id.replace(/\D/g, '')) || 0))
   return `C-${max + 1}`
-}
-
-// Header cell that can be clicked to sort; shows the arrow when it is the active column
-function SortHeader({ col, label, sort, onSort, className = '' }) {
-  return (
-    <th className={className} aria-sort={sort.key === col ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-      <button type="button" className="sort-btn" onClick={() => onSort(col)}>
-        {label}
-        <SortIcon />
-      </button>
-    </th>
-  )
-}
-
-// Long text on one line, cut with "…"; the full text shows on hover
-function Clip({ text }) {
-  if (!text) return <span className="cell-empty">—</span>
-  return (
-    <div className="cell-clip" title={text}>
-      {text}
-    </div>
-  )
 }
 
 // Design only: search, sort and pages work on the demo list in the browser.
@@ -111,8 +65,7 @@ export default function CustomerPage() {
   const [filters, setFilters] = useState(NO_FILTERS)
   const [sort, setSort] = useState({ key: 'name', dir: 1 })
   const [page, setPage] = useState(1)
-  const [pageSizeChoice, setPageSizeChoice] = useState(readPageSize)
-  const pageSize = pageSizeChoice ?? DEFAULT_PAGE_SIZE
+  const [pageSizeChoice, pageSize, savePageSize] = usePageSize()
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState('')
   const [newId, setNewId] = useState('')
@@ -141,7 +94,7 @@ export default function CustomerPage() {
 
   const list = useMemo(
     () =>
-      sortCustomers(
+      sortRows(
         all.filter((c) => passes(c)),
         sort,
       ),
@@ -163,11 +116,7 @@ export default function CustomerPage() {
     setPage(1)
   }
 
-  const pageCount = Math.max(1, Math.ceil(list.length / pageSize))
-  const currentPage = Math.min(page, pageCount)
-  const rows = list.slice((currentPage - 1) * pageSize, currentPage * pageSize)
-  const from = list.length ? (currentPage - 1) * pageSize + 1 : 0
-  const to = Math.min(currentPage * pageSize, list.length)
+  const { rows, pageCount, currentPage, from, to } = paginate(list, page, pageSize)
 
   const search = (value) => {
     setQuery(value)
@@ -175,30 +124,9 @@ export default function CustomerPage() {
   }
 
   const changePageSize = (size) => {
-    setPageSizeChoice(size)
+    savePageSize(size)
     setPage(1)
-    try {
-      if (size === null) localStorage.removeItem(PAGE_SIZE_KEY)
-      else localStorage.setItem(PAGE_SIZE_KEY, String(size))
-    } catch {
-      // Storage can be blocked; the choice just won't be remembered.
-    }
   }
-
-  // "Showing {range} of {total}" with the numbers in bold
-  const showing = t('table.showing')
-    .split(/(\{range\}|\{total\})/)
-    .map((part, i) =>
-      part === '{range}' ? (
-        <strong key={i}>
-          {from}–{to}
-        </strong>
-      ) : part === '{total}' ? (
-        <strong key={i}>{list.length}</strong>
-      ) : (
-        part
-      ),
-    )
 
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }))
 
@@ -206,7 +134,7 @@ export default function CustomerPage() {
   const addCustomer = (values) => {
     const customer = { id: nextId(customers), ...values }
     const next = [...customers, customer]
-    const sorted = sortCustomers(
+    const sorted = sortRows(
       next.map((c) => ({ ...c, type: typeOf(c) })),
       sort,
     )
@@ -314,9 +242,9 @@ export default function CustomerPage() {
                     <RowActions
                       label={c.name}
                       actions={[
-                        { label: t('customer.menu.view'), icon: EyeIcon },
-                        { label: t('customer.menu.edit'), icon: PencilIcon },
-                        { label: t('customer.menu.delete'), icon: TrashIcon, danger: true },
+                        { label: t('row.view'), icon: EyeIcon },
+                        { label: t('row.edit'), icon: PencilIcon },
+                        { label: t('row.delete'), icon: TrashIcon, danger: true },
                       ]}
                     />
                   </td>
@@ -326,19 +254,16 @@ export default function CustomerPage() {
           </table>
         </div>
 
-        <div className="data-footer">
-          <div className="data-footer__info">
-            <span>{showing}</span>
-            <span className="data-footer__divider" aria-hidden="true" />
-            <PageSizeSelect
-              value={pageSizeChoice}
-              options={PAGE_SIZES}
-              defaultSize={DEFAULT_PAGE_SIZE}
-              onChange={changePageSize}
-            />
-          </div>
-          <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} />
-        </div>
+        <TableFooter
+          from={from}
+          to={to}
+          total={list.length}
+          page={currentPage}
+          pageCount={pageCount}
+          onPageChange={setPage}
+          pageSizeChoice={pageSizeChoice}
+          onPageSizeChange={changePageSize}
+        />
       </>
     )
   }

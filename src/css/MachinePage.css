@@ -1,0 +1,38 @@
+/* Machine-specific bits on top of the shared table look (Table.css) */
+
+.machine-table .machine-supplier {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.machine-table .machine-supplier .cell-clip {
+  max-width: 260px;
+}
+
+/* Unit and TES numbers: even-width digits so they line up down the column */
+.machine-table .code-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.machine-table .machine-unit {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.machine-table td.num {
+  white-space: nowrap;
+}
+
+@media (max-width: 1300px) {
+  .machine-table .machine-supplier .cell-clip {
+    max-width: 145px;
+  }
+}
+
+@media (max-width: 640px) {
+  .machine-table .machine-unit {
+    width: 92px;
+  }
+}

@@ -190,9 +190,36 @@
 
 /* Phones: pills get their own row under the search; the last menu opens to the left */
 @media (max-width: 640px) {
+  /* Pills share one row; a long label or choice shortens with "…" */
   .filter-group {
     order: 4;
     flex-basis: 100%;
+  }
+
+  .data-toolbar .filter-group {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  /* Each chosen pill has its own ×, so the extra "Clear filters" link is dropped */
+  .data-toolbar .filter-group .link-btn {
+    display: none;
+  }
+
+  .filter-group .filter-pill {
+    min-width: 0;
+  }
+
+  .filter-pill__main {
+    min-width: 0;
+    padding: 0 12px;
+    gap: 6px;
+  }
+
+  .filter-pill__main > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .filter-group .filter-pill:last-of-type .filter-pill__menu {

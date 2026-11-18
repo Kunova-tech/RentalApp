@@ -226,6 +226,18 @@
   text-overflow: ellipsis;
 }
 
+/* Long text (addresses, names) stays on one line with "…" */
+.cell-clip {
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell-empty {
+  color: var(--text-placeholder);
+}
+
 /* Sortable header: arrow shows the column and direction in use */
 .sort-btn {
   display: inline-flex;
@@ -268,6 +280,25 @@ th[aria-sort='descending'] .sort-btn svg {
   border-radius: 4px;
 }
 
+/* A row that was just added flashes light blue for a moment */
+.data-table tr.is-new td {
+  animation: table-row-new 3s ease-out;
+}
+
+@keyframes table-row-new {
+  0%,
+  40% {
+    background: rgba(31, 107, 255, 0.14);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .data-table tr.is-new td {
+    animation: none;
+    background: rgba(31, 107, 255, 0.1);
+  }
+}
+
 /* ---------- Badges ---------- */
 
 .badge {
@@ -291,10 +322,22 @@ th[aria-sort='descending'] .sort-btn svg {
   background: currentColor;
 }
 
-.badge--blue { color: #1f5fd6; background: rgba(31, 107, 255, 0.1); }
-.badge--green { color: #0f7a5f; background: rgba(16, 170, 120, 0.12); }
-.badge--orange { color: #c2410c; background: rgba(249, 115, 22, 0.13); }
-.badge--grey { color: #64748b; background: rgba(100, 116, 139, 0.12); }
+.badge--blue {
+  color: #1f5fd6;
+  background: rgba(31, 107, 255, 0.1);
+}
+.badge--green {
+  color: #0f7a5f;
+  background: rgba(16, 170, 120, 0.12);
+}
+.badge--orange {
+  color: #c2410c;
+  background: rgba(249, 115, 22, 0.13);
+}
+.badge--grey {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.12);
+}
 
 /* ---------- Row menu (⋯) ---------- */
 
@@ -385,6 +428,78 @@ th[aria-sort='descending'] .sort-btn svg {
 .row-menu__item--danger:is(:hover, :focus-visible) {
   background: rgba(220, 38, 38, 0.08);
   color: #dc2626;
+}
+
+/* ---------- Badge that switches with one click (e.g. Condition New ⇄ Used) ---------- */
+
+.badge-toggle {
+  gap: 6px;
+  padding-right: 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+/* The swap arrows stay faint until you point at the badge */
+.badge-toggle svg {
+  opacity: 0.4;
+  transition: opacity 0.15s;
+}
+
+.badge-toggle:hover {
+  border-color: currentColor;
+}
+
+.badge-toggle:hover svg {
+  opacity: 1;
+}
+
+.badge-toggle:active {
+  transform: scale(0.96);
+}
+
+.badge-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Small pop right after it switches (two identical animations take turns) */
+.badge-toggle--pop0 {
+  animation: badge-toggle-pop0 0.28s ease-out;
+}
+
+.badge-toggle--pop1 {
+  animation: badge-toggle-pop1 0.28s ease-out;
+}
+
+@keyframes badge-toggle-pop0 {
+  0% {
+    transform: scale(0.88);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes badge-toggle-pop1 {
+  0% {
+    transform: scale(0.88);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-toggle--pop0,
+  .badge-toggle--pop1 {
+    animation: none;
+  }
 }
 
 /* ---------- Action icons (view, edit, … | delete) ---------- */
