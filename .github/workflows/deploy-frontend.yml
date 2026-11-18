@@ -1,0 +1,132 @@
+name: Deploy frontend to EC2
+
+# Every push to main builds the site and copies it to the EC2 server.
+# It can also be started by hand from the Actions tab.
+'on':
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # lets GitHub log in to AWS (same OIDC role as the connection test)
+  contents: read
+
+# Never run two deploys at the same time; a newer push waits for the older one.
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-5
+  SECURITY_GROUP_ID: sg-049aabf00794d9373
+  # Set these under Settings → Secrets and variables → Actions → Variables.
+  EC2_HOST: ${{ vars.EC2_HOST }} # e.g. the server's public IP
+  EC2_USER: ${{ vars.EC2_USER || 'ec2-user' }} # Amazon Linux default user
+  DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/var/www/rental' }} # folder the web server serves
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check settings
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.EC2_SSH_KEY != '' }}
+        run: |
+          if [ -z "$EC2_HOST" ]; then
+            echo "ERROR: repository variable EC2_HOST is not set"; exit 1
+          fi
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "ERROR: repository secret EC2_SSH_KEY is not set"; exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Build site
+        run: npm run build
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: RentalApp-GitHub-Deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The server only accepts SSH from known addresses, so let this
+      # GitHub machine in for the length of the deploy. Closed again below.
+      - name: Open SSH for this runner
+        id: open_ssh
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '\r\n')
+          if [[ ! "$RUNNER_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+            echo "ERROR: Invalid Runner IP"; exit 1
+          fi
+          echo "runner_ip=$RUNNER_IP" >> "$GITHUB_OUTPUT"
+          aws ec2 authorize-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${RUNNER_IP}/32,Description=GitHub-Actions-RentalApp-deploy}]"
+
+      - name: Set up SSH key
+        shell: bash
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Wait up to ~30s for the new firewall rule to take effect
+          for i in $(seq 1 10); do
+            if ssh-keyscan -T 5 -H "$EC2_HOST" > ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "ERROR: could not reach $EC2_HOST on port 22"; exit 1
+
+      # Upload into a fresh folder, then swap it in, so visitors never see
+      # a half-copied site. The previous version is kept as <dir>.previous.
+      - name: Upload site
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -C dist -czf - . | ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" "
+            set -euo pipefail
+            sudo rm -rf '$DEPLOY_DIR.new'
+            sudo mkdir -p '$DEPLOY_DIR.new'
+            sudo tar -xzf - -C '$DEPLOY_DIR.new'
+            sudo rm -rf '$DEPLOY_DIR.previous'
+            if [ -d '$DEPLOY_DIR' ]; then sudo mv '$DEPLOY_DIR' '$DEPLOY_DIR.previous'; fi
+            sudo mv '$DEPLOY_DIR.new' '$DEPLOY_DIR'
+            echo 'Deployed to $DEPLOY_DIR'
+          "
+
+      - name: Close SSH again
+        if: always() && steps.open_ssh.outputs.runner_ip != ''
+        shell: bash
+        env:
+          RUNNER_IP: ${{ steps.open_ssh.outputs.runner_ip }}
+        run: |
+          aws ec2 revoke-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --protocol tcp --port 22 \
+            --cidr "${RUNNER_IP}/32"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
