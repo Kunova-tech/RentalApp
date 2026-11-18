@@ -1,0 +1,118 @@
+/* Page frame after login: sidebar + main column, on the aurora background */
+
+.app {
+  position: relative;
+  display: flex;
+  gap: 20px;
+  min-height: 100svh;
+  padding: 16px;
+  background: #eef3ff;
+}
+
+/* Sits above the fixed background (the sidebar positions itself) */
+.app__main {
+  position: relative;
+  z-index: 1;
+}
+
+.app__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 6px 4px 16px;
+}
+
+/* ---------- Top bar ---------- */
+
+.app__topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+}
+
+.app__heading {
+  min-width: 0;
+}
+
+.app__title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app__subtitle {
+  margin: 4px 0 0;
+  font-size: 16px;
+  color: var(--text-muted);
+}
+
+.app__icon-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(40, 90, 200, 0.1);
+}
+
+.app__icon-btn:hover {
+  color: var(--primary);
+}
+
+.app__icon-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.app__menu-btn {
+  display: none;
+  color: var(--text-strong);
+}
+
+.app__content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 640px) {
+  .app {
+    padding: 12px;
+  }
+
+  .app__menu-btn {
+    display: grid;
+  }
+
+  .app__title {
+    font-size: 24px;
+  }
+
+  .app__subtitle {
+    display: none;
+  }
+
+  .app__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    background: rgba(13, 27, 76, 0.25);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+}

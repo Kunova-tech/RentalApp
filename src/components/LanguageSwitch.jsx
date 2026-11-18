@@ -1,6 +1,6 @@
-import { useLanguage } from '../i18n/context'
-import { LANGUAGES } from '../i18n/translations'
-import './LanguageSwitch.css'
+import { useLanguage } from '../js/context'
+import { LANGUAGES } from '../js/translations'
+import '../css/LanguageSwitch.css'
 
 export default function LanguageSwitch({ className = '' }) {
   const { lang, setLang, t } = useLanguage()

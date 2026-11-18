@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import LanguageSwitch from '../../components/LanguageSwitch'
+import { useNavigate } from 'react-router'
+import AuroraBackground from '../components/AuroraBackground'
+import LanguageSwitch from '../components/LanguageSwitch'
 import {
   ArrowRightIcon,
   BatteryIcon,
@@ -15,9 +17,9 @@ import {
   UserIcon,
   UsersIcon,
   ZapIcon,
-} from '../../components/icons'
-import { useLanguage } from '../../i18n/context'
-import './Login.css'
+} from '../components/icons'
+import { useLanguage } from '../js/context'
+import '../css/Login.css'
 
 // Glass icons floating around the card (positions live in Login.css)
 const CHIPS = [BatteryIcon, ChartIcon, FileCheckIcon, CalendarIcon, UsersIcon, RefreshIcon, BoxIcon, ZapIcon]
@@ -29,30 +31,25 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
 
-  // Design only: the backend team wires up the real sign-in.
-  const handleSubmit = (event) => event.preventDefault()
+  const navigate = useNavigate()
+
+  // Design only: no password check yet, any input goes straight in.
+  // The backend team will replace this with the real sign-in.
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    navigate('/customer')
+  }
 
   return (
     <div className="login">
-      {/* Background: soft aurora glows + a faint grid that fades out at the edges */}
-      <div className="login__bg" aria-hidden="true">
-        <span className="login__blob login__blob--1" />
-        <span className="login__blob login__blob--2" />
-        <span className="login__blob login__blob--3" />
-        <span className="login__blob login__blob--4" />
-        <span className="login__grid" />
-        <span className="login__grain" />
-        <span className="login__spark" style={{ left: '12%', top: '22%' }} />
-        <span className="login__spark login__spark--faint" style={{ left: '46%', top: '12%' }} />
-        <span className="login__spark" style={{ left: '40%', top: '84%' }} />
-        <span className="login__spark login__spark--faint" style={{ right: '6%', top: '80%' }} />
+      <AuroraBackground>
         <span className="login__watermark">RENTAL</span>
         {CHIPS.map((Icon, i) => (
           <span key={i} className={`login__chip login__chip--${i + 1}`}>
             <Icon />
           </span>
         ))}
-      </div>
+      </AuroraBackground>
 
       <header className="login__top">
         <span className="login__brand">
