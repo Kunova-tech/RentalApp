@@ -13,8 +13,24 @@ npm run dev
 
 Every push to `main` runs [`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml):
 it builds the site (`npm run build` → `dist/`), briefly opens SSH on the
-server's security group for the GitHub runner, uploads `dist/` to the server,
-then closes SSH again. It can also be started by hand from the **Actions** tab.
+server's security group for the GitHub runner, uploads the build as a new
+release, switches the live site to it, then closes SSH again. It can also be
+started by hand from the **Actions** tab.
+
+### Server layout
+
+| Item | Value |
+|---|---|
+| SSH user | `rentaldeploy` |
+| EC2 host | `56.69.201.67` |
+| Security group | `sg-049aabf00794d9373` |
+| Releases | `/var/www/rental-site/releases/<date>-<commit>` |
+| Live site | `/var/www/rental-site/current` → link to the newest release |
+| Nginx config | `/etc/nginx/conf.d/rental.conf` |
+
+The newest 5 releases are kept; older ones are deleted after each deploy.
+On the very first deploy, if `current` is still a plain folder, it is kept as
+`releases/before-deploy-<date>` and replaced with the link.
 
 ### One-time setup on GitHub
 
@@ -23,31 +39,23 @@ Under **Settings → Secrets and variables → Actions**:
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `AWS_ROLE_ARN` | Already set (used by the AWS connection test) |
-| Secret | `EC2_SSH_KEY` | Private SSH key that can log in to the server (whole file, including the `BEGIN`/`END` lines) |
-| Variable | `EC2_HOST` | Server address, e.g. its public IP |
-| Variable | `EC2_USER` | Optional. Defaults to `ec2-user` (Amazon Linux) |
-| Variable | `DEPLOY_DIR` | Optional. Defaults to `/var/www/rental` |
+| Secret | `EC2_SSH_KEY` | Private SSH key for `rentaldeploy` (whole file, including the `BEGIN`/`END` lines) |
+| Variable | `EC2_HOST`, `EC2_USER`, `SITE_ROOT` | Optional. Only needed if the values in the table above change |
 
 The AWS role also needs permission to **remove** security group rules
 (`ec2:RevokeSecurityGroupIngress`), not only to add them.
 
 ### One-time setup on the server
 
-The deploy user needs passwordless `sudo` (the default for `ec2-user`).
-A web server must serve `DEPLOY_DIR`. Example for Nginx on Amazon Linux 2023:
-
-```bash
-sudo dnf install -y nginx
-sudo systemctl enable --now nginx
-```
-
-`/etc/nginx/conf.d/rental.conf`:
+- `rentaldeploy` must be able to write to `/var/www/rental-site` (to replace
+  the `current` link) and `/var/www/rental-site/releases`. No `sudo` is needed.
+- Nginx should serve the `current` link. In `/etc/nginx/conf.d/rental.conf`:
 
 ```nginx
 server {
     listen 80;
     server_name rental.aiosnova.com;
-    root /var/www/rental;
+    root /var/www/rental-site/current;
     index index.html;
 
     # Single-page app: unknown paths fall back to index.html
@@ -57,9 +65,12 @@ server {
 }
 ```
 
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
+### Roll back
 
-Each deploy keeps the previous version in `/var/www/rental.previous`, so a bad
-release can be rolled back on the server by swapping the two folders.
+On the server, point `current` at an older release:
+
+```bash
+cd /var/www/rental-site
+ls releases
+ln -sfn /var/www/rental-site/releases/<older-release> current.tmp && mv -Tf current.tmp current
+```

@@ -19,10 +19,12 @@ concurrency:
 env:
   AWS_REGION: ap-southeast-5
   SECURITY_GROUP_ID: sg-049aabf00794d9373
-  # Set these under Settings → Secrets and variables → Actions → Variables.
-  EC2_HOST: ${{ vars.EC2_HOST }} # e.g. the server's public IP
-  EC2_USER: ${{ vars.EC2_USER || 'ec2-user' }} # Amazon Linux default user
-  DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/var/www/rental' }} # folder the web server serves
+  # Server layout agreed with the server admin. Each value can be
+  # overridden with a repository variable of the same name.
+  EC2_HOST: ${{ vars.EC2_HOST || '56.69.201.67' }}
+  EC2_USER: ${{ vars.EC2_USER || 'rentaldeploy' }}
+  SITE_ROOT: ${{ vars.SITE_ROOT || '/var/www/rental-site' }} # holds releases/ and current
+  KEEP_RELEASES: 5 # older releases are deleted after each deploy
 
 jobs:
   deploy:
@@ -36,9 +38,6 @@ jobs:
         env:
           HAS_KEY: ${{ secrets.EC2_SSH_KEY != '' }}
         run: |
-          if [ -z "$EC2_HOST" ]; then
-            echo "ERROR: repository variable EC2_HOST is not set"; exit 1
-          fi
           if [ "$HAS_KEY" != "true" ]; then
             echo "ERROR: repository secret EC2_SSH_KEY is not set"; exit 1
           fi
@@ -99,22 +98,48 @@ jobs:
           done
           echo "ERROR: could not reach $EC2_HOST on port 22"; exit 1
 
-      # Upload into a fresh folder, then swap it in, so visitors never see
-      # a half-copied site. The previous version is kept as <dir>.previous.
-      - name: Upload site
+      # Each deploy goes into its own folder under releases/, then the
+      # "current" link is switched to it in one step, so visitors never see
+      # a half-copied site. Rolling back = pointing "current" at an older release.
+      - name: Upload new release
+        id: upload
         shell: bash
         run: |
           set -euo pipefail
-          tar -C dist -czf - . | ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" "
-            set -euo pipefail
-            sudo rm -rf '$DEPLOY_DIR.new'
-            sudo mkdir -p '$DEPLOY_DIR.new'
-            sudo tar -xzf - -C '$DEPLOY_DIR.new'
-            sudo rm -rf '$DEPLOY_DIR.previous'
-            if [ -d '$DEPLOY_DIR' ]; then sudo mv '$DEPLOY_DIR' '$DEPLOY_DIR.previous'; fi
-            sudo mv '$DEPLOY_DIR.new' '$DEPLOY_DIR'
-            echo 'Deployed to $DEPLOY_DIR'
-          "
+          RELEASE="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          RELEASE_DIR="$SITE_ROOT/releases/$RELEASE"
+          echo "release_dir=$RELEASE_DIR" >> "$GITHUB_OUTPUT"
+          tar -C dist -czf - . | ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            "set -euo pipefail; mkdir -p '$RELEASE_DIR'; tar -xzf - -C '$RELEASE_DIR'"
+          echo "Uploaded $RELEASE_DIR"
+
+      - name: Make the new release live
+        shell: bash
+        env:
+          RELEASE_DIR: ${{ steps.upload.outputs.release_dir }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            bash -s -- "$SITE_ROOT" "$RELEASE_DIR" "$KEEP_RELEASES" <<'REMOTE'
+          set -euo pipefail
+          SITE_ROOT=$1 RELEASE_DIR=$2 KEEP=$3
+          cd "$SITE_ROOT"
+
+          ln -sfn "$RELEASE_DIR" current.tmp
+          # First deploy only: if "current" is still a plain folder, keep it
+          # as a release so nothing is lost, then replace it with the link.
+          if [ -d current ] && [ ! -L current ]; then
+            mv current "releases/before-deploy-$(date -u +%Y%m%d%H%M%S)"
+          fi
+          mv -Tf current.tmp current
+          echo "Live: $(readlink current)"
+
+          # Tidy up: keep only the newest deploys
+          ls -1 releases | grep -E '^[0-9]{14}-' | sort | head -n -"$KEEP" | while read -r old; do
+            rm -rf "releases/$old"
+            echo "Removed old release $old"
+          done
+          REMOTE
 
       - name: Close SSH again
         if: always() && steps.open_ssh.outputs.runner_ip != ''
