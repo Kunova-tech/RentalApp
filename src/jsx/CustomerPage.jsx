@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import PageSizeSelect from '../components/PageSizeSelect'
 import Pagination from '../components/Pagination'
 import RowActions from '../components/RowActions'
 import SearchBox from '../components/SearchBox'
@@ -23,7 +24,20 @@ import '../css/Table.css'
 import '../css/CustomerPage.css'
 import AddCustomerPanel from './AddCustomerPanel'
 
-const PAGE_SIZE = 8
+// Rows per page: "-" (null) means nothing chosen yet, so the standard size is used
+const PAGE_SIZES = [null, 10, 20, 50, 100]
+const DEFAULT_PAGE_SIZE = 10
+const PAGE_SIZE_KEY = 'rentalapp.pageSize'
+
+// The rows-per-page choice is remembered in this browser
+function readPageSize() {
+  try {
+    const saved = Number(localStorage.getItem(PAGE_SIZE_KEY))
+    return PAGE_SIZES.includes(saved) ? saved : null
+  } catch {
+    return null
+  }
+}
 const SEARCH_FIELDS = ['name', 'id', 'phone', 'location', 'company', 'companyNo', 'rep', 'repPhone']
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
 
@@ -97,6 +111,8 @@ export default function CustomerPage() {
   const [filters, setFilters] = useState(NO_FILTERS)
   const [sort, setSort] = useState({ key: 'name', dir: 1 })
   const [page, setPage] = useState(1)
+  const [pageSizeChoice, setPageSizeChoice] = useState(readPageSize)
+  const pageSize = pageSizeChoice ?? DEFAULT_PAGE_SIZE
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState('')
   const [newId, setNewId] = useState('')
@@ -147,16 +163,42 @@ export default function CustomerPage() {
     setPage(1)
   }
 
-  const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const pageCount = Math.max(1, Math.ceil(list.length / pageSize))
   const currentPage = Math.min(page, pageCount)
-  const rows = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-  const from = list.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0
-  const to = Math.min(currentPage * PAGE_SIZE, list.length)
+  const rows = list.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const from = list.length ? (currentPage - 1) * pageSize + 1 : 0
+  const to = Math.min(currentPage * pageSize, list.length)
 
   const search = (value) => {
     setQuery(value)
     setPage(1)
   }
+
+  const changePageSize = (size) => {
+    setPageSizeChoice(size)
+    setPage(1)
+    try {
+      if (size === null) localStorage.removeItem(PAGE_SIZE_KEY)
+      else localStorage.setItem(PAGE_SIZE_KEY, String(size))
+    } catch {
+      // Storage can be blocked; the choice just won't be remembered.
+    }
+  }
+
+  // "Showing {range} of {total}" with the numbers in bold
+  const showing = t('table.showing')
+    .split(/(\{range\}|\{total\})/)
+    .map((part, i) =>
+      part === '{range}' ? (
+        <strong key={i}>
+          {from}–{to}
+        </strong>
+      ) : part === '{total}' ? (
+        <strong key={i}>{list.length}</strong>
+      ) : (
+        part
+      ),
+    )
 
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }))
 
@@ -172,7 +214,7 @@ export default function CustomerPage() {
     setCustomers(next)
     setQuery('')
     setFilters(NO_FILTERS)
-    setPage(Math.floor(index / PAGE_SIZE) + 1)
+    setPage(Math.floor(index / pageSize) + 1)
     setNewId(customer.id)
     setAdding(false)
     setToast(t('addCustomer.saved', { name: customer.name }))
@@ -285,7 +327,16 @@ export default function CustomerPage() {
         </div>
 
         <div className="data-footer">
-          <span>{t('table.range', { from, to, total: list.length })}</span>
+          <div className="data-footer__info">
+            <span>{showing}</span>
+            <span className="data-footer__divider" aria-hidden="true" />
+            <PageSizeSelect
+              value={pageSizeChoice}
+              options={PAGE_SIZES}
+              defaultSize={DEFAULT_PAGE_SIZE}
+              onChange={changePageSize}
+            />
+          </div>
           <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} />
         </div>
       </>

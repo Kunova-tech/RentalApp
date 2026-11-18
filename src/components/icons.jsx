@@ -340,3 +340,30 @@ export function TrashIcon(props) {
     </svg>
   )
 }
+
+export function ChevronRightIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  )
+}
+
+// |‹ and ›| for first / last page
+export function ChevronFirstIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M17 6l-6 6 6 6" />
+      <path d="M8 6v12" />
+    </svg>
+  )
+}
+
+export function ChevronLastIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M7 6l6 6-6 6" />
+      <path d="M16 6v12" />
+    </svg>
+  )
+}
