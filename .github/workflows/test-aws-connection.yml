@@ -1,30 +1,4 @@
 
-name: Test AWS OIDC Connection
-
-on:
-  workflow_dispatch:
-
-permissions:
-  id-token: write
-  contents: read
-
-jobs:
-  test-aws:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ap-southeast-5
-
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
-
       - name: Test Rental Security Group permission
         shell: bash
         run: |
@@ -32,11 +6,20 @@ jobs:
 
           RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '\r\n')
 
-          echo "Testing temporary SSH authorization"
-
-          aws ec2 authorize-security-group-ingress \
+          set +e
+          RESULT=$(aws ec2 authorize-security-group-ingress \
             --group-id sg-049aabf00794d9373 \
             --protocol tcp \
             --port 22 \
             --cidr "${RUNNER_IP}/32" \
-            --dry-run
+            --dry-run 2>&1)
+          STATUS=$?
+          set -e
+
+          if echo "$RESULT" | grep -q "DryRunOperation"; then
+            echo "SUCCESS: AWS Security Group permission verified"
+            exit 0
+          else
+            echo "$RESULT"
+            exit "$STATUS"
+          fi
