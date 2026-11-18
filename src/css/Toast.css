@@ -6,6 +6,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  /* As wide as the message needs (not squeezed by being centred), up to the screen */
+  width: max-content;
   max-width: calc(100vw - 32px);
   padding: 12px 18px;
   border-radius: 14px;
@@ -26,9 +28,63 @@
   transform: translate(-50%, 0);
 }
 
-.toast svg {
+.toast > svg {
   flex: none;
   color: #34d399;
+}
+
+.toast > span {
+  min-width: 0;
+}
+
+.toast__action,
+.toast__close {
+  flex: none;
+}
+
+/* With a button (e.g. Undo): it can be clicked, so it takes the pointer */
+.toast--action.toast--shown {
+  pointer-events: auto;
+  padding: 8px 8px 8px 16px;
+}
+
+.toast__action {
+  margin-left: 6px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast__action:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.toast__close {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #a9b8e0;
+  cursor: pointer;
+}
+
+.toast__close:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.toast__action:focus-visible,
+.toast__close:focus-visible {
+  outline: 2px solid #7fb0ff;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -391,6 +391,28 @@
   background: #fff5f5;
 }
 
+/* Solid red for actions that remove something (Delete Customer) */
+.btn--danger-solid {
+  border: 1px solid #c81e1e;
+  color: #fff;
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(120, 10, 10, 0.12),
+    0 8px 18px -6px rgba(220, 38, 38, 0.5);
+}
+
+.btn--danger-solid:hover {
+  color: #fff;
+  border-color: #b91c1c;
+  background: linear-gradient(180deg, #f05252 0%, #e02d2d 100%);
+}
+
+.btn--danger-solid:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(120, 10, 10, 0.25);
+}
+
 @media (max-width: 640px) {
   .form-grid--2 {
     grid-template-columns: 1fr;
@@ -419,23 +441,67 @@
 .confirm-dialog__box {
   width: 100%;
   max-width: 400px;
-  padding: 22px;
-  border-radius: 22px;
+  padding: 28px 24px 24px;
+  border-radius: 24px;
   background: #fff;
+  text-align: center;
   box-shadow: 0 24px 60px rgba(13, 27, 76, 0.25);
   animation: confirm-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .confirm-dialog__box h3 {
-  margin: 0 0 6px;
-  font-size: 18px;
+  margin: 0 0 8px;
+  font-size: 19px;
+  line-height: 1.3;
   color: var(--text-strong);
 }
 
+/* Short, evenly broken lines under the title */
 .confirm-dialog__box p {
-  margin: 0 0 18px;
+  max-width: 320px;
+  margin: 0 auto 20px;
   font-size: 14px;
+  line-height: 1.6;
   color: var(--text-muted);
+  text-wrap: balance;
+  /* Chinese: keep words together and break at punctuation, unless a line would overflow */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* Round red badge with the action's icon (e.g. a bin), centred above the title */
+.confirm-dialog__icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  color: #dc2626;
+  background: #fee2e2;
+  box-shadow: 0 0 0 8px #fff5f5;
+}
+
+/* What the action affects, e.g. the customer being deleted */
+.confirm-dialog__item {
+  margin: 0 0 22px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid #e6edf8;
+  background: #f7f9fe;
+  text-align: left;
+}
+
+/* Two buttons of equal width side by side; the safe one first */
+.confirm-dialog__box .form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.confirm-dialog__box .form-actions .btn {
+  justify-content: center;
+  padding: 0 12px;
 }
 
 @keyframes confirm-in {

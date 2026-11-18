@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import ConfirmDialog from '../components/ConfirmDialog'
 import DataTable from '../components/DataTable'
 import FilterPill from '../components/FilterPill'
 import { Clip } from '../components/TableCells'
 import TableCard from '../components/TableCard'
 import useActionColumn from '../components/useActionColumn'
 import Toast from '../components/Toast'
-import { MapPinIcon, TagIcon, UsersIcon } from '../components/icons'
+import { MapPinIcon, TagIcon, TrashIcon, UsersIcon } from '../components/icons'
 import { useLanguage } from '../js/context'
 import { displayNameOf, initials, withDerived } from '../js/customers'
 import { DEMO_CUSTOMERS } from '../js/demoCustomers'
@@ -27,16 +28,23 @@ function nextId(list) {
 
 // Design only: search, sort and pages work on the demo list in the browser.
 // Customers added with the form appear in the list until the page is reloaded.
-// The eye icon opens the customer details, the pencil opens them ready to edit; Delete does nothing yet.
+// The eye icon opens the customer details, the pencil opens them ready to edit,
+// and the bin asks before deleting (with Undo right after).
 export default function CustomerPage() {
   const { t } = useLanguage()
   const [customers, setCustomers] = useState(DEMO_CUSTOMERS)
   const [adding, setAdding] = useState(false)
   // The customer open in the side panel: { id, editing, opened } (opened makes each opening start fresh)
   const [viewing, setViewing] = useState(null)
+  const [deleting, setDeleting] = useState(null) // customer the delete box is asking about
   const [toast, setToast] = useState('')
+  const [undo, setUndo] = useState(null) // { customer, index } of the last delete, while Undo is offered
   const [newId, setNewId] = useState('')
-  const hideToast = useCallback(() => setToast(''), [])
+  const focusName = useRef('') // row whose action button gets the focus after the next render
+  const hideToast = useCallback(() => {
+    setToast('')
+    setUndo(null)
+  }, [])
 
   // The "just added" highlight fades after a few seconds
   useEffect(() => {
@@ -46,6 +54,18 @@ export default function CustomerPage() {
   }, [newId])
 
   const all = useMemo(() => withDerived(customers), [customers])
+
+  // After deleting, undoing or cancelling, the focus goes to a sensible row
+  // (its bin, or its ⋯ menu on smaller screens) instead of getting lost
+  useEffect(() => {
+    if (!focusName.current) return
+    const name = focusName.current
+    focusName.current = ''
+    const target =
+      document.querySelector(`[aria-label="${t('row.delete')} – ${name}"]`) ??
+      document.querySelector(`[aria-label="${t('table.moreActions', { name })}"]`)
+    target?.focus()
+  })
 
   const table = useTableState({
     rows: all,
@@ -63,6 +83,29 @@ export default function CustomerPage() {
   }
 
   const viewed = viewing && all.find((c) => c.id === viewing.id)
+
+  // Delete after the confirm box; Undo puts the customer back where it was
+  const deleteCustomer = (row) => {
+    const index = customers.findIndex((c) => c.id === row.id)
+    const pos = table.rows.findIndex((r) => r.id === row.id)
+    const neighbour = table.rows[pos + 1] ?? table.rows[pos - 1]
+    setCustomers((list) => list.filter((c) => c.id !== row.id))
+    setDeleting(null)
+    setUndo({ customer: customers[index], index })
+    setToast(t('deleteCustomer.done', { name: row.displayName }))
+    focusName.current = neighbour?.displayName ?? ''
+  }
+
+  const undoDelete = () => {
+    if (!undo) return
+    const { customer, index } = undo
+    const name = displayNameOf(customer)
+    setCustomers((list) => [...list.slice(0, index), customer, ...list.slice(index)])
+    setUndo(null)
+    setNewId(customer.id)
+    setToast(t('deleteCustomer.restored', { name }))
+    focusName.current = name
+  }
 
   // Add the new customer and jump to the page where it lands, highlighted
   const addCustomer = (values) => {
@@ -113,6 +156,7 @@ export default function CustomerPage() {
     useActionColumn((c) => c.displayName, {
       view: (c) => setViewing({ id: c.id, editing: false, opened: Date.now() }),
       edit: (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }),
+      remove: setDeleting,
     }),
   ]
 
@@ -156,7 +200,37 @@ export default function CustomerPage() {
           onSave={(values) => updateCustomer(viewing.id, values)}
         />
       )}
-      <Toast message={toast} onDone={hideToast} />
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        icon={TrashIcon}
+        confirmIcon={TrashIcon}
+        title={t('deleteCustomer.title')}
+        text={t('deleteCustomer.text')}
+        keepLabel={t('form.cancel')}
+        confirmLabel={t('deleteCustomer.confirm')}
+        onKeep={() => {
+          focusName.current = deleting.displayName
+          setDeleting(null)
+        }}
+        onConfirm={() => deleteCustomer(deleting)}
+      >
+        {deleting && (
+          <div className="customer-cell">
+            <span className={`customer-cell__avatar customer-cell__avatar--${deleting.type}`} aria-hidden="true">
+              {initials(deleting.displayName)}
+            </span>
+            <div className="customer-cell__text">
+              <div className="customer-cell__name">{deleting.displayName}</div>
+              <div className="sub">{(deleting.name && deleting.company) || deleting.place}</div>
+            </div>
+          </div>
+        )}
+      </ConfirmDialog>
+      <Toast
+        message={toast}
+        onDone={hideToast}
+        action={undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined}
+      />
     </>
   )
 }
