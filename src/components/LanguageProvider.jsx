@@ -25,7 +25,12 @@ export function LanguageProvider({ children }) {
     () => ({
       lang,
       setLang,
-      t: (key) => translations[lang][key] ?? translations.en[key] ?? key,
+      // t('table.range', { from: 1, to: 8, total: 12 }) fills in {from}, {to}, {total}
+      t: (key, vars) => {
+        const text = translations[lang][key] ?? translations.en[key] ?? key
+        if (!vars || typeof text !== 'string') return text
+        return text.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? vars[name] : match))
+      },
     }),
     [lang, setLang],
   )

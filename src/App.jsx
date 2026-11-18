@@ -2,8 +2,14 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { LanguageProvider } from './components/LanguageProvider'
 import AppLayout from './jsx/AppLayout'
 import { NAV_ITEMS } from './js/navItems'
+import CustomerPage from './jsx/CustomerPage'
 import Login from './jsx/Login'
 import PlaceholderPage from './jsx/PlaceholderPage'
+
+// Pages that are designed so far; the rest show "This page is being designed."
+const PAGES = {
+  '/customer': CustomerPage,
+}
 
 function App() {
   return (
@@ -14,9 +20,10 @@ function App() {
 
           {/* Pages with the sidebar */}
           <Route element={<AppLayout />}>
-            {NAV_ITEMS.map(({ path }) => (
-              <Route key={path} path={path} element={<PlaceholderPage />} />
-            ))}
+            {NAV_ITEMS.map(({ path }) => {
+              const Page = PAGES[path] ?? PlaceholderPage
+              return <Route key={path} path={path} element={<Page />} />
+            })}
           </Route>
 
           {/* Anything else (including the bare domain) starts at login */}

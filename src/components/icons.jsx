@@ -203,3 +203,47 @@ export function GlobeIcon(props) {
     </svg>
   )
 }
+
+export function SearchIcon(props) {
+  return (
+    <svg {...base} strokeWidth={1.9} {...props}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-3.5-3.5" />
+    </svg>
+  )
+}
+
+export function FilterIcon(props) {
+  return (
+    <svg {...base} strokeWidth={1.9} {...props}>
+      <path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5Z" />
+    </svg>
+  )
+}
+
+export function PlusIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+// Arrow pointing up; rotate it for "descending"
+export function SortIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.4} {...props}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  )
+}
+
+export function MoreIcon(props) {
+  return (
+    <svg {...base} fill="currentColor" stroke="none" {...props}>
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
+  )
+}
