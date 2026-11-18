@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Pagination from '../components/Pagination'
-import RowMenu from '../components/RowMenu'
+import RowActions from '../components/RowActions'
 import SearchBox from '../components/SearchBox'
 import TableState from '../components/TableState'
 import Toast from '../components/Toast'
 import FilterPill from '../components/FilterPill'
-import { FilterIcon, MapPinIcon, PlusIcon, SearchIcon, SortIcon, TagIcon, UsersIcon } from '../components/icons'
+import {
+  EyeIcon,
+  FilterIcon,
+  MapPinIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  SortIcon,
+  TagIcon,
+  TrashIcon,
+  UsersIcon,
+} from '../components/icons'
 import { useLanguage } from '../js/context'
 import { DEMO_CUSTOMERS } from '../js/demoCustomers'
 import '../css/Table.css'
@@ -78,7 +89,7 @@ function Clip({ text }) {
 
 // Design only: search, sort and pages work on the demo list in the browser.
 // Customers added with the form appear in the list until the page is reloaded.
-// The row menu does nothing yet.
+// The row action buttons do nothing yet.
 export default function CustomerPage() {
   const { t } = useLanguage()
   const [customers, setCustomers] = useState(DEMO_CUSTOMERS)
@@ -223,9 +234,7 @@ export default function CustomerPage() {
                 <SortHeader col="type" label={t('customer.col.type')} sort={sort} onSort={sortBy} className="col-p2" />
                 <th className="col-wide">{t('customer.col.repName')}</th>
                 <th className="col-wide">{t('customer.col.repPhone')}</th>
-                <th className="menu-col">
-                  <span className="visually-hidden">{t('table.actions')}</span>
-                </th>
+                <th className="action-col">{t('table.action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -259,14 +268,13 @@ export default function CustomerPage() {
                     <Clip text={c.rep} />
                   </td>
                   <td className="col-wide phone-col">{c.repPhone || <span className="cell-empty">—</span>}</td>
-                  <td className="menu-col">
-                    <RowMenu
-                      label={t('table.moreActions', { name: c.name })}
-                      items={[
-                        { label: t('customer.menu.view') },
-                        { label: t('customer.menu.edit') },
-                        { label: t('customer.menu.newRental') },
-                        { label: t('customer.menu.delete'), danger: true },
+                  <td className="action-col">
+                    <RowActions
+                      label={c.name}
+                      actions={[
+                        { label: t('customer.menu.view'), icon: EyeIcon },
+                        { label: t('customer.menu.edit'), icon: PencilIcon },
+                        { label: t('customer.menu.delete'), icon: TrashIcon, danger: true },
                       ]}
                     />
                   </td>

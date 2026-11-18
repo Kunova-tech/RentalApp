@@ -320,3 +320,23 @@ export function ChevronDownIcon(props) {
     </svg>
   )
 }
+
+export function PencilIcon(props) {
+  return (
+    <svg {...base} strokeWidth={1.9} {...props}>
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+      <path d="M13.5 6.5l4 4" />
+    </svg>
+  )
+}
+
+export function TrashIcon(props) {
+  return (
+    <svg {...base} strokeWidth={1.9} {...props}>
+      <path d="M4 7h16" />
+      <path d="M9 7V4.5h6V7" />
+      <path d="M6 7l1 13h10l1-13" />
+      <path d="M10 11v5M14 11v5" />
+    </svg>
+  )
+}

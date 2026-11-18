@@ -39,7 +39,7 @@ export const translations = {
     'user.logout': 'Log out',
     'page.soon': 'This page is being designed.',
 
-    'table.actions': 'Actions',
+    'table.action': 'Action',
     'table.moreActions': 'More actions for {name}',
     'table.range': '{from}–{to} of {total}',
     'table.pagination': 'Pagination',
@@ -70,7 +70,6 @@ export const translations = {
     'customer.type.individual': 'Individual',
     'customer.menu.view': 'View details',
     'customer.menu.edit': 'Edit',
-    'customer.menu.newRental': 'New rental',
     'customer.menu.delete': 'Delete',
     'customer.empty.title': 'No customers yet',
     'customer.empty.text': 'Customers you add, individuals or companies, will be listed here.',
@@ -156,7 +155,7 @@ export const translations = {
     'user.logout': '登出',
     'page.soon': '此页面正在设计中。',
 
-    'table.actions': '操作',
+    'table.action': '操作',
     'table.moreActions': '{name} 的更多操作',
     'table.range': '第 {from}–{to} 条，共 {total} 条',
     'table.pagination': '分页',
@@ -187,7 +186,6 @@ export const translations = {
     'customer.type.individual': '个人',
     'customer.menu.view': '查看详情',
     'customer.menu.edit': '编辑',
-    'customer.menu.newRental': '新增租赁',
     'customer.menu.delete': '删除',
     'customer.empty.title': '还没有客户',
     'customer.empty.text': '新增的客户（个人或公司）会显示在这里。',

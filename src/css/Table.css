@@ -387,6 +387,91 @@ th[aria-sort='descending'] .sort-btn svg {
   color: #dc2626;
 }
 
+/* ---------- Action icons (view, edit, … | delete) ---------- */
+
+.data-table .action-col {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-actions__btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-placeholder);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.row-actions__btn:hover {
+  background: rgba(31, 107, 255, 0.08);
+  color: var(--primary);
+}
+
+.row-actions__btn--danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+}
+
+.row-actions__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Name of the action, shown to the left of the icon (never cut off by the header) */
+.row-actions__btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 5;
+  right: calc(100% + 8px);
+  top: 50%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--text-strong);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(4px, -50%);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.row-actions__btn:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.row-actions__divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-actions__btn,
+  .row-actions__btn::after {
+    transition: none;
+  }
+}
+
 /* ---------- Footer: "1–8 of 12" + pages ---------- */
 
 .data-footer {
@@ -472,9 +557,9 @@ th[aria-sort='descending'] .sort-btn svg {
 
 /* ---------- Narrow screens: hide lower-priority columns, never scroll sideways ----------
    Mark cells with .col-p2 (hidden below 700px), .col-p3 (below 1200px)
-   or .col-wide (below 1440px, for extra columns on big screens). */
+   or .col-wide (below 1550px, for extra columns on big screens). */
 
-@media (max-width: 1439px) {
+@media (max-width: 1549px) {
   .data-table .col-wide {
     display: none;
   }
@@ -573,6 +658,10 @@ th[aria-sort='descending'] .sort-btn svg {
 
   .data-table .menu-col {
     width: 48px;
+  }
+
+  .data-table .action-col {
+    width: 76px;
   }
 
   .data-footer {
