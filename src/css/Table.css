@@ -464,7 +464,33 @@ th[aria-sort='descending'] .sort-btn svg {
 }
 
 /* ---------- Narrow screens: hide lower-priority columns, never scroll sideways ----------
-   Mark cells with .col-p2 (hidden below 700px) or .col-p3 (hidden below 1200px). */
+   Mark cells with .col-p2 (hidden below 700px), .col-p3 (below 1200px)
+   or .col-wide (below 1440px, for extra columns on big screens). */
+
+@media (max-width: 1439px) {
+  .data-table .col-wide {
+    display: none;
+  }
+}
+
+/* Slightly tighter cells on mid-size screens so all columns fit */
+@media (max-width: 1500px) {
+  .data-table th,
+  .data-table td {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  .data-table th:first-child,
+  .data-table td:first-child {
+    padding-left: 24px;
+  }
+
+  .data-table th:last-child,
+  .data-table td:last-child {
+    padding-right: 24px;
+  }
+}
 
 @media (max-width: 1200px) {
   .data-table .col-p3 {

@@ -36,7 +36,7 @@ function problemWith(name, value) {
 // "Add customer" form in a right-side panel.
 // Checks a field when you leave it and everything when you press Save;
 // while typing it only clears an error that is already shown.
-// Design only: Save shows a confirmation but does not store anything yet.
+// Design only: Save hands the values to the page; nothing is stored on a server yet.
 export default function AddCustomerPanel({ open, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState(EMPTY)
@@ -90,9 +90,9 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
       setSummaryRequest((n) => n + 1)
       return
     }
-    const name = values.name.trim()
+    const saved = Object.fromEntries(FIELD_ORDER.map((k) => [k, values[k].trim()]))
     reset()
-    onSaved(name)
+    onSaved(saved)
   }
 
   const field = (name, extra = {}) => ({

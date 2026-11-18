@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Pagination from '../components/Pagination'
 import RowMenu from '../components/RowMenu'
 import SearchBox from '../components/SearchBox'
@@ -12,13 +12,11 @@ import '../css/CustomerPage.css'
 import AddCustomerPanel from './AddCustomerPanel'
 
 const PAGE_SIZE = 8
-
+const SEARCH_FIELDS = ['name', 'id', 'phone', 'location', 'company', 'companyNo', 'rep', 'repPhone']
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
-const STATUS_BADGE = {
-  active: 'badge--green',
-  overdue: 'badge--orange',
-  inactive: 'badge--grey',
-}
+
+// Type is not typed in: a customer with a company name is a company, otherwise an individual
+const typeOf = (c) => (c.company ? 'company' : 'individual')
 
 // First letters of the first two words, e.g. "Tan Wei Ming" → "TW"
 function initials(name) {
@@ -29,6 +27,22 @@ function initials(name) {
     .map((word) => word[0])
     .join('')
     .toUpperCase()
+}
+
+// A–Z (or Z–A) on one field; empty values always go to the bottom
+function sortCustomers(list, { key, dir }) {
+  return [...list].sort((a, b) => {
+    const x = a[key] ?? ''
+    const y = b[key] ?? ''
+    if (!x || !y) return x ? -1 : y ? 1 : 0
+    return x.localeCompare(y) * dir
+  })
+}
+
+// Next free ID, e.g. C-1012 → C-1013
+function nextId(list) {
+  const max = Math.max(1000, ...list.map((c) => Number(c.id.replace(/\D/g, '')) || 0))
+  return `C-${max + 1}`
 }
 
 // Header cell that can be clicked to sort; shows the arrow when it is the active column
@@ -43,29 +57,44 @@ function SortHeader({ col, label, sort, onSort, className = '' }) {
   )
 }
 
+// Long text on one line, cut with "…"; the full text shows on hover
+function Clip({ text }) {
+  if (!text) return <span className="cell-empty">—</span>
+  return (
+    <div className="cell-clip" title={text}>
+      {text}
+    </div>
+  )
+}
+
 // Design only: search, sort and pages work on the demo list in the browser.
-// Add customer opens the form panel; Filter and the row menu do nothing yet.
+// Customers added with the form appear in the list until the page is reloaded.
+// Filter and the row menu do nothing yet.
 export default function CustomerPage() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
+  const [customers, setCustomers] = useState(DEMO_CUSTOMERS)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState({ key: 'name', dir: 1 })
   const [page, setPage] = useState(1)
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState('')
+  const [newId, setNewId] = useState('')
   const hideToast = useCallback(() => setToast(''), [])
 
-  const customers = DEMO_CUSTOMERS
+  // The "just added" highlight fades after a few seconds
+  useEffect(() => {
+    if (!newId) return
+    const timer = setTimeout(() => setNewId(''), 3000)
+    return () => clearTimeout(timer)
+  }, [newId])
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return customers
-      .filter((c) => !q || [c.name, c.id, c.phone, c.email].some((v) => v.toLowerCase().includes(q)))
-      .sort((a, b) => {
-        const x = a[sort.key]
-        const y = b[sort.key]
-        const order = typeof x === 'number' ? x - y : String(x).localeCompare(String(y))
-        return order * sort.dir
-      })
+    const withType = customers.map((c) => ({ ...c, type: typeOf(c) }))
+    const found = q
+      ? withType.filter((c) => SEARCH_FIELDS.some((f) => (c[f] ?? '').toLowerCase().includes(q)))
+      : withType
+    return sortCustomers(found, sort)
   }, [customers, query, sort])
 
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
@@ -74,18 +103,29 @@ export default function CustomerPage() {
   const from = list.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0
   const to = Math.min(currentPage * PAGE_SIZE, list.length)
 
-  const dateFormat = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
-
   const search = (value) => {
     setQuery(value)
     setPage(1)
   }
 
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }))
+
+  // Add the new customer and jump to the page where it lands, highlighted
+  const addCustomer = (values) => {
+    const customer = { id: nextId(customers), ...values }
+    const next = [...customers, customer]
+    const sorted = sortCustomers(
+      next.map((c) => ({ ...c, type: typeOf(c) })),
+      sort,
+    )
+    const index = sorted.findIndex((c) => c.id === customer.id)
+    setCustomers(next)
+    setQuery('')
+    setPage(Math.floor(index / PAGE_SIZE) + 1)
+    setNewId(customer.id)
+    setAdding(false)
+    setToast(t('addCustomer.saved', { name: customer.name }))
+  }
 
   const addButton = (
     <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
@@ -125,23 +165,11 @@ export default function CustomerPage() {
             <thead>
               <tr>
                 <SortHeader col="name" label={t('customer.col.customer')} sort={sort} onSort={sortBy} />
-                <th className="col-p3">{t('customer.col.type')}</th>
-                <th className="col-p3">{t('customer.col.contact')}</th>
-                <SortHeader
-                  col="rentals"
-                  label={t('customer.col.rentals')}
-                  sort={sort}
-                  onSort={sortBy}
-                  className="num col-p2"
-                />
-                <th className="status-col">{t('customer.col.status')}</th>
-                <SortHeader
-                  col="joined"
-                  label={t('customer.col.joined')}
-                  sort={sort}
-                  onSort={sortBy}
-                  className="col-p3"
-                />
+                <th className="phone-col">{t('customer.col.phone')}</th>
+                <th className="col-p3">{t('customer.col.location')}</th>
+                <SortHeader col="type" label={t('customer.col.type')} sort={sort} onSort={sortBy} className="col-p2" />
+                <th className="col-wide">{t('customer.col.repName')}</th>
+                <th className="col-wide">{t('customer.col.repPhone')}</th>
                 <th className="menu-col">
                   <span className="visually-hidden">{t('table.actions')}</span>
                 </th>
@@ -149,32 +177,35 @@ export default function CustomerPage() {
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} className={c.id === newId ? 'is-new' : undefined}>
                   <td>
                     <div className="customer-cell">
                       <span className={`customer-cell__avatar customer-cell__avatar--${c.type}`} aria-hidden="true">
                         {initials(c.name)}
                       </span>
                       <div className="customer-cell__text">
-                        <div className="customer-cell__name">{c.name}</div>
-                        <div className="sub">{c.id}</div>
+                        <div className="customer-cell__name" title={c.name}>
+                          {c.name}
+                        </div>
+                        {c.company && (
+                          <div className="sub" title={c.company}>
+                            {c.company}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </td>
+                  <td className="phone-col">{c.phone}</td>
                   <td className="col-p3">
+                    <Clip text={c.location} />
+                  </td>
+                  <td className="col-p2">
                     <span className={`badge ${TYPE_BADGE[c.type]}`}>{t(`customer.type.${c.type}`)}</span>
                   </td>
-                  <td className="col-p3">
-                    <div>{c.phone}</div>
-                    <div className="sub">{c.email}</div>
+                  <td className="col-wide">
+                    <Clip text={c.rep} />
                   </td>
-                  <td className="num col-p2">{c.rentals}</td>
-                  <td>
-                    <span className={`badge badge--dot ${STATUS_BADGE[c.status]}`}>
-                      {t(`customer.status.${c.status}`)}
-                    </span>
-                  </td>
-                  <td className="col-p3">{dateFormat.format(new Date(c.joined))}</td>
+                  <td className="col-wide phone-col">{c.repPhone || <span className="cell-empty">—</span>}</td>
                   <td className="menu-col">
                     <RowMenu
                       label={t('table.moreActions', { name: c.name })}
@@ -225,14 +256,7 @@ export default function CustomerPage() {
       </section>
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
-      <AddCustomerPanel
-        open={adding}
-        onClose={() => setAdding(false)}
-        onSaved={(name) => {
-          setAdding(false)
-          setToast(t('addCustomer.saved', { name }))
-        }}
-      />
+      <AddCustomerPanel open={adding} onClose={() => setAdding(false)} onSaved={addCustomer} />
       <Toast message={toast} onDone={hideToast} />
     </>
   )
