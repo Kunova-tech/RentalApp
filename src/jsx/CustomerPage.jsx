@@ -4,7 +4,8 @@ import RowMenu from '../components/RowMenu'
 import SearchBox from '../components/SearchBox'
 import TableState from '../components/TableState'
 import Toast from '../components/Toast'
-import { FilterIcon, PlusIcon, SearchIcon, SortIcon, UsersIcon } from '../components/icons'
+import FilterPill from '../components/FilterPill'
+import { FilterIcon, MapPinIcon, PlusIcon, SearchIcon, SortIcon, TagIcon, UsersIcon } from '../components/icons'
 import { useLanguage } from '../js/context'
 import { DEMO_CUSTOMERS } from '../js/demoCustomers'
 import '../css/Table.css'
@@ -15,8 +16,16 @@ const PAGE_SIZE = 8
 const SEARCH_FIELDS = ['name', 'id', 'phone', 'location', 'company', 'companyNo', 'rep', 'repPhone']
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
 
+const TYPES = ['company', 'individual']
+
 // Type is not typed in: a customer with a company name is a company, otherwise an individual
 const typeOf = (c) => (c.company ? 'company' : 'individual')
+
+// State used by the Location filter: the part after the last comma
+// ("Shah Alam, Selangor" → "Selangor"), or the whole place ("Kuala Lumpur")
+const stateOf = (c) => (c.location.includes(',') ? c.location.split(',').pop().trim() : c.location.trim())
+
+const NO_FILTERS = { type: [], state: [] }
 
 // First letters of the first two words, e.g. "Tan Wei Ming" → "TW"
 function initials(name) {
@@ -69,11 +78,12 @@ function Clip({ text }) {
 
 // Design only: search, sort and pages work on the demo list in the browser.
 // Customers added with the form appear in the list until the page is reloaded.
-// Filter and the row menu do nothing yet.
+// The row menu does nothing yet.
 export default function CustomerPage() {
   const { t } = useLanguage()
   const [customers, setCustomers] = useState(DEMO_CUSTOMERS)
   const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState(NO_FILTERS)
   const [sort, setSort] = useState({ key: 'name', dir: 1 })
   const [page, setPage] = useState(1)
   const [adding, setAdding] = useState(false)
@@ -88,14 +98,43 @@ export default function CustomerPage() {
     return () => clearTimeout(timer)
   }, [newId])
 
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const withType = customers.map((c) => ({ ...c, type: typeOf(c) }))
-    const found = q
-      ? withType.filter((c) => SEARCH_FIELDS.some((f) => (c[f] ?? '').toLowerCase().includes(q)))
-      : withType
-    return sortCustomers(found, sort)
-  }, [customers, query, sort])
+  // Every customer with its worked-out type and state
+  const all = useMemo(() => customers.map((c) => ({ ...c, type: typeOf(c), state: stateOf(c) })), [customers])
+
+  // Does a customer pass the search and the filters? `skip` leaves one filter
+  // out, so each option can show how many customers it would give.
+  const passes = useCallback(
+    (c, skip) => {
+      const q = query.trim().toLowerCase()
+      if (q && !SEARCH_FIELDS.some((f) => (c[f] ?? '').toLowerCase().includes(q))) return false
+      return Object.entries(filters).every(([key, values]) => key === skip || !values.length || values.includes(c[key]))
+    },
+    [query, filters],
+  )
+
+  const list = useMemo(
+    () =>
+      sortCustomers(
+        all.filter((c) => passes(c)),
+        sort,
+      ),
+    [all, passes, sort],
+  )
+
+  const optionsFor = (key, values, labelOf) =>
+    values.map((value) => ({
+      value,
+      label: labelOf(value),
+      count: all.filter((c) => passes(c, key) && c[key] === value).length,
+    }))
+  const typeOptions = optionsFor('type', TYPES, (v) => t(`customer.type.${v}`))
+  const stateOptions = optionsFor('state', [...new Set(all.map((c) => c.state))].sort(), (v) => v)
+  const filtering = filters.type.length > 0 || filters.state.length > 0
+
+  const setFilter = (key) => (values) => {
+    setFilters((f) => ({ ...f, [key]: values }))
+    setPage(1)
+  }
 
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
@@ -121,6 +160,7 @@ export default function CustomerPage() {
     const index = sorted.findIndex((c) => c.id === customer.id)
     setCustomers(next)
     setQuery('')
+    setFilters(NO_FILTERS)
     setPage(Math.floor(index / PAGE_SIZE) + 1)
     setNewId(customer.id)
     setAdding(false)
@@ -142,6 +182,19 @@ export default function CustomerPage() {
         title={t('customer.empty.title')}
         text={t('customer.empty.text')}
         action={addButton}
+      />
+    )
+  } else if (list.length === 0 && filtering) {
+    body = (
+      <TableState
+        icon={FilterIcon}
+        title={t('filter.noResults.title')}
+        text={t('filter.noResults.text')}
+        action={
+          <button type="button" className="btn" onClick={() => setFilters(NO_FILTERS)}>
+            {t('filter.clear')}
+          </button>
+        }
       />
     )
   } else if (list.length === 0) {
@@ -241,10 +294,27 @@ export default function CustomerPage() {
             placeholder={t('customer.search')}
             label={t('customer.searchLabel')}
           />
-          <button type="button" className="btn">
-            <FilterIcon width={18} height={18} />
-            <span className="btn__label">{t('table.filter')}</span>
-          </button>
+          <div className="filter-group">
+            <FilterPill
+              icon={TagIcon}
+              label={t('customer.col.type')}
+              options={typeOptions}
+              selected={filters.type}
+              onChange={setFilter('type')}
+            />
+            <FilterPill
+              icon={MapPinIcon}
+              label={t('customer.col.location')}
+              options={stateOptions}
+              selected={filters.state}
+              onChange={setFilter('state')}
+            />
+            {filtering && (
+              <button type="button" className="link-btn" onClick={() => setFilters(NO_FILTERS)}>
+                {t('filter.clear')}
+              </button>
+            )}
+          </div>
           {/* Announced to screen readers when the search changes the count */}
           <span className="data-toolbar__count" role="status" aria-live="polite">
             {list.length === 1 ? t('customer.countOne') : t('customer.count', { count: list.length })}

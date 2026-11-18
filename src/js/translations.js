@@ -39,7 +39,6 @@ export const translations = {
     'user.logout': 'Log out',
     'page.soon': 'This page is being designed.',
 
-    'table.filter': 'Filter',
     'table.actions': 'Actions',
     'table.moreActions': 'More actions for {name}',
     'table.range': '{from}–{to} of {total}',
@@ -50,6 +49,11 @@ export const translations = {
     'table.noResults.title': 'No results for “{term}”',
     'table.noResults.text': 'Check the spelling, or clear the search to see everything.',
     'table.clearSearch': 'Clear search',
+    'filter.selected': '{count} selected',
+    'filter.clear': 'Clear filters',
+    'filter.clearOne': 'Clear {name} filter',
+    'filter.noResults.title': 'No customers match these filters',
+    'filter.noResults.text': 'Remove a filter or clear them all to see more customers.',
 
     'customer.search': 'Search name, phone or company',
     'customer.searchLabel': 'Search customers',
@@ -152,7 +156,6 @@ export const translations = {
     'user.logout': '登出',
     'page.soon': '此页面正在设计中。',
 
-    'table.filter': '筛选',
     'table.actions': '操作',
     'table.moreActions': '{name} 的更多操作',
     'table.range': '第 {from}–{to} 条，共 {total} 条',
@@ -163,6 +166,11 @@ export const translations = {
     'table.noResults.title': '没有找到“{term}”',
     'table.noResults.text': '请检查拼写，或清除搜索查看全部。',
     'table.clearSearch': '清除搜索',
+    'filter.selected': '已选 {count} 项',
+    'filter.clear': '清除筛选',
+    'filter.clearOne': '清除{name}筛选',
+    'filter.noResults.title': '没有符合这些条件的客户',
+    'filter.noResults.text': '移除部分条件，或清除全部筛选来查看更多客户。',
 
     'customer.search': '搜索名称、电话或公司',
     'customer.searchLabel': '搜索客户',

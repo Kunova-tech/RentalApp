@@ -294,3 +294,29 @@ export function BuildingIcon(props) {
     </svg>
   )
 }
+
+export function TagIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M3.5 12.5V4.5h8l8.5 8.5-8 8-8.5-8.5Z" />
+      <circle cx="8" cy="9" r="1.4" />
+    </svg>
+  )
+}
+
+export function MapPinIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </svg>
+  )
+}
+
+export function ChevronDownIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  )
+}

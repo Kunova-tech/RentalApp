@@ -27,6 +27,13 @@
   margin-bottom: 18px;
 }
 
+.filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .data-toolbar__count {
   font-size: 14px;
   color: var(--text-muted);
