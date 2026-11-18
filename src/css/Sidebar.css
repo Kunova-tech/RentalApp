@@ -94,9 +94,9 @@
   font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
+  /* No colour fade: the item you leave would briefly show white text on white */
   transition:
     background-color 0.2s,
-    color 0.2s,
     box-shadow 0.2s;
 }
 
@@ -116,11 +116,112 @@
   outline-offset: 2px;
 }
 
-/* Current page: same gradient as the Login button */
-.sidebar__item[aria-current='page'] {
-  color: #fff;
+/* ---------- Current page ----------
+   The blue highlight is its own layer (.sidebar__pill) so it can be animated
+   with transform/opacity only, which the browser runs on the graphics card:
+     · becoming current: it grows out from the left while fading in, then a
+       small white bar pops up on its left edge and the text glides in
+     · no longer current: it simply fades away */
+
+.sidebar__item > svg,
+.sidebar__text {
+  position: relative;
+  z-index: 1;
+}
+
+.sidebar__pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 16px;
   background: linear-gradient(90deg, #1546d6 0%, #2f7cf0 60%, #52c4fb 100%);
   box-shadow: 0 10px 24px rgba(28, 90, 225, 0.3);
+  opacity: 0;
+  transform-origin: left center;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.sidebar__item[aria-current='page'] {
+  color: #fff;
+}
+
+.sidebar__item[aria-current='page']:hover {
+  background: transparent;
+}
+
+.sidebar__item[aria-current='page'] .sidebar__pill {
+  opacity: 1;
+  animation: sidebar-pill 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sidebar__item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  z-index: 2;
+  width: 4px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+  animation: sidebar-bar 0.5s 0.18s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.sidebar__item[aria-current='page'] > svg {
+  animation: sidebar-glide 0.55s 0.03s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sidebar__item[aria-current='page'] .sidebar__text {
+  animation: sidebar-glide 0.55s 0.07s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Icons nudge right a little on hover */
+.sidebar__item svg {
+  transition: transform 0.25s ease;
+}
+
+.sidebar__item:hover svg {
+  transform: translateX(2px);
+}
+
+@keyframes sidebar-pill {
+  from {
+    opacity: 0;
+    transform: scaleX(0.3);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sidebar-bar {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes sidebar-glide {
+  from {
+    opacity: 0.35;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .sidebar__spacer {
@@ -380,7 +481,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar,
-  .sidebar__toggle {
+  .sidebar__toggle,
+  .sidebar__item svg {
     transition: none;
+  }
+
+  .sidebar__pill {
+    transition: none;
+  }
+
+  .sidebar__item[aria-current='page'] .sidebar__pill,
+  .sidebar__item[aria-current='page']::before,
+  .sidebar__item[aria-current='page'] > svg,
+  .sidebar__item[aria-current='page'] .sidebar__text {
+    animation: none;
   }
 }

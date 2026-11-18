@@ -45,6 +45,8 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
             aria-label={t(labelKey)}
             onClick={onNavigate}
           >
+            {/* Blue highlight for the current page, animated in CSS */}
+            <span className="sidebar__pill" aria-hidden="true" />
             <Icon />
             <span className="sidebar__text">{t(labelKey)}</span>
           </NavLink>
