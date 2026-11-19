@@ -2,6 +2,27 @@
 
 Node.js HTTP (JavaScript) + MySQL using `mysql2/promise`. Requires Node.js 24 or newer and a running MySQL instance. XAMPP and Workbench are optional management tools.
 
+## Backend structure
+
+Code is organized by responsibility under `server/src/`. Customer and Machine use separate files in each layer.
+
+| Location | Responsibility |
+| --- | --- |
+| `index.js` | Start the server and close it cleanly |
+| `app.js` | Connect dependencies, route requests and catch errors |
+| `config/` | Server port/host and MySQL configuration |
+| `routes/` | Match URL paths and HTTP methods |
+| `controllers/` | Read request bodies and send HTTP responses |
+| `services/` | Coordinate validation, CRUD, soft deletion, Undo and TES suggestions |
+| `repositories/` | SQL queries and parameter binding |
+| `models/` | Column mappings and API response shapes |
+| `validators/` | Validate bodies, IDs and condition changes |
+| `middleware/` | Convert errors into consistent HTTP responses |
+| `utils/` | JSON parsing/responses and database error helpers |
+| `database/` | Connection pool, schema initialization and field upgrades |
+
+Requests go through routes, controllers and services to repositories. Repositories access MySQL; services return data through controllers. Configuration and schema initialization run before the server starts. Shared frontend/backend validation rules remain in `src/utils/`.
+
 ## Setup
 
 In Workbench, connect to your local MySQL instance and execute:
@@ -75,7 +96,7 @@ Startup also creates the `machines` table if it does not exist. Money uses `DECI
 | DELETE | `/api/machines/:id` | Soft deletes a machine; returns 204 |
 | POST | `/api/machines/:id/restore` | Restores a deleted machine for Undo |
 
-Create and update accept `supplier`, `condition`, `cost`, `type`, `brand`, `model`, `frpValue`, `tesNo`, `unitNo`, `engineNo` and `serialNo`. Supplier, condition, cost, type, brand, model, TES number and unit number are required. FRP value, engine number and serial number are optional. Amounts must be nonnegative, with at most two decimal places, up to RM9,999,999,999.99; zero is valid. An omitted FRP value is stored as NULL.
+Create and update accept `supplier`, `condition`, `cost`, `type`, `brand`, `model`, `frpValue`, `tesNo`, `unitNo`, `engineNo`, and `serialNo`. Supplier, condition, cost, type, brand, model, TES number and unit number are required. FRP value, engine number and serial number are optional. Amounts must be nonnegative, with at most two decimal places, up to RM9,999,999,999.99; zero is valid. An omitted FRP value is stored as NULL.
 
 TES and unit numbers are unique, ignoring case. Deleted machines retain their identifiers so Undo can restore them safely. Duplicate identifiers return HTTP 409 and a field error. Number suggestions are advisory; concurrent saves are protected by database UNIQUE indexes. PUT replaces the entire form; use PATCH for the condition toggle so it cannot overwrite other fields.
 

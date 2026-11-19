@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
-import { getDatabaseConfig, openDatabase } from '../src/database.js'
-import { CUSTOMER_COLUMNS, customerId, customerJson, validateCustomer } from '../src/customers.js'
+import { getDatabaseConfig } from '../src/config/database.js'
+import { openDatabase } from '../src/database/connection.js'
+import { CUSTOMER_COLUMNS, customerJson } from '../src/models/customerModel.js'
+import { customerId, validateCustomer } from '../src/validators/customerValidator.js'
 
 const individual = { name: "陈 O'Connor", phone: '+60 12-345 6789', location: 'Johor Bahru, Johor' }
 const company = { company: 'Rental Sdn Bhd', companyNo: '202601234567', companyLocation: 'Johor', rep: 'Chan', repPhone: '0123456789' }
