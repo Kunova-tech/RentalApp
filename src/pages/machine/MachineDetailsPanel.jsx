@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { DetailRow, DetailSection } from '../DetailList'
-import SidePanel from '../SidePanel'
-import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../icons'
-import { useLanguage } from '../../contexts/LanguageContext'
-import { MACHINE_MONEY, machineMoney } from '../../utils/machines'
+import { DetailRow, DetailSection } from '../../components/DetailList'
+import SidePanel from '../../components/SidePanel'
+import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../../components/icons'
+import { useLanguage } from '../../components/../contexts/LanguageContext'
+import { MACHINE_MONEY, machineMoney } from '../../components/../utils/machines'
 import AddMachinePanel from './AddMachinePanel'
 
 export default function MachineDetailsPanel({ machine, machines, startEditing = false, onClose, onSave }) {

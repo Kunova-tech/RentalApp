@@ -12,8 +12,8 @@ import { useLanguage } from '../contexts/LanguageContext'
 import { machineApi } from '../api/machineApi'
 import { useTableState } from '../hooks/useTableState'
 import '../styles/MachinePage.css'
-import AddMachinePanel from '../components/machine/AddMachinePanel'
-import MachineDetailsPanel from '../components/machine/MachineDetailsPanel'
+import AddMachinePanel from './machine/AddMachinePanel'
+import MachineDetailsPanel from './machine/MachineDetailsPanel'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model']
 const FILTER_KEYS = ['condition', 'supplier']

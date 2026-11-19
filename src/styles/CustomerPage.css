@@ -7,7 +7,7 @@
   min-width: 0;
 }
 
-/* Companies get a blue avatar, individuals a green one */
+/* Customer avatars share the same colour. */
 .customer-cell__avatar {
   flex: none;
   width: 32px;
@@ -19,14 +19,10 @@
   font-weight: 700;
 }
 
-.customer-cell__avatar--company {
+.customer-cell__avatar,
+.customer-avatar {
   color: #1f6bff;
   background: linear-gradient(145deg, #e4eeff, #cfe0ff);
-}
-
-.customer-cell__avatar--individual {
-  color: #0f8a6a;
-  background: linear-gradient(145deg, #ddf7ee, #c4efe0);
 }
 
 .customer-cell__text {
@@ -38,6 +34,10 @@
   font-size: 12.5px;
 }
 
+.customer-cell__text .customer-cell__company-number {
+  font-size: 11px;
+}
+
 .customer-cell__name {
   font-weight: 600;
   color: var(--text-strong);
@@ -47,6 +47,14 @@
 }
 
 .data-table .phone-col {
+  white-space: nowrap;
+}
+
+.data-table .customer-address-col .cell-clip {
+  max-width: 360px;
+}
+
+.data-table .customer-created-col {
   white-space: nowrap;
 }
 

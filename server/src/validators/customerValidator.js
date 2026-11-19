@@ -21,9 +21,8 @@ export function validateCustomer(body) {
 }
 
 export function customerId(value) {
-  const id = /^C-\d+$/.test(value) ? Number(value.slice(2)) - 1000 : NaN
-  if (!Number.isSafeInteger(id) || id < 1 || id > 4294967295) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
     throw Object.assign(new Error('Invalid customer ID.'), { status: 400 })
   }
-  return id
+  return value.toLowerCase()
 }

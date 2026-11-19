@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import ConfirmDialog from '../ConfirmDialog'
-import { DetailInput, DetailNote, DetailRow, DetailSection } from '../DetailList'
-import SidePanel from '../SidePanel'
-import { AlertIcon, BuildingIcon, CheckIcon, ContactIcon, PencilIcon, UserIcon } from '../icons'
-import { useLanguage } from '../../contexts/LanguageContext'
-import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FIELD_ORDER, displayNameOf, initials, problemWith, typeOf } from '../../utils/customers'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { DetailInput, DetailNote, DetailRow, DetailSection } from '../../components/DetailList'
+import SidePanel from '../../components/SidePanel'
+// import { UserIcon } from '../../components/icons' // Restore with the Customer Details sections below.
+import { AlertIcon, BuildingIcon, CheckIcon, ContactIcon, PencilIcon } from '../../components/icons'
+import { useLanguage } from '../../components/../contexts/LanguageContext'
+import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, displayNameOf, initials, problemWith } from '../../components/../utils/customers'
 import '../../styles/CustomerPage.css'
 import '../../styles/Form.css'
 
-const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
 
 // Labels and example text for each field
 const FIELDS = {
@@ -22,7 +22,7 @@ const FIELDS = {
   repPhone: { label: 'field.repPhone.short', ph: 'field.phone.ph', tel: true },
 }
 
-const valuesOf = (customer) => Object.fromEntries(CUSTOMER_FIELD_ORDER.map((k) => [k, customer[k] ?? '']))
+const valuesOf = (customer) => Object.fromEntries(FIELD_ORDER.map((k) => [k, customer[k] ?? '']))
 const comparableValue = (value) => value.replace(/\r\n?/g, '\n').trim()
 
 // One customer in a right-side panel, in two modes:
@@ -48,8 +48,8 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   const editButtonRef = useRef(null)
 
   const original = valuesOf(customer)
-  const changed = CUSTOMER_FIELD_ORDER.filter((k) => comparableValue(values[k]) !== comparableValue(original[k]))
-  const errorKeys = CUSTOMER_FIELD_ORDER.filter((k) => errors[k])
+  const changed = FIELD_ORDER.filter((k) => comparableValue(values[k]) !== comparableValue(original[k]))
+  const errorKeys = FIELD_ORDER.filter((k) => COMPANY_FIELDS.includes(k) && errors[k])
 
   // Entering edit mode puts the cursor in the first box;
   // going back to view mode returns it to the Edit button
@@ -96,14 +96,14 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   const save = async (e) => {
     e.preventDefault()
     if (savingRef.current || changed.length === 0) return
-    const found = Object.fromEntries(CUSTOMER_FIELD_ORDER.map((k) => [k, problemWith(k, values, { onSave: true })]))
+    const found = Object.fromEntries(FIELD_ORDER.map((k) => [k, problemWith(k, values, { onSave: true })]))
     setErrors(found)
-    if (CUSTOMER_FIELD_ORDER.some((k) => found[k])) {
+    if (FIELD_ORDER.some((k) => found[k])) {
       setShowSummary(true)
       setSummaryRequest((n) => n + 1)
       return
     }
-    const saved = Object.fromEntries(CUSTOMER_FIELD_ORDER.map((k) => [k, values[k].trim()]))
+    const saved = Object.fromEntries(FIELD_ORDER.map((k) => [k, values[k].trim()]))
     savingRef.current = true
     setSaving(true)
     setSaveError(false)
@@ -148,8 +148,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   )
 
   const name = displayNameOf(customer)
-  const type = typeOf(customer)
-  const hasCustomer = Boolean(customer.name)
+  // const hasCustomer = Boolean(customer.name)
   const hasCompany = Boolean(customer.company)
 
   const countText =
@@ -189,11 +188,10 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       open
       title={name}
       media={
-        <span className={`side-panel__media customer-cell__avatar--${type}`} aria-hidden="true">
+        <span className="side-panel__media customer-avatar" aria-hidden="true">
           {initials(name)}
         </span>
       }
-      subtitle={<span className={`badge ${TYPE_BADGE[type]}`}>{t(`customer.type.${type}`)}</span>}
       onRequestClose={requestClose}
       initialFocusRef={startEditing ? firstInputRef : undefined}
       footer={footer}
@@ -232,14 +230,9 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
             </div>
           )}
 
-          {/* In edit mode every group is shown, so details can be added to any of them */}
-          <DetailSection icon={UserIcon} tone="blue" title={t('addCustomer.section.customer')}>
-            {input('name', { first: true })}
-            {input('phone')}
-            {input('location')}
-          </DetailSection>
+          {/* Customer Details JSX is commented out below; saved customer values are retained. */}
           <DetailSection icon={BuildingIcon} tone="teal" title={t('addCustomer.section.company')}>
-            {input('company')}
+            {input('company', { first: true })}
             {input('companyNo')}
             {input('companyLocation')}
           </DetailSection>
@@ -247,21 +240,16 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
             {input('rep')}
             {input('repPhone')}
           </DetailSection>
+          {/* Customer Details
+          <DetailSection icon={UserIcon} tone="blue" title={t('addCustomer.section.customer')}>
+            {input('name')}
+            {input('phone')}
+            {input('location')}
+          </DetailSection>
+          */}
         </form>
       ) : (
         <>
-          <DetailSection icon={UserIcon} tone="blue" title={t('addCustomer.section.customer')}>
-            {hasCustomer ? (
-              <>
-                <DetailRow label={t('field.name')} value={customer.name} />
-                <DetailRow label={t('field.phone')} value={customer.phone} copy />
-                <DetailRow label={t('field.location')} value={customer.location} />
-              </>
-            ) : (
-              <DetailNote>{t('customerView.companyOnly')}</DetailNote>
-            )}
-          </DetailSection>
-
           <DetailSection icon={BuildingIcon} tone="teal" title={t('addCustomer.section.company')}>
             {hasCompany ? (
               <>
@@ -273,18 +261,25 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
               <DetailNote>{t('customerView.individual')}</DetailNote>
             )}
           </DetailSection>
-
           {hasCompany && (
             <DetailSection icon={ContactIcon} tone="violet" title={t('field.repGroup')}>
               <DetailRow label={t('field.rep.short')} value={customer.rep} />
-              <DetailRow
-                label={t('field.repPhone.short')}
-                value={customer.repPhone}
-                copy
-                copyLabel={t('field.repPhone')}
-              />
+              <DetailRow label={t('field.repPhone.short')} value={customer.repPhone} copy copyLabel={t('field.repPhone')} />
             </DetailSection>
           )}
+          {/* Customer Details
+          <DetailSection icon={UserIcon} tone="blue" title={t('addCustomer.section.customer')}>
+            {hasCustomer ? (
+              <>
+                <DetailRow label={t('field.name')} value={customer.name} />
+                <DetailRow label={t('field.phone')} value={customer.phone} copy />
+                <DetailRow label={t('field.location')} value={customer.location} />
+              </>
+            ) : (
+              <DetailNote>{t('customerView.companyOnly')}</DetailNote>
+            )}
+          </DetailSection>
+          */}
         </>
       )}
 

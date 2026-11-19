@@ -9,15 +9,17 @@ import { customerId, validateCustomer } from '../src/validators/customerValidato
 
 const individual = { name: "陈 O'Connor", phone: '+60 12-345 6789', location: 'Johor Bahru, Johor' }
 const company = { company: 'Rental Sdn Bhd', companyNo: '202601234567', companyLocation: 'Johor', rep: 'Chan', repPhone: '0123456789' }
-const row = (id, values) => ({ id, ...Object.fromEntries(Object.entries(CUSTOMER_COLUMNS).map(([field, column]) => [column, values[field] ?? ''])) })
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const row = (id, values) => ({ id: typeof id === 'number' ? uuid(id) : id, ...Object.fromEntries(Object.entries(CUSTOMER_COLUMNS).map(([field, column]) => [column, values[field] ?? ''])) })
 
 async function fixture(t, steps) {
   const db = { execute: async (sql, params) => {
     const step = steps.shift()
     assert.ok(step, `Unexpected query: ${sql}`)
     assert.match(sql, step.sql)
-    if (step.params) assert.deepEqual(params, step.params)
-    return [step.result]
+    if (typeof step.params === 'function') step.params(params)
+    else if (step.params) assert.deepEqual(params, step.params)
+    return [typeof step.result === 'function' ? step.result(params) : step.result]
   } }
   const app = createApp(db)
   t.after(() => {
@@ -41,7 +43,7 @@ test('validation allows individual, company-only, and combined customers; trims 
   assert.equal(validateCustomer({ ...individual, name: ' Chan ' })[0], 'Chan')
   assert.equal(validateCustomer(company)[0], '')
   assert.equal(validateCustomer({ ...individual, ...company }).length, 8)
-  assert.deepEqual(customerJson(row(1, company)), { id: 'C-1001', name: '', phone: '', location: '', ...company })
+  assert.deepEqual(customerJson(row(1, company)), { id: uuid(1), createdAt: null, name: '', phone: '', location: '', ...company })
 })
 
 test('validation rejects incomplete details, invalid phones, types and excessive lengths', () => {
@@ -50,7 +52,7 @@ test('validation rejects incomplete details, invalid phones, types and excessive
     { ...individual, name: 'x'.repeat(121) }, { company: 'x'.repeat(256) }]) {
     assert.throws(() => validateCustomer(invalid), (error) => error.status === 400)
   }
-  assert.equal(customerId('C-1001'), 1)
+  assert.equal(customerId(uuid(1)), uuid(1))
   for (const id of ['1', 'C-1000', 'C-1 OR 1=1', 'C-99999999999999999999']) {
     assert.throws(() => customerId(id), (error) => error.status === 400)
   }
@@ -58,55 +60,61 @@ test('validation rejects incomplete details, invalid phones, types and excessive
 
 test('API creates all fields using bound parameters and returns the saved customer', async (t) => {
   const values = { ...individual, ...company }
+  let savedId
   const request = await fixture(t, [
-    { sql: /^INSERT INTO customers \(name, phone, location, company, company_no, company_location, rep, rep_phone\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?\)$/, params: validateCustomer(values), result: { insertId: 1 } },
-    { sql: /SELECT \* FROM customers WHERE id = \?$/, params: [1], result: [row(1, values)] },
+    { sql: /^INSERT INTO customers \(id, name, phone, location, company, company_no, company_location, rep, rep_phone\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, \?\)$/, params: (params) => {
+      savedId = customerId(params[0])
+      assert.equal(savedId[14], '4')
+      assert.deepEqual(params.slice(1), validateCustomer(values))
+    }, result: {} },
+    { sql: /SELECT \* FROM customers WHERE id = \?$/, params: (params) => assert.deepEqual(params, [savedId]), result: () => [row(savedId, values)] },
   ])
-  assert.deepEqual(await request('/api/customers', 'POST', values), { status: 201, body: { data: { id: 'C-1001', ...values } } })
+  const response = await request('/api/customers', 'POST', values)
+  assert.deepEqual(response, { status: 201, body: { data: { id: savedId, createdAt: null, ...values } } })
 })
 
 test('list returns every active row (including more than 100) and reads one customer', async (t) => {
   const rows = Array.from({ length: 105 }, (_, i) => row(i + 1, individual))
   const request = await fixture(t, [
-    { sql: /^SELECT \* FROM customers WHERE deleted_at IS NULL ORDER BY id DESC$/, result: rows },
-    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [rows[0]] },
-    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [999], result: [] },
+    { sql: /^SELECT \* FROM customers WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC$/, result: rows },
+    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [uuid(1)], result: [rows[0]] },
+    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [uuid(999)], result: [] },
   ])
   const listed = await request('/api/customers')
   assert.equal(listed.body.data.length, 105)
-  assert.equal((await request('/api/customers/C-1001')).body.data.name, individual.name)
-  assert.equal((await request('/api/customers/C-1999')).status, 404)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000001')).body.data.name, individual.name)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000999')).status, 404)
 })
 
 test('update replaces all fields, allowing removal of personal details for company-only customer', async (t) => {
   const request = await fixture(t, [
-    { sql: /^UPDATE customers SET name = \?, phone = \?, location = \?, company = \?, company_no = \?, company_location = \?, rep = \?, rep_phone = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateCustomer(company), 1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM customers WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [row(1, company)] },
+    { sql: /^UPDATE customers SET name = \?, phone = \?, location = \?, company = \?, company_no = \?, company_location = \?, rep = \?, rep_phone = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateCustomer(company), uuid(1)], result: { affectedRows: 1 } },
+    { sql: /SELECT \* FROM customers WHERE id = \? AND deleted_at IS NULL$/, params: [uuid(1)], result: [row(1, company)] },
     { sql: /UPDATE customers SET/, result: { affectedRows: 0 } },
   ])
-  const updated = await request('/api/customers/C-1001', 'PUT', company)
+  const updated = await request('/api/customers/00000000-0000-4000-8000-000000000001', 'PUT', company)
   assert.equal(updated.status, 200)
   assert.equal(updated.body.data.name, '')
   assert.equal(updated.body.data.companyNo, company.companyNo)
-  assert.equal((await request('/api/customers/C-1999', 'PUT', company)).status, 404)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000999', 'PUT', company)).status, 404)
 })
 
 test('delete hides customer and restore returns the same identifier and details', async (t) => {
   const request = await fixture(t, [
-    { sql: /^UPDATE customers SET deleted_at = CURRENT_TIMESTAMP\(3\) WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: { affectedRows: 1 } },
-    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [] },
-    { sql: /^UPDATE customers SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [1], result: { affectedRows: 1 } },
-    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [row(1, individual)] },
+    { sql: /^UPDATE customers SET deleted_at = CURRENT_TIMESTAMP\(3\) WHERE id = \? AND deleted_at IS NULL$/, params: [uuid(1)], result: { affectedRows: 1 } },
+    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [uuid(1)], result: [] },
+    { sql: /^UPDATE customers SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [uuid(1)], result: { affectedRows: 1 } },
+    { sql: /WHERE id = \? AND deleted_at IS NULL$/, params: [uuid(1)], result: [row(1, individual)] },
     { sql: /deleted_at IS NOT NULL$/, result: { affectedRows: 0 } },
     { sql: /deleted_at IS NULL$/, result: { affectedRows: 0 } },
   ])
-  assert.equal((await request('/api/customers/C-1001', 'DELETE')).status, 204)
-  assert.equal((await request('/api/customers/C-1001')).status, 404)
-  const restored = await request('/api/customers/C-1001/restore', 'POST')
-  assert.equal(restored.body.data.id, 'C-1001')
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000001', 'DELETE')).status, 204)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000001')).status, 404)
+  const restored = await request('/api/customers/00000000-0000-4000-8000-000000000001/restore', 'POST')
+  assert.equal(restored.body.data.id, uuid(1))
   assert.equal(restored.body.data.name, individual.name)
-  assert.equal((await request('/api/customers/C-1001/restore', 'POST')).status, 404)
-  assert.equal((await request('/api/customers/C-1999', 'DELETE')).status, 404)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000001/restore', 'POST')).status, 404)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000999', 'DELETE')).status, 404)
 })
 
 test('invalid requests never reach the database', async (t) => {
@@ -114,9 +122,9 @@ test('invalid requests never reach the database', async (t) => {
   for (const body of [{}, { ...individual, phone: false }, { companyNo: '123' }]) {
     assert.equal((await request('/api/customers', 'POST', body)).status, 400)
   }
-  assert.equal((await request('/api/customers/C-1001', 'PUT', { company: '' })).status, 400)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000001', 'PUT', { company: '' })).status, 400)
   assert.equal((await request('/api/customers/invalid', 'DELETE')).status, 400)
-  assert.equal((await request('/api/customers/C-1001/restore')).status, 405)
+  assert.equal((await request('/api/customers/00000000-0000-4000-8000-000000000001/restore')).status, 405)
   assert.equal((await request('/api/customers', 'POST')).status, 415)
   assert.equal((await request('/api/customers', 'POST', { company: 'x'.repeat(17000) })).status, 413)
 })
@@ -127,7 +135,7 @@ test('company name, number and address are required on create and update once co
     const values = { ...individual, ...company, [field]: '  \n ' }
     const expected = `error.${field}`
     assert.throws(() => validateCustomer(values), (error) => error.fields[field] === expected)
-    for (const [path, method] of [['/api/customers', 'POST'], ['/api/customers/C-1001', 'PUT']]) {
+    for (const [path, method] of [['/api/customers', 'POST'], ['/api/customers/00000000-0000-4000-8000-000000000001', 'PUT']]) {
       const result = await request(path, method, values)
       assert.equal(result.status, 400)
       assert.equal(result.body.fields[field], expected)
@@ -180,4 +188,31 @@ test('database rejects invalid configuration and closes failed connections', asy
   let closed = false
   await assert.rejects(openDatabase({}, () => ({ execute: async () => { throw new Error('offline') }, end: async () => { closed = true } })))
   assert.ok(closed)
+})
+
+test('customer timestamps are returned as ISO strings and missing dates remain empty', () => {
+  const createdAt = '2026-11-19T06:30:00.000Z'
+  assert.equal(customerJson({ ...row(1, company), created_at: new Date(createdAt) }).createdAt, createdAt)
+  assert.equal(customerJson(row(1, company)).createdAt, null)
+})
+
+test('legacy numeric customer keys are widened before UUID backfill and restart resumes backfill', async () => {
+  const { initializeCustomerSchema } = await import('../src/database/customerSchema.js')
+  let type = 'int unsigned'
+  const queries = []
+  const fields = ['id', 'name', 'phone', 'created_at', 'location', 'company', 'company_no', 'company_location', 'rep', 'rep_phone', 'deleted_at']
+  const db = { execute: async (sql) => {
+    queries.push(sql)
+    if (sql === 'SHOW COLUMNS FROM customers') return [fields.map((Field) => ({ Field, Type: Field === 'id' ? type : 'varchar(255)' }))]
+    if (sql.startsWith('ALTER TABLE customers MODIFY')) type = 'char(36)'
+    return [[]]
+  } }
+  await initializeCustomerSchema(db)
+  await initializeCustomerSchema(db)
+  const alterations = queries.filter((sql) => sql.startsWith('ALTER TABLE'))
+  assert.deepEqual(alterations, ['ALTER TABLE customers MODIFY COLUMN id CHAR(36) NOT NULL'])
+  const backfills = queries.filter((sql) => sql.startsWith('UPDATE customers SET id'))
+  assert.equal(backfills.length, 2)
+  assert.ok(queries.indexOf(alterations[0]) < queries.indexOf(backfills[0]))
+  assert.match(backfills[0], /WHERE id REGEXP/)
 })

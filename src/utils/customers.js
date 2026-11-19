@@ -1,12 +1,8 @@
 // Small helpers shared by the Customer table and the customer details panel.
 
-// Type is not typed in: a customer with a company name is a company, otherwise an individual
-export const typeOf = (c) => (c.company ? 'company' : 'individual')
-
-// Some customers only have company details: they are shown by company name
-// and their company location
-export const displayNameOf = (c) => c.name || c.company
-export const placeOf = (c) => c.location || c.companyLocation
+// Company details take priority; individual customers use their personal details.
+export const displayNameOf = (c) => c.company || c.name
+export const placeOf = (c) => c.companyLocation || c.location
 
 // State used by the Location filter: the part after the last comma
 // ("Shah Alam, Selangor" → "Selangor"), or the whole place ("Kuala Lumpur")
@@ -15,24 +11,23 @@ export const stateOf = (c) => {
   return place.includes(',') ? place.split(',').pop().trim() : place.trim()
 }
 
-// Every customer with its worked-out name, place, type and state
+// Every customer with its worked-out name, place and state
 export const withDerived = (list) =>
-  list.map((c) => ({ ...c, displayName: displayNameOf(c), place: placeOf(c), type: typeOf(c), state: stateOf(c) }))
+  list.map((c) => ({ ...c, displayName: displayNameOf(c), place: placeOf(c), state: stateOf(c) }))
 
-// First letters of the first two words, e.g. "Tan Wei Ming" → "TW"
+// Two initials, including Chinese names and company names; punctuation-only names use a fallback.
 export function initials(name) {
-  return name
-    .split(/\s+/)
-    .filter((word) => /^[A-Za-z]/.test(word))
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase()
+  const words = String(name ?? '').normalize('NFC').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? []
+  if (!words.length) return '?'
+  const characters = words.length > 1
+    ? words.slice(0, 2).map((word) => [...word][0])
+    : [...words[0]].slice(0, 2)
+  return characters.join('').toUpperCase()
 }
 
 // ---------- Form rules, shared by Add Customer and Edit Customer ----------
 
-// Every field of the customer form, in the order they appear
+// Stable payload order shared with the backend column mapping.
 export const CUSTOMER_FIELD_ORDER = [
   'name',
   'phone',
@@ -43,6 +38,9 @@ export const CUSTOMER_FIELD_ORDER = [
   'rep',
   'repPhone',
 ]
+// Visual order is independent of the backend payload order.
+export const CUSTOMER_FORM_FIELD_ORDER = ['company', 'companyNo', 'companyLocation', 'rep', 'repPhone', 'name', 'phone', 'location']
+
 export const CUSTOMER_FIELD_LIMITS = {
   name: 120, phone: 40, location: 255, company: 255,
   companyNo: 120, companyLocation: 255, rep: 120, repPhone: 40,

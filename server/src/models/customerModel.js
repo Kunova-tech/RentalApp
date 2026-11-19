@@ -7,7 +7,8 @@ export const CUSTOMER_COLUMNS = {
 
 export function customerJson(row) {
   return {
-    id: `C-${1000 + row.id}`,
+    id: row.id,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : (row.created_at ?? null),
     ...Object.fromEntries(CUSTOMER_FIELD_ORDER.map((field) => [field, row[CUSTOMER_COLUMNS[field]] ?? ''])),
   }
 }

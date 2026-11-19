@@ -6,22 +6,23 @@ import { Clip } from '../components/TableCells'
 import TableCard from '../components/TableCard'
 import useActionColumn from '../hooks/useActionColumn'
 import Toast from '../components/Toast'
-import { MapPinIcon, TagIcon, TrashIcon, UsersIcon } from '../components/icons'
+import { MapPinIcon, TrashIcon, UsersIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { displayNameOf, initials, withDerived } from '../utils/customers'
 import { customerApi } from '../api/customerApi'
 import { useTableState } from '../hooks/useTableState'
 import '../styles/CustomerPage.css'
-import AddCustomerPanel from '../components/customer/AddCustomerPanel'
-import CustomerDetailsPanel from '../components/customer/CustomerDetailsPanel'
+import AddCustomerPanel from './customer/AddCustomerPanel'
+import CustomerDetailsPanel from './customer/CustomerDetailsPanel'
 
-const SEARCH_FIELDS = ['name', 'id', 'phone', 'place', 'company', 'companyNo', 'rep', 'repPhone']
-const FILTER_KEYS = ['type', 'state']
-const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
-const TYPES = ['company', 'individual']
+const SEARCH_FIELDS = ['name', 'id', 'phone', 'place', 'company', 'companyNo', 'rep', 'repPhone', 'companyLocation', 'location']
+const FILTER_KEYS = ['state']
 
 export default function CustomerPage() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(lang === 'zh' ? 'zh-MY' : 'en-MY', {
+    year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }), [lang])
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -147,39 +148,41 @@ export default function CustomerPage() {
 
   const columns = [
     {
-      key: 'displayName',
-      label: t('customer.col.customer'),
+      key: 'company',
+      label: t('customer.col.company'),
       sortable: true,
-      render: (c) => (
+      render: (c) => c.company ? (
         <div className="customer-cell">
-          <span className={`customer-cell__avatar customer-cell__avatar--${c.type}`} aria-hidden="true">
-            {initials(c.displayName)}
-          </span>
+          <span className="customer-cell__avatar" aria-hidden="true">{initials(c.company)}</span>
           <div className="customer-cell__text">
-            <div className="customer-cell__name" title={c.displayName}>
-              {c.displayName}
-            </div>
-            {/* The company goes underneath, unless it is already the name */}
-            {c.name && c.company && (
-              <div className="sub" title={c.company}>
-                {c.company}
-              </div>
-            )}
+            <div className="customer-cell__name" title={c.company}>{c.company}</div>
+            {c.companyNo && <div className="sub customer-cell__company-number" title={c.companyNo}>{c.companyNo}</div>}
           </div>
         </div>
-      ),
+      ) : <Clip text="" />,
     },
-    { key: 'phone', label: t('customer.col.phone'), className: 'phone-col' },
-    { key: 'place', label: t('customer.col.location'), priority: 'p3', render: (c) => <Clip text={c.place} /> },
+    { key: 'companyLocation', label: t('customer.col.companyAddress'), priority: 'p3', className: 'customer-address-col', render: (c) => <Clip text={c.companyLocation} /> },
     {
-      key: 'type',
-      label: t('customer.col.type'),
-      sortable: true,
-      priority: 'p2',
-      render: (c) => <span className={`badge ${TYPE_BADGE[c.type]}`}>{t(`customer.type.${c.type}`)}</span>,
+      key: 'rep', label: t('field.repGroup'), priority: 'p2',
+      render: (c) => <div className="customer-cell__text">
+        <Clip text={c.rep} />
+        {c.repPhone && <div className="sub phone-col">{c.repPhone}</div>}
+      </div>,
     },
-    { key: 'rep', label: t('customer.col.repName'), priority: 'wide', render: (c) => <Clip text={c.rep} /> },
-    { key: 'repPhone', label: t('customer.col.repPhone'), priority: 'wide', className: 'phone-col' },
+    {
+      key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', className: 'customer-created-col',
+      render: (c) => c.createdAt && !Number.isNaN(Date.parse(c.createdAt))
+        ? <time dateTime={c.createdAt}>{dateFormatter.format(new Date(c.createdAt))}</time>
+        : <Clip text="" />,
+    },
+    /* Customer Details columns
+    {
+      key: 'name', label: t('customer.col.customer'), sortable: true,
+      render: (c) => <Clip text={c.name} />,
+    },
+    { key: 'phone', label: t('customer.col.phone'), priority: 'p2', className: 'phone-col' },
+    { key: 'location', label: t('customer.col.customerLocation'), priority: 'wide', render: (c) => <Clip text={c.location} /> },
+    */
     useActionColumn((c) => c.displayName, {
       view: (c) => setViewing({ id: c.id, editing: false, opened: Date.now() }),
       edit: (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }),
@@ -202,11 +205,6 @@ export default function CustomerPage() {
         search={{ placeholder: t('customer.search'), label: t('customer.searchLabel') }}
         filters={
           <>
-            <FilterPill
-              icon={TagIcon}
-              label={t('customer.col.type')}
-              {...table.filter('type', TYPES, (v) => t(`customer.type.${v}`))}
-            />
             <FilterPill
               icon={MapPinIcon}
               label={t('customer.col.location')}
@@ -251,12 +249,12 @@ export default function CustomerPage() {
       >
         {deleting && (
           <div className="customer-cell">
-            <span className={`customer-cell__avatar customer-cell__avatar--${deleting.type}`} aria-hidden="true">
+            <span className="customer-cell__avatar" aria-hidden="true">
               {initials(deleting.displayName)}
             </span>
             <div className="customer-cell__text">
               <div className="customer-cell__name">{deleting.displayName}</div>
-              <div className="sub">{(deleting.name && deleting.company) || deleting.place}</div>
+              <div className="sub">{deleting.company ? deleting.companyNo || deleting.name || deleting.place : deleting.place}</div>
             </div>
           </div>
         )}
