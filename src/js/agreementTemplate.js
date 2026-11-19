@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { DEMO_MACHINES } from './demoMachines'
 import { translations } from './translations'
 
@@ -73,26 +73,30 @@ const DEFAULT_TEMPLATE = [
   },
 ]
 
-// Stored under a new name for this layout, so a layout saved for the old design isn't mixed in
-const KEY = 'rentalapp.agreementTemplate.v2'
+// Each contract (rental / return) keeps its own layout. The rental one keeps the
+// name it already had, so a layout saved before the Return tab existed is kept.
+const TEMPLATE_KEYS = {
+  rental: 'rentalapp.agreementTemplate.v2',
+  return: 'rentalapp.returnTemplate.v1',
+}
 
-function readTemplate() {
+function readTemplate(kind) {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY))
+    const saved = JSON.parse(localStorage.getItem(TEMPLATE_KEYS[kind]))
     return Array.isArray(saved) && saved.length ? saved : DEFAULT_TEMPLATE
   } catch {
     return DEFAULT_TEMPLATE
   }
 }
 
-// [template, setTemplate]: every change is remembered straight away
-export function useAgreementTemplate() {
-  const [template, setTemplateState] = useState(readTemplate)
+// [template, setTemplate] for one contract: every change is remembered straight away
+export function useAgreementTemplate(kind = 'rental') {
+  const [template, setTemplateState] = useState(() => readTemplate(kind))
   const setTemplate = (update) =>
     setTemplateState((current) => {
       const next = typeof update === 'function' ? update(current) : update
       try {
-        localStorage.setItem(KEY, JSON.stringify(next))
+        localStorage.setItem(TEMPLATE_KEYS[kind], JSON.stringify(next))
       } catch {
         // Storage can be blocked; the layout just won't be remembered
       }
@@ -123,45 +127,92 @@ export const DEMO_VALUES = {
   signOwnerTitle: 'Authorised Signatory',
 }
 
+// Demo values for a new return agreement (same fields as the rental one)
+export const DEMO_RETURN_VALUES = {
+  ...DEMO_VALUES,
+  no: 'RT-00005',
+  date: '2024-07-06',
+}
+
 // The heading printed on every agreement (the rental company), the document
 // title and the short terms. Editable in "Customize Fields", remembered like the layout.
-const DEFAULT_HEADER = {
+const DEFAULT_COMPANY = {
   name: 'HENG WEI CONSTRUCTION EQUIPMENT SDN. BHD.',
   number: '202401024258 (1570107-H)',
   sst: '',
   address: 'No.19, Jalan Permatang 23, Taman Desa Jaya, 81100 Johor Bahru, Johor, Malaysia',
   phone: '017-996 4603',
   email: '',
-  title: 'RENTAL AGREEMENT',
-  terms: [
-    'The Hirer shall check and refill lubrication oil, diesel and water every day before use.',
-    'The equipment remains the property of the Owner and shall not be sublet, moved or modified without written consent.',
-    'The Hirer is responsible for loss of or damage to the equipment during the hire period, up to the Replacement Value.',
-    'Rental is charged until the equipment is returned and an Off-Hire / Return Note is issued.',
-    'Payment is due within the stated terms. Full terms and conditions overleaf form part of this Agreement.',
-  ].join('\n'),
+}
+const COMPANY_KEYS = Object.keys(DEFAULT_COMPANY)
+
+const DEFAULT_TERMS = [
+  'The Hirer shall check and refill lubrication oil, diesel and water every day before use.',
+  'The equipment remains the property of the Owner and shall not be sublet, moved or modified without written consent.',
+  'The Hirer is responsible for loss of or damage to the equipment during the hire period, up to the Replacement Value.',
+  'Rental is charged until the equipment is returned and an Off-Hire / Return Note is issued.',
+  'Payment is due within the stated terms. Full terms and conditions overleaf form part of this Agreement.',
+].join('\n')
+
+// Title and terms belong to each contract; the company is shared by both
+const DOC_DEFAULTS = {
+  rental: { title: 'RENTAL AGREEMENT', terms: DEFAULT_TERMS },
+  return: { title: 'RETURN AGREEMENT', terms: DEFAULT_TERMS },
 }
 
+// The rental contract and the company stay under the name they already had
 const HEADER_KEY = 'rentalapp.agreementHeader.v2'
+const RETURN_HEADER_KEY = 'rentalapp.returnHeader.v1'
 
-export function useAgreementHeader() {
-  const [header, setHeaderState] = useState(() => {
-    try {
-      return { ...DEFAULT_HEADER, ...JSON.parse(localStorage.getItem(HEADER_KEY)) }
-    } catch {
-      return DEFAULT_HEADER
-    }
-  })
-  const setHeader = (key, value) =>
-    setHeaderState((current) => {
-      const next = { ...current, [key]: value }
-      try {
-        localStorage.setItem(HEADER_KEY, JSON.stringify(next))
-      } catch {
-        // Storage can be blocked; the heading just won't be remembered
-      }
-      return next
-    })
+const readJson = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? {}
+  } catch {
+    return {}
+  }
+}
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]))
+
+function loadHeaders() {
+  const rental = readJson(HEADER_KEY)
+  const ret = readJson(RETURN_HEADER_KEY)
+  return {
+    company: { ...DEFAULT_COMPANY, ...pick(rental, COMPANY_KEYS) },
+    docs: {
+      rental: { ...DOC_DEFAULTS.rental, ...pick(rental, ['title', 'terms']) },
+      return: { ...DOC_DEFAULTS.return, ...pick(ret, ['title', 'terms']) },
+    },
+  }
+}
+
+// One shared store, so a company change in one tab shows in the other straight away
+let headers = loadHeaders()
+const listeners = new Set()
+const subscribe = (listener) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function saveHeaders() {
+  try {
+    localStorage.setItem(HEADER_KEY, JSON.stringify({ ...headers.company, ...headers.docs.rental }))
+    localStorage.setItem(RETURN_HEADER_KEY, JSON.stringify(headers.docs.return))
+  } catch {
+    // Storage can be blocked; the heading just won't be remembered
+  }
+}
+
+// [header, setHeader] for one contract: company lines are shared, title and terms are its own
+export function useAgreementHeader(kind = 'rental') {
+  const snapshot = useSyncExternalStore(subscribe, () => headers)
+  const header = useMemo(() => ({ ...snapshot.company, ...snapshot.docs[kind] }), [snapshot, kind])
+  const setHeader = (key, value) => {
+    headers = COMPANY_KEYS.includes(key)
+      ? { ...headers, company: { ...headers.company, [key]: value } }
+      : { ...headers, docs: { ...headers.docs, [kind]: { ...headers.docs[kind], [key]: value } } }
+    saveHeaders()
+    listeners.forEach((listener) => listener())
+  }
   return [header, setHeader]
 }
 

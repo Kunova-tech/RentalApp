@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import Toast from '../components/Toast'
 import { CheckIcon, PrinterIcon, SlidersIcon } from '../components/icons'
 import {
+  DEMO_RETURN_VALUES,
   DEMO_VALUES,
   defaultTitle,
   findMachine,
@@ -33,16 +34,49 @@ const newItem = (unit = '', extra = {}) => ({
   ...extra,
 })
 
-// A new rental agreement, filled in directly on a page that looks like the print.
-// "Customize Fields" lets the user add, delete and move fields; that layout is
-// remembered and used for every new agreement. Typing a Unit No in an item
+const KINDS = ['rental', 'return']
+
+// "Rental Agreement | Return Agreement" switch at the top left of the toolbar.
+// Arrow keys move between the two, like other tab lists.
+function AgreementTabs({ kind, onSwitch }) {
+  const { t } = useLanguage()
+  const onKeyDown = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    onSwitch(KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length])
+  }
+  return (
+    <div className="agr-tabs" role="tablist" aria-label={t('nav.agreement')} onKeyDown={onKeyDown}>
+      {KINDS.map((k) => (
+        <button
+          key={k}
+          id={`agr-tab-${kind}-${k}`}
+          type="button"
+          role="tab"
+          className="agr-tabs__tab"
+          aria-selected={k === kind}
+          aria-controls={`agr-panel-${k}`}
+          tabIndex={k === kind ? 0 : -1}
+          onClick={() => k !== kind && onSwitch(k)}
+        >
+          {t(`agreement.tab.${k}`)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// One contract (rental or return), filled in directly on a page that looks like the print.
+// Both have the same layout; each keeps its own values, field layout, title and terms,
+// while the company heading is shared. "Customize Fields" lets the user add, delete and
+// move fields; that layout is remembered for new agreements. Typing a Unit No in an item
 // fills in the machine's model, serial no and full replacement value.
 // Design only: Save shows a message; nothing is stored on a server yet.
-export default function AgreementPage() {
+function AgreementDocument({ kind, active, onSwitch }) {
   const { t } = useLanguage()
-  const [template, setTemplate] = useAgreementTemplate()
-  const [header, setHeader] = useAgreementHeader()
-  const [values, setValues] = useState(DEMO_VALUES)
+  const [template, setTemplate] = useAgreementTemplate(kind)
+  const [header, setHeader] = useAgreementHeader(kind)
+  const [values, setValues] = useState(kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES)
   const [items, setItems] = useState(() => [
     newItem('TES-FD-200-001', { rate: '800.00' }),
     newItem('TES-G45-001', { rate: '650.00' }),
@@ -60,7 +94,9 @@ export default function AgreementPage() {
   // When printing starts (Print button or the browser's own print), the paper switches
   // to its A4 layout and is measured. It then fills exactly that many pages, so the
   // closing part (charges, terms, signatures) lands at the bottom of the last page.
+  // Only the contract on screen (the active tab) gets ready and prints.
   useEffect(() => {
+    if (!active) return
     const before = () => {
       flushSync(() => {
         setCustomizing(false)
@@ -78,7 +114,7 @@ export default function AgreementPage() {
       window.removeEventListener('beforeprint', before)
       window.removeEventListener('afterprint', after)
     }
-  }, [])
+  }, [active])
 
   const hideToast = useCallback(() => {
     setToast('')
@@ -88,7 +124,7 @@ export default function AgreementPage() {
   // Keep the focus on a sensible control after moving, adding or deleting
   useEffect(() => {
     if (!focusNext.current) return
-    const target = document.querySelector(`[data-focus="${focusNext.current}"]`)
+    const target = paperRef.current?.querySelector(`[data-focus="${focusNext.current}"]`)
     focusNext.current = ''
     target?.focus()
   })
@@ -202,8 +238,15 @@ export default function AgreementPage() {
 
   return (
     <>
-      <section className="agr-card" aria-label={t('nav.agreement')}>
+      <section
+        id={`agr-panel-${kind}`}
+        className="agr-card"
+        role="tabpanel"
+        aria-labelledby={`agr-tab-${kind}-${kind}`}
+        hidden={!active}
+      >
         <div className="agr-toolbar">
+          <AgreementTabs kind={kind} onSwitch={onSwitch} />
           {customizing && (
             <p className="agr-toolbar__hint" role="status">
               <SlidersIcon width={16} height={16} />
@@ -232,6 +275,7 @@ export default function AgreementPage() {
 
         <div className="agr-scroll">
           <AgreementPaper
+            kind={kind}
             paperRef={paperRef}
             printPages={printPages}
             header={header}
@@ -263,10 +307,30 @@ export default function AgreementPage() {
       </section>
 
       <Toast
-        message={toast}
+        message={active ? toast : ''}
         onDone={hideToast}
         action={undo ? { label: t('toast.undo'), onClick: undoRemove } : undefined}
       />
     </>
   )
+}
+
+// The Agreement page: a switch between the Rental Agreement and the Return Agreement.
+// Both stay open underneath, so what was typed in one is still there after switching.
+export default function AgreementPage() {
+  const [tab, setTab] = useState('rental')
+  const switched = useRef(false)
+
+  // After switching, the focus moves to the chosen tab in the contract now on screen
+  useEffect(() => {
+    if (!switched.current) return
+    document.getElementById(`agr-tab-${tab}-${tab}`)?.focus()
+  }, [tab])
+
+  const onSwitch = (kind) => {
+    switched.current = true
+    setTab(kind)
+  }
+
+  return KINDS.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind} onSwitch={onSwitch} />)
 }
