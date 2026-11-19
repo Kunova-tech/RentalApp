@@ -35,14 +35,11 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
         primary: { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) },
       }}
     >
+      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')}>
+        {['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo'].map(row)}
+      </DetailSection>
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
         {['supplier', 'condition', 'cost'].map(row)}
-      </DetailSection>
-      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')}>
-        {['type', 'brand', 'model', 'frpValue'].map(row)}
-      </DetailSection>
-      <DetailSection icon={MachineIcon} tone="violet" title={t('addMachine.numbers')}>
-        {['tesNo', 'unitNo', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>
     </SidePanel>
   )

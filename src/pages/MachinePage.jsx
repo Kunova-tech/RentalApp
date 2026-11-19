@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
-import BadgeToggle from '../components/BadgeToggle'
 import DataTable from '../components/DataTable'
 import FilterPill from '../components/FilterPill'
 import { Clip } from '../components/TableCells'
@@ -15,13 +14,10 @@ import '../styles/MachinePage.css'
 import AddMachinePanel from './machine/AddMachinePanel'
 import MachineDetailsPanel from './machine/MachineDetailsPanel'
 
-const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model']
+const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model', 'engineNo', 'serialNo']
 const FILTER_KEYS = ['condition', 'supplier']
 const CONDITIONS = ['new', 'used']
-const CONDITION_BADGE = { new: 'badge--green', used: 'badge--blue' }
 
-// 18500 → "18,500.00"
-const money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function MachinePage() {
   const { t } = useLanguage()
@@ -82,12 +78,6 @@ export default function MachinePage() {
     setToast(t('addMachine.saved', { unit: machine.unitNo }))
   }
 
-  const conditionChoices = CONDITIONS.map((c) => ({
-    value: c,
-    label: t(`machine.condition.${c}`),
-    badge: CONDITION_BADGE[c],
-  }))
-
   const updateMachine = async (id, values) => {
     const updated = await machineApi.update(id, values)
     setMachines((list) => list.map((m) => m.id === id ? updated : m))
@@ -96,24 +86,6 @@ export default function MachinePage() {
     setToast(t('editMachine.saved', { unit: updated.unitNo }))
   }
   const viewed = viewing && all.find((m) => m.id === viewing.id)
-
-  const changeCondition = async (machine, condition) => {
-    if (mutation.current) return
-    mutation.current = true
-    setBusyId(machine.id)
-    try {
-      const updated = await machineApi.condition(machine.id, condition)
-      setMachines((list) => list.map((m) => m.id === machine.id ? updated : m))
-      setUndo(null)
-      setToast(t('machine.conditionChanged', { unit: machine.unitNo, condition: t(`machine.condition.${condition}`) }))
-    } catch {
-      setUndo(null)
-      setToast(t('machine.error.condition'))
-    } finally {
-      mutation.current = false
-      setBusyId('')
-    }
-  }
 
   const deleteMachine = async () => {
     if (!deleting || mutation.current) return
@@ -154,58 +126,15 @@ export default function MachinePage() {
   }
 
   const columns = [
+    { key: 'tesNo', label: t('machine.col.tesNo'), sortable: true, className: 'code-cell' },
     { key: 'unitNo', label: t('machine.col.unitNo'), sortable: true, className: 'code-cell machine-unit' },
-    { key: 'tesNo', label: t('machine.col.tesNo'), sortable: true, priority: 'wide', className: 'code-cell' },
+    { key: 'typeLabel', label: t('machine.col.type'), sortable: true, priority: 'p2', render: (m) => <Clip text={m.typeLabel} /> },
+    { key: 'brand', label: t('machine.col.brand'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.brand} /> },
+    { key: 'model', label: t('machine.col.model'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.model} /> },
+    { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
     {
-      key: 'supplier',
-      label: t('machine.col.supplier'),
-      sortable: true,
-      className: 'machine-supplier',
-      render: (m) => <Clip text={m.supplier} />,
-    },
-    {
-      key: 'condition',
-      label: t('machine.col.condition'),
-      priority: 'p2',
-      render: (m) => (
-        <BadgeToggle
-          value={m.condition}
-          disabled={Boolean(busyId)}
-          options={conditionChoices}
-          label={t('machine.conditionOf', { unit: m.unitNo })}
-          switchTo={(next) => t('machine.switchTo', { condition: next })}
-          onChange={(condition) => changeCondition(m, condition)}
-        />
-      ),
-    },
-    {
-      key: 'typeLabel',
-      label: t('machine.col.type'),
-      sortable: true,
-      priority: 'wide',
-      render: (m) => <Clip text={m.typeLabel} />,
-    },
-    {
-      key: 'brand',
-      label: t('machine.col.brand'),
-      sortable: true,
-      priority: 'p3',
-      render: (m) => <Clip text={m.brand} />,
-    },
-    {
-      key: 'model',
-      label: t('machine.col.model'),
-      sortable: true,
-      priority: 'p3',
-      render: (m) => <Clip text={m.model} />,
-    },
-    {
-      key: 'cost',
-      label: t('machine.col.cost'),
-      sortable: true,
-      align: 'right',
-      priority: 'p2',
-      render: (m) => money.format(m.cost),
+      key: 'condition', label: t('machine.col.condition'), priority: 'p2',
+      render: (m) => <span className={`badge badge--dot ${m.condition === 'new' ? 'badge--green' : 'badge--blue'}`}>{t(`machine.condition.${m.condition}`)}</span>,
     },
     useActionColumn((m) => m.unitNo, {
       view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },

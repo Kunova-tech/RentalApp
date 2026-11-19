@@ -7,11 +7,11 @@ import { AlertIcon, CartIcon, MachineIcon, WrenchIcon } from '../../components/i
 import { useLanguage } from '../../contexts/LanguageContext'
 import { MACHINE_TYPES } from '../../constants/machineTypes'
 import { machineApi } from '../../api/machineApi'
-import { MACHINE_FIELDS, MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
+import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
-const FIELD_ORDER = MACHINE_FIELDS
+const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
 
 // Next TES No after the highest one in use, e.g. TES0014 → TES0015
 function nextTesNo(machines) {
@@ -181,6 +181,56 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
           </div>
         )}
 
+        <section className="form-section" aria-labelledby="section-detail">
+          <div className="form-section__head">
+            <span className="form-section__icon form-section__icon--teal" aria-hidden="true">
+              <WrenchIcon width={20} height={20} />
+            </span>
+            <div>
+              <h3 className="form-section__title" id="section-detail">
+                {t('addMachine.section.detail')}
+              </h3>
+              <p className="form-section__note">{t('addMachine.section.detailNote')}</p>
+            </div>
+          </div>
+          <div className="form-grid form-grid--2">
+            <FormField
+              ref={firstFieldRef}
+              {...field('tesNo', {
+                placeholder: suggestedTes,
+                keepHint: true,
+                hint: (
+                  <>
+                    {t('machineField.tesNo.next', { tes: suggestedTes })}
+                    <button
+                      type="button"
+                      className="form-hint-btn"
+                      disabled={saving}
+                      onClick={() => {
+                        set('tesNo', suggestedTes)
+                        setErrors((er) => ({ ...er, tesNo: null }))
+                        document.getElementById('machine-tesNo')?.focus()
+                      }}
+                    >
+                      {t('machineField.tesNo.use')}
+                    </button>
+                  </>
+                ),
+              })}
+            />
+            <FormField {...field('unitNo', { placeholder: t('machineField.unitNo.ph') })} />
+            <FormField {...field('type', { required: true, onBlur: blur('type') })}>
+              <option value="" disabled>{t('machineField.type.ph')}</option>
+              {MACHINE_TYPES.map((type) => <option key={type} value={type}>{t(`machine.type.${type}`)}</option>)}
+            </FormField>
+            <FormField {...field('brand', { placeholder: t('machineField.brand.ph') })} />
+            <FormField {...field('model', { placeholder: t('machineField.model.ph') })} />
+            <FormField {...moneyField('frpValue', { optional: true })} />
+            <FormField {...field('engineNo', { optional: true, placeholder: t('machineField.engineNo.ph') })} />
+            <FormField {...field('serialNo', { optional: true, placeholder: t('machineField.serialNo.ph') })} />
+          </div>
+        </section>
+
         <section className="form-section" aria-labelledby="section-purchase">
           <div className="form-section__head">
             <span className="form-section__icon form-section__icon--blue" aria-hidden="true">
@@ -194,7 +244,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             </div>
           </div>
           <div className="form-grid">
-            <FormField ref={firstFieldRef} {...field('supplier', { placeholder: t('machineField.supplier.ph') })} />
+            <FormField {...field('supplier', { placeholder: t('machineField.supplier.ph') })} />
             <div className="form-grid form-grid--2">
               <SegmentedField
                 name="condition"
@@ -212,68 +262,6 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
           </div>
         </section>
 
-        <section className="form-section" aria-labelledby="section-detail">
-          <div className="form-section__head">
-            <span className="form-section__icon form-section__icon--teal" aria-hidden="true">
-              <WrenchIcon width={20} height={20} />
-            </span>
-            <div>
-              <h3 className="form-section__title" id="section-detail">
-                {t('addMachine.section.detail')}
-              </h3>
-              <p className="form-section__note">{t('addMachine.section.detailNote')}</p>
-            </div>
-          </div>
-          <div className="form-grid">
-            <FormField {...field('type', { required: true, onBlur: blur('type') })}>
-              <option value="" disabled>
-                {t('machineField.type.ph')}
-              </option>
-              {MACHINE_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {t(`machine.type.${type}`)}
-                </option>
-              ))}
-            </FormField>
-            <div className="form-grid form-grid--2">
-              <FormField {...field('brand', { placeholder: t('machineField.brand.ph') })} />
-              <FormField {...field('model', { placeholder: t('machineField.model.ph') })} />
-            </div>
-            <FormField {...moneyField('frpValue', { optional: true })} />
-
-            <fieldset className="form-subgroup">
-              <legend>{t('addMachine.numbers')}</legend>
-              <div className="form-grid form-grid--2">
-                <FormField
-                  {...field('tesNo', {
-                    placeholder: suggestedTes,
-                    keepHint: true,
-                    hint: (
-                      <>
-                        {t('machineField.tesNo.next', { tes: suggestedTes })}
-                        <button
-                          type="button"
-                          className="form-hint-btn"
-                          disabled={saving}
-                          onClick={() => {
-                            set('tesNo', suggestedTes)
-                            setErrors((er) => ({ ...er, tesNo: null }))
-                            document.getElementById('machine-tesNo')?.focus()
-                          }}
-                        >
-                          {t('machineField.tesNo.use')}
-                        </button>
-                      </>
-                    ),
-                  })}
-                />
-                <FormField {...field('unitNo', { placeholder: t('machineField.unitNo.ph') })} />
-                <FormField {...field('engineNo', { optional: true, placeholder: t('machineField.engineNo.ph') })} />
-                <FormField {...field('serialNo', { optional: true, placeholder: t('machineField.serialNo.ph') })} />
-              </div>
-            </fieldset>
-          </div>
-        </section>
       </form>
 
       <ConfirmDialog
