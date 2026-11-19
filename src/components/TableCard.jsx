@@ -30,6 +30,7 @@ export default function TableCard({
   filterEmpty,
   children,
   loading = false,
+  loadingText,
   loadError = '',
   onRetry,
 }) {
@@ -44,7 +45,7 @@ export default function TableCard({
 
   let body
   if (loading) {
-    body = <div role="status"><TableState title={t('customer.loading')} /></div>
+    body = <div role="status"><TableState title={loadingText || t('customer.loading')} /></div>
   } else if (loadError) {
     body = <div role="alert"><TableState title={loadError} action={<button type="button" className="btn" onClick={onRetry}>{t('customer.retry')}</button>} /></div>
   } else if (table.total === 0) {

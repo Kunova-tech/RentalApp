@@ -6,51 +6,12 @@ import SidePanel from '../SidePanel'
 import { AlertIcon, CartIcon, CheckIcon, MachineIcon, WrenchIcon } from '../icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { MACHINE_TYPES } from '../../constants/machineTypes'
+import { machineApi } from '../../api/machineApi'
+import { MACHINE_FIELDS, MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
 import '../../styles/Form.css'
 
-const EMPTY = {
-  supplier: '',
-  condition: 'new',
-  cost: '',
-  type: '',
-  brand: '',
-  model: '',
-  frpValue: '',
-  tesNo: '',
-  unitNo: '',
-  engineNo: '',
-  serialNo: '',
-}
-
-// Order the fields appear in, for the error summary
-const FIELD_ORDER = [
-  'supplier',
-  'cost',
-  'type',
-  'brand',
-  'model',
-  'frpValue',
-  'tesNo',
-  'unitNo',
-  'engineNo',
-  'serialNo',
-]
-const REQUIRED = {
-  supplier: 'machineError.supplier',
-  cost: 'machineError.cost',
-  type: 'machineError.type',
-  brand: 'machineError.brand',
-  model: 'machineError.model',
-  tesNo: 'machineError.tesNo',
-  unitNo: 'machineError.unitNo',
-}
-const MONEY = ['cost', 'frpValue']
-// Typed with or without commas, up to 2 decimals: 75000, 75,000.00
-const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/
-
-const toNumber = (value) => Number(value.replace(/[,\s]/g, ''))
-const money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase()
+const EMPTY = machineValues()
+const FIELD_ORDER = MACHINE_FIELDS
 
 // Next TES No after the highest one in use, e.g. TES0014 → TES0015
 function nextTesNo(machines) {
@@ -61,44 +22,49 @@ function nextTesNo(machines) {
 // "Add Machine" form in a right-side panel (same behaviour as Add Customer).
 // A field is checked when you leave it and everything when you press Save.
 // TES No and Unit No must not already belong to another machine.
-// Design only: Save hands the values to the page; nothing is stored on a server yet.
-export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
+export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
-  const [values, setValues] = useState(EMPTY)
+  const [values, setValues] = useState(() => machineValues(machine))
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const savingRef = useRef(false)
   const [showSummary, setShowSummary] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [summaryRequest, setSummaryRequest] = useState(0)
   const firstFieldRef = useRef(null)
   const summaryRef = useRef(null)
+  const [reservedTes, setReservedTes] = useState('')
+
+  useEffect(() => {
+    if (!open || machine) return
+    const controller = new AbortController()
+    machineApi.nextTesNo(controller.signal)
+      .then((tes) => { if (!controller.signal.aborted) setReservedTes(tes) })
+      .catch(() => {}) // Saving still checks uniqueness if the suggestion is unavailable.
+    return () => controller.abort()
+  }, [open, machine])
 
   // After a failed Save, move focus to the summary so it is read out first
   useEffect(() => {
     if (summaryRequest) summaryRef.current?.focus()
   }, [summaryRequest])
 
-  const suggestedTes = nextTesNo(machines)
+  const suggestedTes = reservedTes || nextTesNo(machines)
 
-  // Translation key + values of the problem with one field, or null when fine
-  const problemWith = (name, value) => {
-    const v = value.trim()
-    if (!v) return REQUIRED[name] ? { key: REQUIRED[name] } : null
-    if (MONEY.includes(name) && !MONEY_PATTERN.test(v.replace(/[,\s]/g, ''))) return { key: 'machineError.money' }
-    if (name === 'tesNo' || name === 'unitNo') {
-      const taken = machines.find((m) => same(m[name], v))
-      if (taken) return { key: `machineError.${name}Taken`, vars: { unit: taken.unitNo, tes: taken.tesNo } }
-    }
-    return null
-  }
+  const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
+  const hasChanges = machine ? machineChanged(values, machineValues(machine)) : true
 
-  const dirty = FIELD_ORDER.some((k) => values[k].trim()) || values.condition !== EMPTY.condition
+  const dirty = machine ? hasChanges : FIELD_ORDER.some((k) => k !== 'condition' && values[k].trim()) || values.condition !== EMPTY.condition
   const errorKeys = FIELD_ORDER.filter((k) => errors[k])
 
   const reset = () => {
     setValues(EMPTY)
     setErrors({})
+    setSaveError(false)
     setShowSummary(false)
     setConfirmOpen(false)
+    setReservedTes('')
   }
 
   const close = () => {
@@ -107,6 +73,7 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
   }
 
   const requestClose = () => {
+    if (savingRef.current) return
     if (confirmOpen) return
     if (dirty) setConfirmOpen(true)
     else close()
@@ -128,8 +95,9 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
     }
   }
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
+    if (savingRef.current || !hasChanges) return
     const found = Object.fromEntries(FIELD_ORDER.map((k) => [k, problemWith(k, values[k])]))
     setErrors(found)
     if (FIELD_ORDER.some((k) => found[k])) {
@@ -137,19 +105,29 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
       setSummaryRequest((n) => n + 1)
       return
     }
-    const trimmed = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]))
-    const saved = {
-      ...trimmed,
-      cost: toNumber(trimmed.cost),
-      frpValue: trimmed.frpValue ? toNumber(trimmed.frpValue) : null,
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await onSaved(machinePayload(values))
+      if (!machine) reset()
+    } catch (error) {
+      setSaveError(true)
+      if (error.fields) setErrors(error.fields)
+      setShowSummary(true)
+      setSummaryRequest((n) => n + 1)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
-    reset()
-    onSaved(saved)
   }
 
   const field = (name, extra = {}) => ({
     id: `machine-${name}`,
     name,
+    disabled: saving,
+    required: Boolean(MACHINE_REQUIRED[name]),
+    maxLength: MACHINE_LIMITS[name],
     value: values[name],
     onChange: change(name),
     onBlur: blur(name),
@@ -165,23 +143,24 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
   return (
     <SidePanel
       open={open}
-      title={t('addMachine.title')}
+      title={machine ? t('editMachine.title', { unit: machine.unitNo }) : t('addMachine.title')}
       icon={MachineIcon}
       onRequestClose={requestClose}
       initialFocusRef={firstFieldRef}
       footer={
         <div className="form-actions">
-          <button type="button" className="btn" onClick={requestClose}>
+          <button type="button" className="btn" onClick={requestClose} disabled={saving}>
             {t('form.cancel')}
           </button>
-          <button type="submit" form="add-machine-form" className="btn btn--primary">
+          <button type="submit" form="add-machine-form" className="btn btn--primary" disabled={saving || !hasChanges}>
             <CheckIcon width={18} height={18} />
-            {t('addMachine.save')}
+            {saving ? t('machine.saving') : t(machine ? 'editMachine.save' : 'addMachine.save')}
           </button>
         </div>
       }
     >
-      <form id="add-machine-form" onSubmit={submit} noValidate>
+      <form id="add-machine-form" onSubmit={submit} noValidate aria-busy={saving}>
+        {saveError && <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">{t('machine.error.save')}</div>}
         {showSummary && errorKeys.length > 0 && (
           <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">
             <AlertIcon width={20} height={20} />
@@ -225,6 +204,7 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
             <div className="form-grid form-grid--2">
               <SegmentedField
                 name="condition"
+                disabled={saving}
                 label={t('machineField.condition')}
                 value={values.condition}
                 onChange={(v) => set('condition', v)}
@@ -280,6 +260,7 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
                         <button
                           type="button"
                           className="form-hint-btn"
+                          disabled={saving}
                           onClick={() => {
                             set('tesNo', suggestedTes)
                             setErrors((er) => ({ ...er, tesNo: null }))
@@ -303,7 +284,7 @@ export default function AddMachinePanel({ open, machines, onClose, onSaved }) {
 
       <ConfirmDialog
         open={confirmOpen}
-        title={t('addMachine.discard.title')}
+        title={t(machine ? 'editMachine.discard' : 'addMachine.discard.title')}
         text={t('form.discard.text')}
         keepLabel={t('form.discard.keep')}
         confirmLabel={t('form.discard.confirm')}

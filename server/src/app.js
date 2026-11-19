@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { machineRoutes } from './machineRoutes.js'
 import { CUSTOMER_COLUMNS, customerId, customerJson, validateCustomer } from './customers.js'
 
 function json(res, status, body) {
@@ -30,6 +31,7 @@ export function createApp(db) {
   return createServer(async (req, res) => {
     try {
       const path = new URL(req.url, 'http://localhost').pathname
+      if (await machineRoutes(req, res, path, db, { json, readJson })) return
       if (req.method === 'GET' && path === '/api/health') {
         await db.execute('SELECT 1')
         return json(res, 200, { status: 'ok', database: 'connected', provider: 'mysql' })

@@ -1,0 +1,21 @@
+async function request(path = '', { body, ...options } = {}) {
+  const response = await fetch(`/api/machines${path}`, {
+    ...options,
+    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  })
+  if (response.status === 204) return null
+  const result = await response.json()
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Machine request failed.'), { fields: result.fields, status: response.status })
+  return result.data
+}
+
+export const machineApi = {
+  list: (signal) => request('', { signal }),
+  nextTesNo: (signal) => request('/next-tes-no', { signal }),
+  get: (id) => request(`/${encodeURIComponent(id)}`),
+  create: (body) => request('', { method: 'POST', body }),
+  update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  condition: (id, condition) => request(`/${encodeURIComponent(id)}/condition`, { method: 'PATCH', body: { condition } }),
+  remove: (id) => request(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  restore: (id) => request(`/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+}

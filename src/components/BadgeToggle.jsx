@@ -6,7 +6,7 @@ import { SwapIcon } from './icons'
 // options: [{ value, label, badge }] — badge is the colour class, e.g. 'badge--green'
 // label: what the button is for, read out by screen readers ("Condition of TES-G45-001")
 // switchTo: hover text for the next choice, e.g. (next) => "Change to Used"
-export default function BadgeToggle({ value, options, onChange, label, switchTo }) {
+export default function BadgeToggle({ value, options, onChange, label, switchTo, disabled = false }) {
   const [flips, setFlips] = useState(0)
   const index = Math.max(
     0,
@@ -18,6 +18,7 @@ export default function BadgeToggle({ value, options, onChange, label, switchTo 
   return (
     <button
       type="button"
+      disabled={disabled}
       // Two class names take turns so the small "pop" replays on every switch
       // without rebuilding the button (which would lose keyboard focus)
       className={`badge badge--dot badge-toggle${flips ? ` badge-toggle--pop${flips % 2}` : ''} ${current.badge}`}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import ConfirmDialog from '../components/ConfirmDialog'
 import BadgeToggle from '../components/BadgeToggle'
 import DataTable from '../components/DataTable'
 import FilterPill from '../components/FilterPill'
@@ -6,12 +7,13 @@ import { Clip } from '../components/TableCells'
 import TableCard from '../components/TableCard'
 import useActionColumn from '../hooks/useActionColumn'
 import Toast from '../components/Toast'
-import { BuildingIcon, MachineIcon, TagIcon } from '../components/icons'
+import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
-import { DEMO_MACHINES } from '../demodata/demoMachines'
+import { machineApi } from '../api/machineApi'
 import { useTableState } from '../hooks/useTableState'
 import '../styles/MachinePage.css'
 import AddMachinePanel from '../components/machine/AddMachinePanel'
+import MachineDetailsPanel from '../components/machine/MachineDetailsPanel'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model']
 const FILTER_KEYS = ['condition', 'supplier']
@@ -21,22 +23,34 @@ const CONDITION_BADGE = { new: 'badge--green', used: 'badge--blue' }
 // 18500 → "18,500.00"
 const money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// Next free ID, e.g. M-1014 → M-1015
-function nextId(list) {
-  const max = Math.max(1000, ...list.map((m) => Number(m.id.replace(/\D/g, '')) || 0))
-  return `M-${max + 1}`
-}
-
-// Design only: search, filters, sort and pages work on the demo list in the browser.
-// Machines added with the form appear in the list until the page is reloaded.
-// The row action buttons do nothing yet.
 export default function MachinePage() {
   const { t } = useLanguage()
-  const [machines, setMachines] = useState(DEMO_MACHINES)
+  const [machines, setMachines] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [viewing, setViewing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [busyId, setBusyId] = useState('')
+  const [undo, setUndo] = useState(null)
+  const mutation = useRef(false)
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState('')
   const [newId, setNewId] = useState('')
-  const hideToast = useCallback(() => setToast(''), [])
+  const hideToast = useCallback(() => {
+    if (mutation.current) return
+    setToast('')
+    setUndo(null)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    machineApi.list(controller.signal)
+      .then((list) => { if (!controller.signal.aborted) setMachines(list) })
+      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [reload])
 
   // The "just added" highlight fades after a few seconds
   useEffect(() => {
@@ -57,10 +71,11 @@ export default function MachinePage() {
   })
 
   // Add the new machine and jump to the page where it lands, highlighted
-  const addMachine = (values) => {
-    const machine = { id: nextId(machines), ...values }
+  const addMachine = async (values) => {
+    const machine = await machineApi.create(values)
     const next = [...machines, machine]
-    setMachines(next)
+    setMachines((list) => [...list, machine])
+    setUndo(null)
     table.showRow(machine.id, withLabels(next))
     setNewId(machine.id)
     setAdding(false)
@@ -73,10 +88,69 @@ export default function MachinePage() {
     badge: CONDITION_BADGE[c],
   }))
 
-  // Condition is changed straight from the table; the toast confirms it
-  const changeCondition = (machine, condition) => {
-    setMachines((list) => list.map((m) => (m.id === machine.id ? { ...m, condition } : m)))
-    setToast(t('machine.conditionChanged', { unit: machine.unitNo, condition: t(`machine.condition.${condition}`) }))
+  const updateMachine = async (id, values) => {
+    const updated = await machineApi.update(id, values)
+    setMachines((list) => list.map((m) => m.id === id ? updated : m))
+    setNewId(id)
+    setUndo(null)
+    setToast(t('editMachine.saved', { unit: updated.unitNo }))
+  }
+  const viewed = viewing && all.find((m) => m.id === viewing.id)
+
+  const changeCondition = async (machine, condition) => {
+    if (mutation.current) return
+    mutation.current = true
+    setBusyId(machine.id)
+    try {
+      const updated = await machineApi.condition(machine.id, condition)
+      setMachines((list) => list.map((m) => m.id === machine.id ? updated : m))
+      setUndo(null)
+      setToast(t('machine.conditionChanged', { unit: machine.unitNo, condition: t(`machine.condition.${condition}`) }))
+    } catch {
+      setUndo(null)
+      setToast(t('machine.error.condition'))
+    } finally {
+      mutation.current = false
+      setBusyId('')
+    }
+  }
+
+  const deleteMachine = async () => {
+    if (!deleting || mutation.current) return
+    mutation.current = true
+    setBusyId(deleting.id)
+    try {
+      await machineApi.remove(deleting.id)
+      setMachines((list) => list.filter((m) => m.id !== deleting.id))
+      setUndo(deleting)
+      setToast(t('deleteMachine.done', { unit: deleting.unitNo }))
+      if (viewing?.id === deleting.id) setViewing(null)
+      setDeleting(null)
+    } catch {
+      setUndo(null)
+      setToast(t('machine.error.delete'))
+    } finally {
+      mutation.current = false
+      setBusyId('')
+    }
+  }
+
+  const undoDelete = async () => {
+    if (!undo || mutation.current) return
+    mutation.current = true
+    setBusyId(undo.id)
+    try {
+      const restored = await machineApi.restore(undo.id)
+      setMachines((list) => [...list, restored])
+      setUndo(null)
+      setNewId(restored.id)
+      setToast(t('deleteMachine.restored', { unit: restored.unitNo }))
+    } catch {
+      setToast(t('machine.error.restore'))
+    } finally {
+      mutation.current = false
+      setBusyId('')
+    }
   }
 
   const columns = [
@@ -96,6 +170,7 @@ export default function MachinePage() {
       render: (m) => (
         <BadgeToggle
           value={m.condition}
+          disabled={Boolean(busyId)}
           options={conditionChoices}
           label={t('machine.conditionOf', { unit: m.unitNo })}
           switchTo={(next) => t('machine.switchTo', { condition: next })}
@@ -132,13 +207,21 @@ export default function MachinePage() {
       priority: 'p2',
       render: (m) => money.format(m.cost),
     },
-    useActionColumn((m) => m.unitNo),
+    useActionColumn((m) => m.unitNo, {
+      view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
+      edit: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) },
+      remove: (m) => { if (!mutation.current) setDeleting(m) },
+    }),
   ]
 
   return (
     <>
       <TableCard
         table={table}
+        loading={loading}
+        loadingText={t('machine.loading')}
+        loadError={loadError ? t('machine.error.load') : ''}
+        onRetry={() => { setLoading(true); setLoadError(false); setReload((n) => n + 1) }}
         label={t('nav.machine')}
         search={{ placeholder: t('machine.search'), label: t('machine.searchLabel') }}
         filters={
@@ -173,7 +256,20 @@ export default function MachinePage() {
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
       <AddMachinePanel open={adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
-      <Toast message={toast} onDone={hideToast} />
+      {viewed && <MachineDetailsPanel
+        key={`${viewing.id}-${viewing.opened}`}
+        machine={viewed} machines={machines} startEditing={viewing.editing}
+        onClose={() => setViewing(null)} onSave={(values) => updateMachine(viewing.id, values)}
+      />}
+      <ConfirmDialog
+        open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+        title={t('deleteMachine.title')} text={t('deleteMachine.text')}
+        keepLabel={t('form.cancel')} confirmLabel={busyId ? t('machine.deleting') : t('deleteMachine.confirm')}
+        busy={Boolean(busyId)} onKeep={() => setDeleting(null)} onConfirm={deleteMachine}
+      >
+        {deleting && <div><strong>{deleting.unitNo}</strong><div className="sub">{deleting.tesNo} · {deleting.brand} {deleting.model}</div></div>}
+      </ConfirmDialog>
+      <Toast message={toast} onDone={hideToast} action={undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
     </>
   )
 }

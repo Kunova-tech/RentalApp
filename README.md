@@ -29,7 +29,7 @@ Frontend code lives in `src/`. `App.jsx` defines routes and `main.jsx` starts Re
 | `utils/` | Customer display helpers and validation rules shared with the backend |
 | `styles/` | CSS stylesheets |
 
-Demo records are kept separate from API clients. The Customer page reads the API; the Machine page currently uses demo data. Machine type options belong in `constants/machineTypes.js` so forms do not depend on demo records.
+Demo records are kept separate from API clients. Customer and Machine pages read and write the API; demo records remain available for UI testing. Machine type options belong in `constants/machineTypes.js` so forms do not depend on demo records.
 
 ## Deploy (GitHub → EC2)
 
