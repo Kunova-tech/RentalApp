@@ -3,6 +3,7 @@ import { LanguageProvider } from './components/LanguageProvider'
 import AppLayout from './jsx/AppLayout'
 import { NAV_ITEMS } from './js/navItems'
 import CustomerPage from './jsx/CustomerPage'
+import AgreementPage from './jsx/AgreementPage'
 import Login from './jsx/Login'
 import MachinePage from './jsx/MachinePage'
 import PlaceholderPage from './jsx/PlaceholderPage'
@@ -11,6 +12,7 @@ import PlaceholderPage from './jsx/PlaceholderPage'
 const PAGES = {
   '/customer': CustomerPage,
   '/machine': MachinePage,
+  '/agreement': AgreementPage,
 }
 
 function App() {

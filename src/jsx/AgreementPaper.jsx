@@ -1,0 +1,632 @@
+import { useEffect, useRef, useState } from 'react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../components/icons'
+import {
+  defaultTitle,
+  findMachine,
+  formatMoney,
+  initialsOf,
+  machineTypeName,
+  tidyMoney,
+  toNumber,
+} from '../js/agreementTemplate'
+import { useLanguage } from '../js/context'
+import { DEMO_MACHINES } from '../js/demoMachines'
+
+// The agreement in the "Modern clean" layout, filled in directly on the page.
+// Words printed on the agreement stay in English (it is printed for the hirer);
+// the editing controls follow the app language.
+
+const PERIODS = ['day', 'week', 'month']
+
+// Text boxes only print the part that fits, so every value is also written out
+// as plain text that is shown only when printing (and can wrap onto more lines).
+// Dates print like a paper form: 2024-06-07 → 7/6/2024
+const printText = (value, type) => {
+  if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) {
+    const [y, m, d] = value.split('-')
+    return `${Number(d)}/${Number(m)}/${y}`
+  }
+  return value ?? ''
+}
+
+function PrintValue({ value, type, className = '' }) {
+  return (
+    <span className={`agr-print ${className}`} aria-hidden="true">
+      {printText(value, type)}
+    </span>
+  )
+}
+
+// One "Label  value" line. In customize mode: rename the label, drag ⋮⋮, ↑ ↓ and ×.
+function PaperField({ section, field, index, count, value, onChange, customizing, drag, on }) {
+  const { t } = useLanguage()
+  const id = `agr-${field.id}`
+  const isMoney = field.type === 'money'
+  const labelAtFocus = useRef('')
+
+  return (
+    <div
+      className={`agr-field${drag.over === field.id ? ' agr-field--drop' : ''}${
+        drag.moving === field.id ? ' agr-field--moving' : ''
+      }`}
+      onDragOver={(e) => {
+        if (drag.section !== section.id) return
+        e.preventDefault()
+        on.dragOver(field.id)
+      }}
+      onDrop={(e) => {
+        if (drag.section !== section.id) return
+        e.preventDefault()
+        on.drop(section.id, field.id)
+      }}
+    >
+      {customizing && (
+        <button
+          type="button"
+          className="agr-tool agr-field__grip"
+          draggable
+          aria-label={t('agreement.drag', { name: field.label })}
+          title={t('agreement.drag', { name: field.label })}
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', field.id)
+            on.dragStart(section.id, field.id)
+          }}
+          onDragEnd={on.dragEnd}
+        >
+          <GripIcon width={16} height={16} />
+        </button>
+      )}
+      {/* In customize mode the label itself can be renamed; an empty name goes back to the old one */}
+      {customizing ? (
+        <input
+          className="agr-label-input"
+          aria-label={t('agreement.fieldName')}
+          value={field.label}
+          onFocus={() => (labelAtFocus.current = field.label)}
+          onChange={(e) => on.rename(section.id, field.id, e.target.value)}
+          onBlur={(e) => {
+            on.rename(section.id, field.id, e.target.value.trim() || labelAtFocus.current)
+            labelAtFocus.current = ''
+          }}
+        />
+      ) : (
+        <label className="agr-field__label" htmlFor={id}>
+          {field.label}
+        </label>
+      )}
+      <input
+        id={id}
+        aria-label={customizing ? field.label : undefined}
+        className={`agr-input${isMoney ? ' agr-input--money' : ''}`}
+        type={field.type === 'date' ? 'date' : 'text'}
+        inputMode={isMoney || field.type === 'number' ? 'decimal' : undefined}
+        placeholder={isMoney ? '0.00' : undefined}
+        value={value ?? ''}
+        title={field.type === 'text' && value ? value : undefined}
+        onChange={(e) => onChange(field.id, e.target.value)}
+        onBlur={isMoney ? (e) => onChange(field.id, tidyMoney(e.target.value)) : undefined}
+      />
+      <PrintValue value={value} type={field.type} className={isMoney ? 'agr-print--money' : ''} />
+      {customizing && (
+        <span className="agr-field__tools">
+          <button
+            type="button"
+            className="agr-tool"
+            data-focus={`up-${field.id}`}
+            disabled={index === 0}
+            aria-label={t('agreement.moveUp', { name: field.label })}
+            onClick={() => on.move(section.id, field.id, -1)}
+          >
+            <ChevronUpIcon width={15} height={15} />
+          </button>
+          <button
+            type="button"
+            className="agr-tool"
+            data-focus={`down-${field.id}`}
+            disabled={index === count - 1}
+            aria-label={t('agreement.moveDown', { name: field.label })}
+            onClick={() => on.move(section.id, field.id, 1)}
+          >
+            <ChevronDownIcon width={15} height={15} />
+          </button>
+          <button
+            type="button"
+            className="agr-tool agr-tool--danger"
+            aria-label={t('agreement.deleteField', { name: field.label })}
+            onClick={() => on.remove(section.id, field.id)}
+          >
+            <CloseIcon width={15} height={15} />
+          </button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+// "Add field": name + type, added at the end of the group
+function AddField({ section, open, onOpen, onClose, onAdd }) {
+  const { t } = useLanguage()
+  const [name, setName] = useState('')
+  const [type, setType] = useState('text')
+  const [error, setError] = useState('')
+  const nameRef = useRef(null)
+
+  // Opening the form puts the cursor in the name box
+  useEffect(() => {
+    if (open) nameRef.current?.focus()
+  }, [open])
+
+  if (!open) {
+    return (
+      <button type="button" className="agr-add" data-focus={`add-${section.id}`} onClick={onOpen}>
+        <PlusIcon width={15} height={15} />
+        {t('agreement.addField')}
+      </button>
+    )
+  }
+
+  const submit = (e) => {
+    e.preventDefault()
+    if (!name.trim()) {
+      setError(t('agreement.nameRequired'))
+      return
+    }
+    onAdd(section.id, name.trim(), type)
+    setName('')
+    setType('text')
+    setError('')
+  }
+
+  return (
+    <form className="agr-add-form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <input
+        ref={nameRef}
+        className="agr-add-form__name"
+        aria-label={t('agreement.fieldName')}
+        placeholder={t('agreement.fieldNamePh')}
+        value={name}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `add-error-${section.id}` : undefined}
+        onChange={(e) => {
+          setName(e.target.value)
+          if (error) setError('')
+        }}
+      />
+      <select aria-label={t('agreement.fieldType')} value={type} onChange={(e) => setType(e.target.value)}>
+        {['text', 'date', 'number', 'money'].map((v) => (
+          <option key={v} value={v}>
+            {t(`agreement.type.${v}`)}
+          </option>
+        ))}
+      </select>
+      <button type="submit" className="btn btn--primary agr-add-form__btn">
+        <CheckIcon width={15} height={15} />
+        {t('agreement.add')}
+      </button>
+      <button type="button" className="btn agr-add-form__btn" onClick={onClose}>
+        {t('form.cancel')}
+      </button>
+      {error && (
+        <p className="agr-add-form__error" id={`add-error-${section.id}`}>
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
+
+// The fields of one group, plus "Add field" while customizing
+function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on }) {
+  return (
+    <div className={`agr-group ${className}`}>
+      {section.fields.map((field, i) => (
+        <PaperField
+          key={field.id}
+          section={section}
+          field={field}
+          index={i}
+          count={section.fields.length}
+          value={values[field.id]}
+          onChange={onChange}
+          customizing={customizing}
+          drag={drag}
+          on={on}
+        />
+      ))}
+      {customizing && (
+        <AddField
+          section={section}
+          open={adding === section.id}
+          onOpen={() => on.openAdd(section.id)}
+          onClose={on.closeAdd}
+          onAdd={on.add}
+        />
+      )}
+    </div>
+  )
+}
+
+// Company heading on the left; in customize mode every line can be changed
+function Company({ header, onChange, customizing }) {
+  const { t } = useLanguage()
+  const edit = (key, className = '') => (
+    <input
+      className={`agr-head-input ${className}`}
+      aria-label={t(`agreement.header.${key}`)}
+      placeholder={t(`agreement.header.${key}`)}
+      value={header[key]}
+      onChange={(e) => onChange(key, e.target.value)}
+    />
+  )
+
+  if (customizing) {
+    return (
+      <div className="agr-brand agr-brand--editing">
+        <p className="agr-edit-title">{t('agreement.header.group')}</p>
+        {edit('name', 'agr-head-input--name')}
+        <div className="agr-head-row">
+          {edit('number')}
+          {edit('sst')}
+        </div>
+        {edit('address')}
+        <div className="agr-head-row">
+          {edit('phone')}
+          {edit('email')}
+        </div>
+      </div>
+    )
+  }
+
+  // Navy letterhead band: registration and contact on one line (empty ones left out),
+  // the address on the next
+  const facts = [
+    header.number && `Company No. ${header.number}`,
+    header.sst && `SST No. ${header.sst}`,
+    header.phone && `Tel ${header.phone}`,
+    header.email,
+  ].filter((v) => v?.trim())
+
+  return (
+    <div className="agr-band">
+      <span className="agr-logo" aria-hidden="true">
+        {initialsOf(header.name)}
+      </span>
+      <div className="agr-band__text">
+        <p className="agr-band__name">{header.name}</p>
+        <p className="agr-band__meta">
+          {facts.map((fact, i) => (
+            <span key={fact}>
+              {i > 0 && (
+                <span className="agr-band__sep" aria-hidden="true">
+                  |
+                </span>
+              )}
+              {fact}
+            </span>
+          ))}
+        </p>
+        {header.address && <p className="agr-band__meta">{header.address}</p>}
+      </div>
+    </div>
+  )
+}
+
+// One machine line: type the Unit No and the machine's details appear
+function ItemRow({ item, index, canRemove, onItem, onRemove }) {
+  const { t } = useLanguage()
+  const m = findMachine(item.unit)
+  const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
+
+  return (
+    <tr>
+      <td className="agr-items__no">{index + 1}</td>
+      <td>
+        <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
+          <input
+            className="agr-unit__input"
+            list="agreement-units"
+            data-focus={`unit-${item.id}`}
+            aria-label={t('agreement.unitLabel', { n: index + 1 })}
+            aria-describedby={item.unit && !m ? `unit-miss-${item.id}` : undefined}
+            placeholder={t('agreement.unitPh')}
+            value={item.unit}
+            onChange={(e) => onItem(item.id, 'unit', e.target.value)}
+          />
+          {m && (
+            <span className="agr-unit__found">
+              <CheckIcon width={14} height={14} />
+              {t('agreement.unitFound')}
+            </span>
+          )}
+        </div>
+        {m ? (
+          <>
+            <input
+              className="agr-desc"
+              aria-label={t('agreement.description', { n: index + 1 })}
+              value={item.title || defaultTitle(m)}
+              onChange={(e) => onItem(item.id, 'title', e.target.value)}
+            />
+            <PrintValue value={item.title || defaultTitle(m)} className="agr-print--title" />
+            <p className="agr-desc-meta">
+              Model {m.model} · Serial {m.serialNo || '—'} · Unit {m.unitNo}
+            </p>
+          </>
+        ) : (
+          item.unit && (
+            <>
+              <p className="agr-unit__miss" id={`unit-miss-${item.id}`}>
+                {t('agreement.unitMissing')}
+              </p>
+              <PrintValue value={item.unit} />
+            </>
+          )
+        )}
+        {canRemove && (
+          <button type="button" className="agr-remove" onClick={() => onRemove(item.id)}>
+            <CloseIcon width={13} height={13} />
+            {t('agreement.removeItem')}
+          </button>
+        )}
+      </td>
+      <td className="agr-num">{m?.frpValue ? formatMoney(m.frpValue) : ''}</td>
+      <td className="agr-num">
+        <input
+          className="agr-input agr-input--money"
+          inputMode="decimal"
+          placeholder="0.00"
+          aria-label={t('agreement.rateLabel', { n: index + 1 })}
+          value={item.rate}
+          onChange={(e) => onItem(item.id, 'rate', e.target.value)}
+          onBlur={(e) => onItem(item.id, 'rate', tidyMoney(e.target.value))}
+        />
+        <select
+          className="agr-per"
+          aria-label={t('agreement.perLabel', { n: index + 1 })}
+          value={item.per}
+          onChange={(e) => onItem(item.id, 'per', e.target.value)}
+        >
+          {PERIODS.map((p) => (
+            <option key={p} value={p}>
+              / {p}
+            </option>
+          ))}
+        </select>
+        <PrintValue value={item.rate ? `${item.rate} / ${item.per}` : ''} />
+      </td>
+      <td className="agr-num agr-items__qty">
+        <input
+          className="agr-input agr-input--money"
+          inputMode="numeric"
+          aria-label={t('agreement.qtyLabel', { n: index + 1 })}
+          value={item.qty}
+          onChange={(e) => onItem(item.id, 'qty', e.target.value)}
+        />
+        <PrintValue value={item.qty} />
+      </td>
+      <td className="agr-num agr-items__amount">{amount ? formatMoney(amount) : ''}</td>
+    </tr>
+  )
+}
+
+export default function AgreementPaper({
+  paperRef,
+  printPages,
+  header,
+  onHeaderChange,
+  template,
+  values,
+  onChange,
+  items,
+  onItem,
+  onAddItem,
+  onRemoveItem,
+  customizing,
+  adding,
+  drag,
+  on,
+}) {
+  const { t } = useLanguage()
+  const sections = (place) => template.filter((s) => s.place === place)
+  const group = (section, className) => (
+    <FieldGroup
+      key={section.id}
+      section={section}
+      className={className}
+      values={values}
+      onChange={onChange}
+      customizing={customizing}
+      adding={adding}
+      drag={drag}
+      on={on}
+    />
+  )
+
+  // Charges: rental adds up every line; the total adds the other charges
+  const rental = items.reduce((sum, it) => sum + toNumber(it.rate) * (toNumber(it.qty) || 0), 0)
+  const total = rental + toNumber(values.mobDemob) + toNumber(values.deposit) + toNumber(values.sst)
+  const charge = (id, label) => (
+    <div className="agr-sum__row">
+      <label htmlFor={`agr-${id}`}>{label}</label>
+      <input
+        id={`agr-${id}`}
+        className="agr-input agr-input--money"
+        inputMode="decimal"
+        placeholder="0.00"
+        value={values[id] ?? ''}
+        onChange={(e) => onChange(id, e.target.value)}
+        onBlur={(e) => onChange(id, tidyMoney(e.target.value))}
+      />
+      <PrintValue value={values[id] || '—'} className="agr-print--money" />
+    </div>
+  )
+  const terms = header.terms.split('\n').filter((line) => line.trim())
+
+  // A fill-in line under a signature (name, NRIC, date…). Empty lines print blank,
+  // ready to be written on by hand.
+  const signLine = (id, label, type = 'text') => (
+    <div className="agr-sign__row">
+      <label htmlFor={`agr-${id}`}>{label} :</label>
+      <input
+        id={`agr-${id}`}
+        className="agr-sign__input"
+        type={type}
+        value={values[id] ?? ''}
+        onChange={(e) => onChange(id, e.target.value)}
+      />
+      <PrintValue value={values[id]} type={type} className="agr-print--line" />
+    </div>
+  )
+
+  return (
+    <article
+      ref={paperRef}
+      className={`agr-paper${customizing ? ' agr-paper--customizing' : ''}${printPages !== null ? ' agr-print-layout' : ''}`}
+      style={printPages !== null ? { '--agr-pages': printPages } : undefined}
+    >
+      <header className="agr-head">
+        <Company header={header} onChange={onHeaderChange} customizing={customizing} />
+        {/* Title on the left; Agreement No. / Date / A/C No. side by side on the right */}
+        <div className="agr-doc">
+          {customizing ? (
+            <input
+              className="agr-head-input agr-head-input--title"
+              aria-label={t('agreement.header.title')}
+              placeholder={t('agreement.header.title')}
+              value={header.title}
+              onChange={(e) => onHeaderChange('title', e.target.value)}
+            />
+          ) : (
+            <h2 className="agr-doc__title">{header.title}</h2>
+          )}
+          {customizing && <p className="agr-edit-title">{sections('doc')[0]?.title}</p>}
+          {sections('doc').map((s) => group(s, 'agr-group--doc'))}
+        </div>
+      </header>
+
+      <div className="agr-cards">
+        {sections('card').map((s) => (
+          <section key={s.id} className="agr-box">
+            <h3 className="agr-box__title">{s.title}</h3>
+            {group(s, 'agr-group--card')}
+          </section>
+        ))}
+      </div>
+
+      <div className="agr-items-wrap">
+        <table className="agr-items">
+          <thead>
+            <tr>
+              <th className="agr-items__no">#</th>
+              <th>Equipment</th>
+              <th className="agr-num agr-items__frp">Replacement Value (RM)</th>
+              <th className="agr-num agr-items__rate">Rate (RM)</th>
+              <th className="agr-num agr-items__qty">Qty</th>
+              <th className="agr-num agr-items__amount">Amount (RM)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item, i) => (
+              <ItemRow
+                key={item.id}
+                item={item}
+                index={i}
+                canRemove={items.length > 1}
+                onItem={onItem}
+                onRemove={onRemoveItem}
+              />
+            ))}
+            <tr className="agr-items__add">
+              <td colSpan={6}>
+                <button type="button" className="agr-add" onClick={onAddItem}>
+                  <PlusIcon width={15} height={15} />
+                  {t('agreement.addItem')}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        {/* Faint ruled lines filling the printed page: room for more items */}
+        <div className="agr-rules" aria-hidden="true" />
+      </div>
+
+      {/* Closing part: kept together, and printed at the bottom of the last page */}
+      <div className="agr-foot">
+        <div className="agr-lower">
+          <div>
+            {customizing && <p className="agr-edit-title">{sections('info')[0]?.title}</p>}
+            {sections('info').map((s) => group(s, 'agr-group--info'))}
+          </div>
+          <div className="agr-sum">
+            <div className="agr-sum__row">
+              <span>Rental</span>
+              <span className="agr-sum__value">{formatMoney(rental)}</span>
+            </div>
+            {charge('mobDemob', 'Mob & Demob')}
+            {charge('deposit', 'Deposit')}
+            {charge('sst', 'SST (if applicable)')}
+            <div className="agr-sum__row agr-sum__total">
+              <span>Total (RM)</span>
+              <span>{formatMoney(total)}</span>
+            </div>
+          </div>
+        </div>
+
+        {customizing ? (
+          <div className="agr-terms-edit">
+            <label className="agr-edit-title" htmlFor="agr-terms">
+              {t('agreement.termsLabel')}
+            </label>
+            <textarea
+              id="agr-terms"
+              className="agr-head-input agr-terms-input"
+              rows={6}
+              value={header.terms}
+              onChange={(e) => onHeaderChange('terms', e.target.value)}
+            />
+            <p className="agr-terms-hint">{t('agreement.termsHint')}</p>
+          </div>
+        ) : (
+          <p className="agr-terms">
+            <strong>Terms.</strong>{' '}
+            {terms.map((line, i) => (
+              <span key={i}>
+                {i + 1}. {line}{' '}
+              </span>
+            ))}
+          </p>
+        )}
+
+        <div className="agr-sign">
+          <div>
+            <div className="agr-sign__line" />
+            <p className="agr-sign__who">Hirer’s Signature &amp; Company Stamp</p>
+            <div className="agr-sign__fields">
+              {signLine('signHirerName', 'Name')}
+              {signLine('signHirerNric', 'NRIC No.')}
+              {signLine('signHirerDate', 'Date', 'date')}
+            </div>
+          </div>
+          <div>
+            <div className="agr-sign__line" />
+            <p className="agr-sign__who">For {header.name}</p>
+            <div className="agr-sign__fields">
+              {signLine('signOwnerName', 'Name')}
+              {signLine('signOwnerTitle', 'Designation')}
+              {signLine('signOwnerDate', 'Date', 'date')}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <datalist id="agreement-units">
+        {DEMO_MACHINES.map((m) => (
+          <option key={m.unitNo} value={m.unitNo}>
+            {`${m.brand} ${m.model} · ${machineTypeName(m.type)}`}
+          </option>
+        ))}
+      </datalist>
+    </article>
+  )
+}

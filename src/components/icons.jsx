@@ -422,3 +422,38 @@ export function ContactIcon(props) {
     </svg>
   )
 }
+
+export function GripIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.4} {...props}>
+      <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
+    </svg>
+  )
+}
+
+export function ChevronUpIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2.2} {...props}>
+      <path d="M6 15l6-6 6 6" />
+    </svg>
+  )
+}
+
+export function SlidersIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </svg>
+  )
+}
+
+export function PrinterIcon(props) {
+  return (
+    <svg {...base} strokeWidth={2} {...props}>
+      <path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+      <path d="M7 14h10v6H7z" />
+    </svg>
+  )
+}
