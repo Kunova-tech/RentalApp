@@ -3,9 +3,9 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
 import SidePanel from '../../components/SidePanel'
 // import { UserIcon } from '../../components/icons' // Restore with the Customer Details sections below.
-import { AlertIcon, BuildingIcon, CheckIcon, UserPlusIcon } from '../../components/icons'
-import { useLanguage } from '../../components/../contexts/LanguageContext'
-import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, problemWith } from '../../components/../utils/customers'
+import { AlertIcon, BuildingIcon, UserPlusIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, problemWith } from '../../utils/customers'
 import '../../styles/Form.css'
 
 const EMPTY = {
@@ -125,17 +125,11 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
       icon={UserPlusIcon}
       onRequestClose={requestClose}
       initialFocusRef={firstFieldRef}
-      footer={
-        <div className="form-actions">
-          <button type="button" className="btn" onClick={requestClose} disabled={saving}>
-            {t('form.cancel')}
-          </button>
-          <button type="submit" form="add-customer-form" className="btn btn--primary" disabled={saving}>
-            <CheckIcon width={18} height={18} />
-            {saving ? t('customer.saving') : t('addCustomer.save')}
-          </button>
-        </div>
-      }
+      actions={{
+        onCancel: requestClose,
+        busy: saving,
+        save: { form: 'add-customer-form', label: t('addCustomer.save'), busyLabel: t('customer.saving'), disabled: false },
+      }}
     >
       <form id="add-customer-form" onSubmit={submit} noValidate>
           {saveError && <div className="form-summary" role="alert" ref={summaryRef} tabIndex={-1}>{t('customer.error.save')}</div>}

@@ -28,10 +28,11 @@ export default function AddEmployeePanel({ employee, onClose, onSaved }) {
     catch (failure) { setError(failure.message) }
     finally { saving.current = false; setBusy(false) }
   }
-  return <SidePanel open title={t(employee ? 'employee.edit' : 'employee.add')} icon={employee ? PencilIcon : UserPlusIcon} onRequestClose={close} footer={<>
-    <button className="btn" type="button" disabled={busy} onClick={close}>{t('form.cancel')}</button>
-    <button className="btn btn--primary" type="submit" form="employee-form" disabled={busy || (employee && !dirty)}>{t(busy ? 'employee.saving' : employee ? 'employee.saveChanges' : 'employee.add')}</button>
-  </>}>
+  return <SidePanel open title={t(employee ? 'employee.edit' : 'employee.add')} icon={employee ? PencilIcon : UserPlusIcon} onRequestClose={close} actions={{
+    onCancel: close,
+    busy,
+    save: { form: 'employee-form', label: t(employee ? 'employee.saveChanges' : 'employee.add'), busyLabel: t('employee.saving'), disabled: Boolean(employee && !dirty) },
+  }}>
     <form id="employee-form" onSubmit={submit}>
       <section className="form-section form-grid">
         {error && <p role="alert">{error}</p>}

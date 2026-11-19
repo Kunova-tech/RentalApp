@@ -3,11 +3,11 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
-import { AlertIcon, CartIcon, CheckIcon, MachineIcon, WrenchIcon } from '../../components/icons'
-import { useLanguage } from '../../components/../contexts/LanguageContext'
-import { MACHINE_TYPES } from '../../components/../constants/machineTypes'
-import { machineApi } from '../../components/../api/machineApi'
-import { MACHINE_FIELDS, MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../components/../utils/machines'
+import { AlertIcon, CartIcon, MachineIcon, WrenchIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { MACHINE_TYPES } from '../../constants/machineTypes'
+import { machineApi } from '../../api/machineApi'
+import { MACHINE_FIELDS, MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
@@ -147,17 +147,11 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
       icon={MachineIcon}
       onRequestClose={requestClose}
       initialFocusRef={firstFieldRef}
-      footer={
-        <div className="form-actions">
-          <button type="button" className="btn" onClick={requestClose} disabled={saving}>
-            {t('form.cancel')}
-          </button>
-          <button type="submit" form="add-machine-form" className="btn btn--primary" disabled={saving || !hasChanges}>
-            <CheckIcon width={18} height={18} />
-            {saving ? t('machine.saving') : t(machine ? 'editMachine.save' : 'addMachine.save')}
-          </button>
-        </div>
-      }
+      actions={{
+        onCancel: requestClose,
+        busy: saving,
+        save: { form: 'add-machine-form', label: t(machine ? 'editMachine.save' : 'addMachine.save'), busyLabel: t('machine.saving'), disabled: !hasChanges },
+      }}
     >
       <form id="add-machine-form" onSubmit={submit} noValidate aria-busy={saving}>
         {saveError && <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">{t('machine.error.save')}</div>}

@@ -3,9 +3,9 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import { DetailInput, DetailNote, DetailRow, DetailSection } from '../../components/DetailList'
 import SidePanel from '../../components/SidePanel'
 // import { UserIcon } from '../../components/icons' // Restore with the Customer Details sections below.
-import { AlertIcon, BuildingIcon, CheckIcon, ContactIcon, PencilIcon } from '../../components/icons'
-import { useLanguage } from '../../components/../contexts/LanguageContext'
-import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, displayNameOf, initials, problemWith } from '../../components/../utils/customers'
+import { AlertIcon, BuildingIcon, ContactIcon, PencilIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, displayNameOf, initials, problemWith } from '../../utils/customers'
 import '../../styles/CustomerPage.css'
 import '../../styles/Form.css'
 
@@ -158,30 +158,16 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
         ? t('editCustomer.changeOne')
         : t('editCustomer.changes', { count: changed.length })
 
-  const footer = editing ? (
-    <div className="form-actions">
-      <span className={`detail-changes${changed.length ? ' detail-changes--some' : ''}`} aria-live="polite">
-        {countText}
-      </span>
-      <button type="button" className="btn" onClick={cancel} disabled={saving}>
-        {t('form.cancel')}
-      </button>
-      <button type="submit" form="edit-customer-form" className="btn btn--primary" disabled={saving || changed.length === 0}>
-        <CheckIcon width={18} height={18} />
-        {saving ? t('customer.saving') : t('editCustomer.save')}
-      </button>
-    </div>
-  ) : (
-    <div className="form-actions">
-      <button type="button" className="btn" onClick={onClose}>
-        {t('form.close')}
-      </button>
-      <button ref={editButtonRef} type="button" className="btn btn--primary" onClick={() => setEditing(true)}>
-        <PencilIcon width={18} height={18} />
-        {t('customerView.edit')}
-      </button>
-    </div>
-  )
+  const actions = editing ? {
+    onCancel: cancel,
+    busy: saving,
+    content: <span className={`detail-changes${changed.length ? ' detail-changes--some' : ''}`} aria-live="polite">{countText}</span>,
+    save: { form: 'edit-customer-form', label: t('editCustomer.save'), busyLabel: t('customer.saving'), disabled: changed.length === 0 },
+  } : {
+    onCancel: onClose,
+    cancelLabel: t('form.close'),
+    primary: { icon: PencilIcon, label: t('customerView.edit'), onClick: () => setEditing(true) },
+  }
 
   return (
     <SidePanel
@@ -194,7 +180,8 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       }
       onRequestClose={requestClose}
       initialFocusRef={startEditing ? firstInputRef : undefined}
-      footer={footer}
+      actions={actions}
+      primaryActionRef={editButtonRef}
     >
       {editing ? (
         <form id="edit-customer-form" onSubmit={save} noValidate>

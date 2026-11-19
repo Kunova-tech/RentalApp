@@ -29,10 +29,11 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     <SidePanel
       open title={machine.unitNo} icon={MachineIcon}
       onRequestClose={onClose}
-      footer={<div className="form-actions">
-        <button type="button" className="btn" onClick={onClose}>{t('form.close')}</button>
-        <button type="button" className="btn btn--primary" onClick={() => setEditing(true)}><PencilIcon width={18} height={18} />{t('machine.edit')}</button>
-      </div>}
+      actions={{
+        onCancel: onClose,
+        cancelLabel: t('form.close'),
+        primary: { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) },
+      }}
     >
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
         {['supplier', 'condition', 'cost'].map(row)}
