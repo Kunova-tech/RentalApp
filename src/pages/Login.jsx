@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { accountApi } from '../api/accountApi'
+import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router'
 import AuroraBackground from '../components/AuroraBackground'
 import LanguageSwitch from '../components/LanguageSwitch'
@@ -32,12 +34,23 @@ export default function Login() {
   const [remember, setRemember] = useState(true)
 
   const navigate = useNavigate()
+  const { setUser } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submitting = useRef(false)
 
-  // Design only: no password check yet, any input goes straight in.
-  // The backend team will replace this with the real sign-in.
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    navigate('/customer')
+    if (submitting.current) return
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    submitting.current = true
+    setBusy(true)
+    setError('')
+    try {
+      setUser(await accountApi.login({ ...values, remember }))
+      navigate('/customer', { replace: true })
+    } catch (failure) { setError(failure.message) }
+    finally { submitting.current = false; setBusy(false) }
   }
 
   return (
@@ -81,13 +94,17 @@ export default function Login() {
             ))}
           </p>
 
-          <form className="login__form" onSubmit={handleSubmit} noValidate>
+          <form className="login__form" onSubmit={handleSubmit}>
+            {error && <p role="alert">{error}</p>}
             <label className="login__field">
               <span className="visually-hidden">{t('login.username')}</span>
               <UserIcon className="login__field-icon" />
               <input
                 type="text"
                 name="username"
+                required
+                maxLength={80}
+                disabled={busy}
                 autoComplete="username"
                 placeholder={t('login.username')}
               />
@@ -99,6 +116,9 @@ export default function Login() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 name="password"
+                required
+                maxLength={128}
+                disabled={busy}
                 autoComplete="current-password"
                 placeholder={t('login.password')}
               />
@@ -131,8 +151,8 @@ export default function Login() {
               </a>
             </div>
 
-            <button type="submit" className="login__submit">
-              {t('login.submit')}
+            <button type="submit" className="login__submit" disabled={busy}>
+              {t(busy ? 'employee.saving' : 'login.submit')}
               <ArrowRightIcon />
             </button>
           </form>

@@ -113,3 +113,11 @@ npm test
 ```
 
 Tests exercise the HTTP request handler with request streams and an injected database pool, including CRUD, Undo, validation, parameter binding, missing records and lists over 100 rows. They also check schema upgrades and connection cleanup. They open no sockets and do not connect to a live database. Use `/api/health` and the frontend to verify your actual MySQL connection.
+
+## Employee login accounts
+
+The login page authenticates against MySQL. There is no public registration or administrator creation page. Only a signed-in account with the server-side role `super_admin` can list or create employee accounts at `/api/employees`. Ordinary employees cannot access this page or API. Account creation always assigns the employee role, ignoring client-submitted roles.
+
+The operator configures `SUPER_ADMIN_USERNAME` and `SUPER_ADMIN_PASSWORD_HASH` in `server/.env`. The hash format is a 16-byte hexadecimal salt, a colon, and a 64-byte scrypt hash. Startup provisions this account only if its username does not exist; it never resets existing passwords. Restart the backend after changing this configuration. Do not commit this file.
+
+Passwords are stored as salted scrypt hashes. Sessions use HttpOnly, SameSite=Strict cookies and hashed tokens in MySQL. Normal sessions last one day; Remember me lasts 30 days. Logout revokes the session. Business APIs require a valid session, while `/api/health` remains public. Employee accounts use UUID IDs; account responses never contain passwords or password hashes.

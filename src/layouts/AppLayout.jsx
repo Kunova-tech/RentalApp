@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
+import { useAuth } from '../contexts/AuthContext'
 import AuroraBackground from '../components/AuroraBackground'
 import { MenuIcon } from '../components/icons'
 import { useMediaQuery } from '../hooks/useMediaQuery'
@@ -24,6 +25,7 @@ function readCollapsed() {
 //   Tablet:  icons only by default; the round button expands it for a while.
 //   Phone:   hidden; the ☰ button slides it in as a drawer.
 export default function AppLayout() {
+  const { user, loading } = useAuth()
   const { t } = useLanguage()
   const { pathname } = useLocation()
   const isTablet = useMediaQuery('(max-width: 1024px)')
@@ -83,6 +85,8 @@ export default function AppLayout() {
     .filter(Boolean)
     .join(' ')
 
+  if (loading) return <div role="status">{t('employee.loading')}</div>
+  if (!user) return <Navigate to="/login" replace />
   return (
     <div className={className}>
       <AuroraBackground fixed />

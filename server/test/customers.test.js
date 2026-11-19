@@ -21,7 +21,7 @@ async function fixture(t, steps) {
     else if (step.params) assert.deepEqual(params, step.params)
     return [typeof step.result === 'function' ? step.result(params) : step.result]
   } }
-  const app = createApp(db)
+  const app = createApp(db, { authenticate: async () => ({ id: 'test-admin', role: 'admin' }) })
   t.after(() => {
     assert.equal(steps.length, 0, 'All expected database queries were executed')
   })

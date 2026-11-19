@@ -6,16 +6,20 @@ import CustomerPage from './pages/CustomerPage'
 import Login from './pages/Login'
 import MachinePage from './pages/MachinePage'
 import PlaceholderPage from './pages/PlaceholderPage'
+import EmployeePage from './pages/EmployeePage'
+import { AuthProvider } from './contexts/AuthProvider'
 
 // Pages that are designed so far; the rest show "This page is being designed."
 const PAGES = {
   '/customer': CustomerPage,
   '/machine': MachinePage,
+  '/employee': EmployeePage,
 }
 
 function App() {
   return (
     <LanguageProvider>
+      <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -32,6 +36,7 @@ function App() {
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </LanguageProvider>
   )
 }

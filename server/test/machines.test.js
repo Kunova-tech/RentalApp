@@ -19,7 +19,7 @@ function fixture(t, steps) {
     if (step.params) assert.deepEqual(params, step.params)
     if (step.error) throw step.error
     return [step.result]
-  } })
+  } }, { authenticate: async () => ({ id: 'test-employee', role: 'employee' }) })
   t.after(() => assert.equal(steps.length, 0, 'Every expected database query was executed'))
   return (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])

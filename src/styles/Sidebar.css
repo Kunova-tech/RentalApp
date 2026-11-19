@@ -349,6 +349,9 @@
 }
 
 .sidebar__logout {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   flex: none;
   width: 36px;
   height: 36px;

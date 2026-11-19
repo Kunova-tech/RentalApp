@@ -11,8 +11,13 @@ import { createCustomerRoutes } from './routes/customerRoutes.js'
 import { createMachineRoutes } from './routes/machineRoutes.js'
 import { handleError } from './middleware/errorHandler.js'
 import { json } from './utils/http.js'
+import { createAccountService } from './services/accountService.js'
+import { createAccountRoutes } from './routes/accountRoutes.js'
 
-export function createApp(db) {
+export function createApp(db, { authenticate } = {}) {
+  const accounts = createAccountService(db)
+  const accountRoutes = createAccountRoutes(accounts)
+  const requireUser = authenticate || ((req) => accounts.authenticate(req))
   const health = createHealthController(createHealthRepository(db))
   const customerService = createCustomerService(createCustomerRepository(db))
   const machineService = createMachineService(createMachineRepository(db))
@@ -23,6 +28,8 @@ export function createApp(db) {
     try {
       const path = new URL(req.url, 'http://localhost').pathname
       if (req.method === 'GET' && path === '/api/health') return await health(req, res)
+      if (await accountRoutes(req, res, path)) return
+      await requireUser(req)
       if (await customerRoutes(req, res, path)) return
       if (await machineRoutes(req, res, path)) return
       json(res, 404, { error: 'API endpoint not found.' })
