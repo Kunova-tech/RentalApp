@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
-import FormField from '../components/FormField'
-import SegmentedField from '../components/SegmentedField'
-import SidePanel from '../components/SidePanel'
-import { AlertIcon, CartIcon, CheckIcon, MachineIcon, WrenchIcon } from '../components/icons'
-import { useLanguage } from '../js/context'
-import { MACHINE_TYPES } from '../js/demoMachines'
-import '../css/Form.css'
+import ConfirmDialog from '../ConfirmDialog'
+import FormField from '../FormField'
+import SegmentedField from '../SegmentedField'
+import SidePanel from '../SidePanel'
+import { AlertIcon, CartIcon, CheckIcon, MachineIcon, WrenchIcon } from '../icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { MACHINE_TYPES } from '../../constants/machineTypes'
+import '../../styles/Form.css'
 
 const EMPTY = {
   supplier: '',

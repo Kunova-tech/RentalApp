@@ -79,6 +79,10 @@
   color: var(--text-placeholder);
 }
 
+.detail-value--multiline {
+  white-space: pre-wrap;
+}
+
 .detail-note {
   margin: 0;
   padding: 10px 0 14px;
@@ -167,6 +171,14 @@
 
 .detail-input::placeholder {
   color: var(--text-placeholder);
+}
+
+textarea.detail-input {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
 }
 
 .detail-input:focus {

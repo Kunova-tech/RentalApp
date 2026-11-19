@@ -4,35 +4,30 @@ import DataTable from '../components/DataTable'
 import FilterPill from '../components/FilterPill'
 import { Clip } from '../components/TableCells'
 import TableCard from '../components/TableCard'
-import useActionColumn from '../components/useActionColumn'
+import useActionColumn from '../hooks/useActionColumn'
 import Toast from '../components/Toast'
 import { MapPinIcon, TagIcon, TrashIcon, UsersIcon } from '../components/icons'
-import { useLanguage } from '../js/context'
-import { displayNameOf, initials, withDerived } from '../js/customers'
-import { DEMO_CUSTOMERS } from '../js/demoCustomers'
-import { useTableState } from '../js/tableUtils'
-import '../css/CustomerPage.css'
-import AddCustomerPanel from './AddCustomerPanel'
-import CustomerDetailsPanel from './CustomerDetailsPanel'
+import { useLanguage } from '../contexts/LanguageContext'
+import { displayNameOf, initials, withDerived } from '../utils/customers'
+import { customerApi } from '../api/customerApi'
+import { useTableState } from '../hooks/useTableState'
+import '../styles/CustomerPage.css'
+import AddCustomerPanel from '../components/customer/AddCustomerPanel'
+import CustomerDetailsPanel from '../components/customer/CustomerDetailsPanel'
 
 const SEARCH_FIELDS = ['name', 'id', 'phone', 'place', 'company', 'companyNo', 'rep', 'repPhone']
 const FILTER_KEYS = ['type', 'state']
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
 const TYPES = ['company', 'individual']
 
-// Next free ID, e.g. C-1012 → C-1013
-function nextId(list) {
-  const max = Math.max(1000, ...list.map((c) => Number(c.id.replace(/\D/g, '')) || 0))
-  return `C-${max + 1}`
-}
-
-// Design only: search, sort and pages work on the demo list in the browser.
-// Customers added with the form appear in the list until the page is reloaded.
-// The eye icon opens the customer details, the pencil opens them ready to edit,
-// and the bin asks before deleting (with Undo right after).
 export default function CustomerPage() {
   const { t } = useLanguage()
-  const [customers, setCustomers] = useState(DEMO_CUSTOMERS)
+  const [customers, setCustomers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [deletingBusy, setDeletingBusy] = useState(false)
+  const mutation = useRef(false)
   const [adding, setAdding] = useState(false)
   // The customer open in the side panel: { id, editing, opened } (opened makes each opening start fresh)
   const [viewing, setViewing] = useState(null)
@@ -42,9 +37,19 @@ export default function CustomerPage() {
   const [newId, setNewId] = useState('')
   const focusName = useRef('') // row whose action button gets the focus after the next render
   const hideToast = useCallback(() => {
+    if (mutation.current) return
     setToast('')
     setUndo(null)
   }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    customerApi.list(controller.signal)
+      .then((list) => { if (!controller.signal.aborted) setCustomers(list) })
+      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [reload])
 
   // The "just added" highlight fades after a few seconds
   useEffect(() => {
@@ -61,9 +66,9 @@ export default function CustomerPage() {
     if (!focusName.current) return
     const name = focusName.current
     focusName.current = ''
-    const target =
-      document.querySelector(`[aria-label="${t('row.delete')} – ${name}"]`) ??
-      document.querySelector(`[aria-label="${t('table.moreActions', { name })}"]`)
+    const target = [...document.querySelectorAll('[aria-label]')].find((element) =>
+      element.getAttribute('aria-label') === `${t('row.delete')} - ${name}` ||
+      element.getAttribute('aria-label') === t('table.moreActions', { name }))
     target?.focus()
   })
 
@@ -75,43 +80,65 @@ export default function CustomerPage() {
   })
 
   // Save an edited customer; the row flashes so the change is easy to spot
-  const updateCustomer = (id, values) => {
-    const updated = { ...customers.find((c) => c.id === id), ...values }
+  const updateCustomer = async (id, values) => {
+    const updated = await customerApi.update(id, values)
     setCustomers((list) => list.map((c) => (c.id === id ? updated : c)))
+    setUndo(null)
     setNewId(id)
     setToast(t('editCustomer.saved', { name: displayNameOf(updated) }))
   }
 
   const viewed = viewing && all.find((c) => c.id === viewing.id)
 
-  // Delete after the confirm box; Undo puts the customer back where it was
-  const deleteCustomer = (row) => {
+  // Keep the existing Undo interaction backed by persistent soft deletion.
+  const deleteCustomer = async (row) => {
+    if (mutation.current) return
+    mutation.current = true
+    setDeletingBusy(true)
     const index = customers.findIndex((c) => c.id === row.id)
     const pos = table.rows.findIndex((r) => r.id === row.id)
     const neighbour = table.rows[pos + 1] ?? table.rows[pos - 1]
-    setCustomers((list) => list.filter((c) => c.id !== row.id))
-    setDeleting(null)
-    setUndo({ customer: customers[index], index })
-    setToast(t('deleteCustomer.done', { name: row.displayName }))
-    focusName.current = neighbour?.displayName ?? ''
+    try {
+      await customerApi.remove(row.id)
+      setCustomers((list) => list.filter((c) => c.id !== row.id))
+      setDeleting(null)
+      setUndo({ customer: customers[index], index })
+      setToast(t('deleteCustomer.done', { name: row.displayName }))
+      focusName.current = neighbour?.displayName ?? ''
+      if (viewing?.id === row.id) setViewing(null)
+    } catch {
+      setUndo(null)
+      setToast(t('customer.error.delete'))
+    } finally {
+      mutation.current = false
+      setDeletingBusy(false)
+    }
   }
 
-  const undoDelete = () => {
-    if (!undo) return
+  const undoDelete = async () => {
+    if (!undo || mutation.current) return
+    mutation.current = true
     const { customer, index } = undo
     const name = displayNameOf(customer)
-    setCustomers((list) => [...list.slice(0, index), customer, ...list.slice(index)])
-    setUndo(null)
-    setNewId(customer.id)
-    setToast(t('deleteCustomer.restored', { name }))
-    focusName.current = name
+    try {
+      const restored = await customerApi.restore(customer.id)
+      setCustomers((list) => [...list.slice(0, index), restored, ...list.slice(index)])
+      setUndo(null)
+      setNewId(restored.id)
+      setToast(t('deleteCustomer.restored', { name }))
+      focusName.current = name
+    } catch {
+      setToast(t('customer.error.restore'))
+    } finally {
+      mutation.current = false
+    }
   }
 
-  // Add the new customer and jump to the page where it lands, highlighted
-  const addCustomer = (values) => {
-    const customer = { id: nextId(customers), ...values }
+  const addCustomer = async (values) => {
+    const customer = await customerApi.create(values)
     const next = [...customers, customer]
-    setCustomers(next)
+    setCustomers((list) => [...list, customer])
+    setUndo(null)
     table.showRow(customer.id, withDerived(next))
     setNewId(customer.id)
     setAdding(false)
@@ -164,6 +191,13 @@ export default function CustomerPage() {
     <>
       <TableCard
         table={table}
+        loading={loading}
+        loadError={loadError ? t('customer.error.load') : ''}
+        onRetry={() => {
+          setLoading(true)
+          setLoadError(false)
+          setReload((n) => n + 1)
+        }}
         label={t('nav.customer')}
         search={{ placeholder: t('customer.search'), label: t('customer.searchLabel') }}
         filters={
@@ -207,7 +241,8 @@ export default function CustomerPage() {
         title={t('deleteCustomer.title')}
         text={t('deleteCustomer.text')}
         keepLabel={t('form.cancel')}
-        confirmLabel={t('deleteCustomer.confirm')}
+        confirmLabel={deletingBusy ? t('customer.deleting') : t('deleteCustomer.confirm')}
+        busy={deletingBusy}
         onKeep={() => {
           focusName.current = deleting.displayName
           setDeleting(null)

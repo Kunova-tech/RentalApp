@@ -1,10 +1,10 @@
 import { forwardRef } from 'react'
 import { Link, NavLink } from 'react-router'
 import { BoxIcon, ChevronLeftIcon, GlobeIcon, LogoutIcon } from './icons'
-import { useLanguage } from '../js/context'
-import { LANGUAGES } from '../js/translations'
-import { NAV_ITEMS } from '../js/navItems'
-import '../css/Sidebar.css'
+import { useLanguage } from '../contexts/LanguageContext'
+import { LANGUAGES } from '../i18n/translations'
+import { NAV_ITEMS } from '../constants/navItems'
+import '../styles/Sidebar.css'
 
 // Glass sidebar: brand, main menu, language switch, and the signed-in user.
 // Layout state (collapsed / drawer) is owned by AppLayout and applied

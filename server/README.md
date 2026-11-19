@@ -50,7 +50,7 @@ Use `npm start` without watch mode. Startup verifies the database connection, cr
 
 Customer responses contain `id`, `name`, `phone`, `location`, `company`, `companyNo`, `companyLocation`, `rep`, and `repPhone`. IDs are generated from MySQL's auto-increment key: database ID `1` is displayed as `C-1001`. Use this public ID in item endpoints. Responses use `{ "data": ... }`; failures use `{ "error": "...", "fields": { ... } }` (field validation keys are optional).
 
-Provide personal details, company details, or both. Any personal field requires name, phone and location; any company field requires the company name. Nonempty phone numbers must contain 9–12 digits. Values are trimmed and length checked using the same rules as the frontend. PUT is a full replacement: omitted fields become empty strings. The list excludes soft deleted records; restore retains the same ID and all details.
+Provide personal details, company details, or both. Any personal field requires name, phone and location; any company field requires company name, registration number and address. Representative name and phone are optional; nonempty representative phone numbers are format checked. Individual customers may leave the entire company section empty. Nonempty phone numbers must contain 9–12 digits. Values are trimmed and length checked using the same rules as the frontend. PUT is a full replacement: omitted fields become empty strings. The list excludes soft deleted records; restore retains the same ID and all details.
 
 Example from PowerShell:
 

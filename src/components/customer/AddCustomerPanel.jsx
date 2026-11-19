@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
-import FormField from '../components/FormField'
-import SidePanel from '../components/SidePanel'
-import { AlertIcon, BuildingIcon, CheckIcon, UserIcon, UserPlusIcon } from '../components/icons'
-import { useLanguage } from '../js/context'
-import { CUSTOMER_FIELD_ORDER as FIELD_ORDER, problemWith } from '../js/customers'
-import '../css/Form.css'
+import ConfirmDialog from '../ConfirmDialog'
+import FormField from '../FormField'
+import SidePanel from '../SidePanel'
+import { AlertIcon, BuildingIcon, CheckIcon, UserIcon, UserPlusIcon } from '../icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FIELD_ORDER as FIELD_ORDER, problemWith } from '../../utils/customers'
+import '../../styles/Form.css'
 
 const EMPTY = {
   name: '',
@@ -21,11 +21,13 @@ const EMPTY = {
 // "Add customer" form in a right-side panel.
 // Checks a field when you leave it and everything when you press Save;
 // while typing it only clears an error that is already shown.
-// Design only: Save hands the values to the page; nothing is stored on a server yet.
 export default function AddCustomerPanel({ open, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState(EMPTY)
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const savingRef = useRef(false)
   const [showSummary, setShowSummary] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [summaryRequest, setSummaryRequest] = useState(0)
@@ -43,6 +45,7 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
   const reset = () => {
     setValues(EMPTY)
     setErrors({})
+    setSaveError(false)
     setShowSummary(false)
     setConfirmOpen(false)
   }
@@ -53,6 +56,7 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
   }
 
   const requestClose = () => {
+    if (savingRef.current) return
     if (confirmOpen) return
     if (dirty) setConfirmOpen(true)
     else close()
@@ -70,8 +74,9 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
 
   const blur = (name) => () => setErrors((er) => ({ ...er, [name]: problemWith(name, values) }))
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
+    if (savingRef.current) return
     const found = Object.fromEntries(FIELD_ORDER.map((k) => [k, problemWith(k, values, { onSave: true })]))
     setErrors(found)
     if (FIELD_ORDER.some((k) => found[k])) {
@@ -80,13 +85,29 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
       return
     }
     const saved = Object.fromEntries(FIELD_ORDER.map((k) => [k, values[k].trim()]))
-    reset()
-    onSaved(saved)
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await onSaved(saved)
+      reset()
+    } catch (error) {
+      setSaveError(true)
+      if (error.fields) setErrors(error.fields)
+      setShowSummary(true)
+      setSummaryRequest((n) => n + 1)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   const field = (name, extra = {}) => ({
     id: `customer-${name}`,
     name,
+    required: COMPANY_REQUIRED_FIELDS.includes(name) && COMPANY_FIELDS.some((key) => values[key].trim()),
+    disabled: saving,
+    maxLength: CUSTOMER_FIELD_LIMITS[name],
     value: values[name],
     onChange: change(name),
     onBlur: blur(name),
@@ -105,17 +126,18 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
       initialFocusRef={firstFieldRef}
       footer={
         <div className="form-actions">
-          <button type="button" className="btn" onClick={requestClose}>
+          <button type="button" className="btn" onClick={requestClose} disabled={saving}>
             {t('form.cancel')}
           </button>
-          <button type="submit" form="add-customer-form" className="btn btn--primary">
+          <button type="submit" form="add-customer-form" className="btn btn--primary" disabled={saving}>
             <CheckIcon width={18} height={18} />
-            {t('addCustomer.save')}
+            {saving ? t('customer.saving') : t('addCustomer.save')}
           </button>
         </div>
       }
     >
       <form id="add-customer-form" onSubmit={submit} noValidate>
+          {saveError && <div className="form-summary" role="alert" ref={summaryRef} tabIndex={-1}>{t('customer.error.save')}</div>}
         {showSummary && errorKeys.length > 0 && (
           <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">
             <AlertIcon width={20} height={20} />
@@ -202,15 +224,15 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
             <FormField
               {...field('companyNo', {
                 label: labelOf('companyNo'),
-                optional: true,
                 placeholder: t('field.companyNo.ph'),
                 hint: t('field.companyNo.hint'),
               })}
             />
             <FormField
               {...field('companyLocation', {
+                multiline: true,
+                autoComplete: 'street-address',
                 label: labelOf('companyLocation'),
-                optional: true,
                 placeholder: t('field.companyLocation.ph'),
               })}
             />

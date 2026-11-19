@@ -1,6 +1,6 @@
-import { useLanguage } from '../js/context'
-import { EyeIcon, PencilIcon, TrashIcon } from './icons'
-import RowActions from './RowActions'
+import { useLanguage } from '../contexts/LanguageContext'
+import { EyeIcon, PencilIcon, TrashIcon } from '../components/icons'
+import RowActions from '../components/RowActions'
 
 // The Action column every table ends with: view, edit and (kept apart) delete.
 // labelOf: (row) => the row's name, read out with the buttons

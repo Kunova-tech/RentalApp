@@ -43,29 +43,38 @@ export const CUSTOMER_FIELD_ORDER = [
   'rep',
   'repPhone',
 ]
+export const CUSTOMER_FIELD_LIMITS = {
+  name: 120, phone: 40, location: 255, company: 255,
+  companyNo: 120, companyLocation: 255, rep: 120, repPhone: 40,
+}
 const CUSTOMER_FIELDS = ['name', 'phone', 'location']
-const COMPANY_FIELDS = ['company', 'companyNo', 'companyLocation', 'rep', 'repPhone']
+export const COMPANY_FIELDS = ['company', 'companyNo', 'companyLocation', 'rep', 'repPhone']
+export const COMPANY_REQUIRED_FIELDS = ['company', 'companyNo', 'companyLocation']
 const CUSTOMER_REQUIRED = { name: 'error.name', phone: 'error.phone', location: 'error.location' }
+const COMPANY_REQUIRED = {
+  company: 'error.company', companyNo: 'error.companyNo', companyLocation: 'error.companyLocation',
+}
 const PHONES = ['phone', 'repPhone']
 
 const filled = (values, fields) => fields.some((k) => values[k].trim())
 
 // A customer needs customer details, company details, or both:
 // - once any customer field is filled, name, phone and location are all needed
-// - once any company field is filled, the company name is needed
-// - with nothing at all, Save points to both groups ("either will do")
+// - once any company field is filled, company name, number and address are needed
+// - representative name and phone are optional; a provided phone is format checked
+// - with nothing at all, Save explains the alternative group on every required field
 // Returns the translation key of the problem with one field, or '' when fine.
 // Phones accept spaces, dashes, brackets and "+"; only the digits are counted.
 export function problemWith(name, values, { onSave = false } = {}) {
   const v = values[name].trim()
+  if (v.length > CUSTOMER_FIELD_LIMITS[name]) return 'error.tooLong'
   const hasCustomer = filled(values, CUSTOMER_FIELDS)
   const hasCompany = filled(values, COMPANY_FIELDS)
   if (!v) {
     if (CUSTOMER_REQUIRED[name] && hasCustomer) return CUSTOMER_REQUIRED[name]
-    if (name === 'company' && hasCompany) return 'error.company'
+    if (COMPANY_REQUIRED[name] && hasCompany) return COMPANY_REQUIRED[name]
     if (onSave && !hasCustomer && !hasCompany) {
-      if (name === 'name') return 'error.eitherCustomer'
-      if (name === 'company') return 'error.eitherCompany'
+      return CUSTOMER_REQUIRED[name] || COMPANY_REQUIRED[name] || ''
     }
     return ''
   }

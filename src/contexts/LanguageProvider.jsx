@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { LanguageContext } from '../js/context'
-import { LANGUAGES, translations } from '../js/translations'
+import { LanguageContext } from './LanguageContext'
+import { LANGUAGES, translations } from '../i18n/translations'
 
 const STORAGE_KEY = 'rentalapp.lang'
 

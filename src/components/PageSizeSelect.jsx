@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { ChevronDownIcon } from './icons'
 
 // "Rows per page" picker in the table footer. A styled list that opens

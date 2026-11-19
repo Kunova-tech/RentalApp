@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
-import { DetailInput, DetailNote, DetailRow, DetailSection } from '../components/DetailList'
-import SidePanel from '../components/SidePanel'
-import { AlertIcon, BuildingIcon, CheckIcon, ContactIcon, PencilIcon, UserIcon } from '../components/icons'
-import { useLanguage } from '../js/context'
-import { CUSTOMER_FIELD_ORDER, displayNameOf, initials, problemWith, typeOf } from '../js/customers'
-import '../css/CustomerPage.css'
-import '../css/Form.css'
+import ConfirmDialog from '../ConfirmDialog'
+import { DetailInput, DetailNote, DetailRow, DetailSection } from '../DetailList'
+import SidePanel from '../SidePanel'
+import { AlertIcon, BuildingIcon, CheckIcon, ContactIcon, PencilIcon, UserIcon } from '../icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FIELD_ORDER, displayNameOf, initials, problemWith, typeOf } from '../../utils/customers'
+import '../../styles/CustomerPage.css'
+import '../../styles/Form.css'
 
 const TYPE_BADGE = { company: 'badge--blue', individual: 'badge--green' }
 
@@ -23,6 +23,7 @@ const FIELDS = {
 }
 
 const valuesOf = (customer) => Object.fromEntries(CUSTOMER_FIELD_ORDER.map((k) => [k, customer[k] ?? '']))
+const comparableValue = (value) => value.replace(/\r\n?/g, '\n').trim()
 
 // One customer in a right-side panel, in two modes:
 // - view: everything from the form in groups (a missing group shows a short note)
@@ -36,6 +37,9 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   const [editing, setEditing] = useState(startEditing)
   const [values, setValues] = useState(() => valuesOf(customer))
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const savingRef = useRef(false)
   const [showSummary, setShowSummary] = useState(false)
   const [summaryRequest, setSummaryRequest] = useState(0)
   const [confirm, setConfirm] = useState(null) // what to do after "Discard": 'view' or 'close'
@@ -44,7 +48,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   const editButtonRef = useRef(null)
 
   const original = valuesOf(customer)
-  const changed = CUSTOMER_FIELD_ORDER.filter((k) => values[k].trim() !== original[k])
+  const changed = CUSTOMER_FIELD_ORDER.filter((k) => comparableValue(values[k]) !== comparableValue(original[k]))
   const errorKeys = CUSTOMER_FIELD_ORDER.filter((k) => errors[k])
 
   // Entering edit mode puts the cursor in the first box;
@@ -65,6 +69,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
     setEditing(false)
     setValues(valuesOf(customer))
     setErrors({})
+    setSaveError(false)
     setShowSummary(false)
     setConfirm(null)
   }
@@ -72,6 +77,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   // Cancel / close: ask first when something was changed
   const cancel = () => (changed.length ? setConfirm('view') : leaveEditing())
   const requestClose = () => {
+    if (savingRef.current) return
     if (confirm) return
     if (editing && changed.length) setConfirm('close')
     else onClose()
@@ -87,8 +93,9 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   }
   const blur = (name) => () => setErrors((er) => ({ ...er, [name]: problemWith(name, values) }))
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
+    if (savingRef.current || changed.length === 0) return
     const found = Object.fromEntries(CUSTOMER_FIELD_ORDER.map((k) => [k, problemWith(k, values, { onSave: true })]))
     setErrors(found)
     if (CUSTOMER_FIELD_ORDER.some((k) => found[k])) {
@@ -97,11 +104,24 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       return
     }
     const saved = Object.fromEntries(CUSTOMER_FIELD_ORDER.map((k) => [k, values[k].trim()]))
-    onSave(saved)
-    setValues(saved)
-    setEditing(false)
-    setErrors({})
-    setShowSummary(false)
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await onSave(saved)
+      setValues(saved)
+      setEditing(false)
+      setErrors({})
+      setShowSummary(false)
+    } catch (error) {
+      setSaveError(true)
+      if (error.fields) setErrors(error.fields)
+      setShowSummary(true)
+      setSummaryRequest((n) => n + 1)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   const input = (name, extra = {}) => (
@@ -110,7 +130,11 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       ref={extra.first ? firstInputRef : undefined}
       id={`edit-${name}`}
       name={name}
-      label={t(FIELDS[name].label)}
+      required={COMPANY_REQUIRED_FIELDS.includes(name) && COMPANY_FIELDS.some((key) => values[key].trim())}
+      multiline={name === 'companyLocation'}
+      disabled={saving}
+      maxLength={CUSTOMER_FIELD_LIMITS[name]}
+      label={`${t(FIELDS[name].label)}${['rep', 'repPhone'].includes(name) ? ` (${t('form.optional')})` : ''}`}
       value={values[name]}
       placeholder={t(FIELDS[name].ph)}
       type={FIELDS[name].tel ? 'tel' : 'text'}
@@ -140,12 +164,12 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       <span className={`detail-changes${changed.length ? ' detail-changes--some' : ''}`} aria-live="polite">
         {countText}
       </span>
-      <button type="button" className="btn" onClick={cancel}>
+      <button type="button" className="btn" onClick={cancel} disabled={saving}>
         {t('form.cancel')}
       </button>
-      <button type="submit" form="edit-customer-form" className="btn btn--primary" disabled={changed.length === 0}>
+      <button type="submit" form="edit-customer-form" className="btn btn--primary" disabled={saving || changed.length === 0}>
         <CheckIcon width={18} height={18} />
-        {t('editCustomer.save')}
+        {saving ? t('customer.saving') : t('editCustomer.save')}
       </button>
     </div>
   ) : (
@@ -176,6 +200,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
     >
       {editing ? (
         <form id="edit-customer-form" onSubmit={save} noValidate>
+          {saveError && <div className="form-summary" role="alert" ref={summaryRef} tabIndex={-1}>{t('customer.error.save')}</div>}
           <div className="detail-edit-note">
             <PencilIcon width={16} height={16} />
             {t('editCustomer.note')}
@@ -242,7 +267,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
               <>
                 <DetailRow label={t('field.company')} value={customer.company} />
                 <DetailRow label={t('field.companyNo')} value={customer.companyNo} copy />
-                <DetailRow label={t('field.companyLocation')} value={customer.companyLocation} />
+                <DetailRow label={t('field.companyLocation')} value={customer.companyLocation} multiline />
               </>
             ) : (
               <DetailNote>{t('customerView.individual')}</DetailNote>

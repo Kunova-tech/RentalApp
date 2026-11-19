@@ -18,8 +18,8 @@ import {
   UsersIcon,
   ZapIcon,
 } from '../components/icons'
-import { useLanguage } from '../js/context'
-import '../css/Login.css'
+import { useLanguage } from '../contexts/LanguageContext'
+import '../styles/Login.css'
 
 // Glass icons floating around the card (positions live in Login.css)
 const CHIPS = [BatteryIcon, ChartIcon, FileCheckIcon, CalendarIcon, UsersIcon, RefreshIcon, BoxIcon, ZapIcon]

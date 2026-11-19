@@ -15,6 +15,7 @@ export default function ConfirmDialog({
   icon: Icon,
   confirmIcon: ConfirmIcon,
   children,
+  busy = false,
 }) {
   const keepRef = useRef(null)
   const confirmRef = useRef(null)
@@ -28,7 +29,7 @@ export default function ConfirmDialog({
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation()
-      onKeep()
+      if (!busy) onKeep()
     }
     if (e.key === 'Tab') {
       // Only two buttons: Tab moves between them and never leaves the box
@@ -58,7 +59,7 @@ export default function ConfirmDialog({
         <p id="confirm-text">{text}</p>
         {children && <div className="confirm-dialog__item">{children}</div>}
         <div className="form-actions">
-          <button ref={keepRef} type="button" className="btn" onClick={onKeep}>
+          <button ref={keepRef} type="button" className="btn" onClick={onKeep} disabled={busy}>
             {keepLabel}
           </button>
           {/* With an icon (e.g. deleting) the red button is solid; otherwise soft (e.g. discard typing) */}
@@ -67,6 +68,7 @@ export default function ConfirmDialog({
             type="button"
             className={`btn btn--danger${Icon ? ' btn--danger-solid' : ''}`}
             onClick={onConfirm}
+            disabled={busy}
           >
             {ConfirmIcon && <ConfirmIcon width={17} height={17} />}
             {confirmLabel}

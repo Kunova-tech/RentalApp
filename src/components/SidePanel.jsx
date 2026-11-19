@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { CloseIcon } from './icons'
-import '../css/SidePanel.css'
+import '../styles/SidePanel.css'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'

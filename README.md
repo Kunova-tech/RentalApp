@@ -11,6 +11,26 @@ npm install
 npm run dev
 ```
 
+## Frontend structure
+
+Frontend code lives in `src/`. `App.jsx` defines routes and `main.jsx` starts React.
+
+| Folder | Contents |
+| --- | --- |
+| `api/` | HTTP clients such as `customerApi.js` |
+| `demodata/` | Customer and machine demo records |
+| `pages/` | Route pages such as Customer, Machine and Login |
+| `layouts/` | Shared page layouts |
+| `components/` | Reusable UI; `customer/` and `machine/` contain their specific panels |
+| `hooks/` | Table state, action columns and media query hooks |
+| `contexts/` | Language context and provider |
+| `i18n/` | English and Chinese translations |
+| `constants/` | Navigation items and machine type options |
+| `utils/` | Customer display helpers and validation rules shared with the backend |
+| `styles/` | CSS stylesheets |
+
+Demo records are kept separate from API clients. The Customer page reads the API; the Machine page currently uses demo data. Machine type options belong in `constants/machineTypes.js` so forms do not depend on demo records.
+
 ## Deploy (GitHub → EC2)
 
 Every push to `main` runs [`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml):

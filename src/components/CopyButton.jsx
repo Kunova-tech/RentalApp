@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { CheckIcon, CopyIcon } from './icons'
 
 // Copies through a hidden text box; returns true when it worked

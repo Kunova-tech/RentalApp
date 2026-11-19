@@ -1,7 +1,6 @@
 // Demo data for the Machine page (design only), following the machine spreadsheet.
 // condition: new | used. type: one of MACHINE_TYPES. cost and frpValue are in RM.
 // The backend team will replace this with real data.
-export const MACHINE_TYPES = ['lightingTower', 'genset', 'roller', 'forklift', 'airCompressor']
 
 export const DEMO_MACHINES = [
   { id: 'M-1001', supplier: 'UMW', condition: 'new', cost: 75000, tesNo: 'TES0001', unitNo: 'TES-G45-001', frpValue: 25000, type: 'lightingTower', brand: 'Yanmar', model: 'YDG300', engineNo: '25457', serialNo: 'A216453' },

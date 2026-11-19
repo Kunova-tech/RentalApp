@@ -1,5 +1,5 @@
-import { useLanguage } from '../js/context'
-import { useMediaQuery } from '../js/useMediaQuery'
+import { useLanguage } from '../contexts/LanguageContext'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import RowMenu from './RowMenu'
 
 // Action icons at the end of a table row.

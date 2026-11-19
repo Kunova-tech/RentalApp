@@ -1,4 +1,4 @@
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { ChevronFirstIcon, ChevronLastIcon, ChevronLeftIcon, ChevronRightIcon } from './icons'
 
 // Pages to show, with "…" where pages are skipped, e.g. 1 … 4 5 6 … 10.

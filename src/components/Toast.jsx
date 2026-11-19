@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { CheckCircleIcon, CloseIcon } from './icons'
-import '../css/Toast.css'
+import '../styles/Toast.css'
 
 // Short confirmation at the top of the screen; disappears by itself.
 // action: { label, onClick } adds a button such as Undo. Then the message stays

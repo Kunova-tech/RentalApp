@@ -1,11 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { LanguageProvider } from './components/LanguageProvider'
-import AppLayout from './jsx/AppLayout'
-import { NAV_ITEMS } from './js/navItems'
-import CustomerPage from './jsx/CustomerPage'
-import Login from './jsx/Login'
-import MachinePage from './jsx/MachinePage'
-import PlaceholderPage from './jsx/PlaceholderPage'
+import { LanguageProvider } from './contexts/LanguageProvider'
+import AppLayout from './layouts/AppLayout'
+import { NAV_ITEMS } from './constants/navItems'
+import CustomerPage from './pages/CustomerPage'
+import Login from './pages/Login'
+import MachinePage from './pages/MachinePage'
+import PlaceholderPage from './pages/PlaceholderPage'
 
 // Pages that are designed so far; the rest show "This page is being designed."
 const PAGES = {
