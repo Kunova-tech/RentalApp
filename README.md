@@ -1,6 +1,8 @@
 # RentalApp
 
-Battery rental app — frontend only (React + JavaScript, built with Vite).
+Battery rental app with a React + JavaScript frontend (Vite) and a local Node.js + MySQL backend.
+
+Backend setup and API examples: [server/README.md](server/README.md).
 
 ## Run locally
 
