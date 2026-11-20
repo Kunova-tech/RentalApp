@@ -9,6 +9,7 @@ async function request(path = '', { body, ...options } = {}) {
 }
 export const processApi = {
   list: (signal) => request('', { signal }),
+  status: (id, status) => request(`/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),
   get: (id) => request(`/${encodeURIComponent(id)}`),
   create: (body) => request('', { method: 'POST', body }),
   update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),

@@ -3,6 +3,10 @@ import { CUSTOMER_COLUMNS } from '../models/customerModel.js'
 
 export function createCustomerRepository(db) {
   return {
+    async changeStatus(id, status) {
+      const [result] = await db.execute('UPDATE customers SET status = ? WHERE id = ? AND deleted_at IS NULL', [status, id])
+      return result.affectedRows
+    },
     async list() {
       const [rows] = await db.execute('SELECT * FROM customers WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC')
       return rows

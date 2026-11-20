@@ -1,5 +1,6 @@
 import { customerJson } from '../models/customerModel.js'
 import { validateCustomer } from '../validators/customerValidator.js'
+import { validateStatus } from '../validators/statusValidator.js'
 
 export function createCustomerService(repository) {
   const notFound = (message = 'Customer not found.') => Object.assign(new Error(message), { status: 404 })
@@ -11,6 +12,10 @@ export function createCustomerService(repository) {
   return {
     async list() { return (await repository.list()).map(customerJson) },
     get,
+    async changeStatus(id, body) {
+      if (!await repository.changeStatus(id, validateStatus(body))) throw notFound()
+      return get(id)
+    },
     async create(body) {
       const id = await repository.create(validateCustomer(body))
       return get(id, false)

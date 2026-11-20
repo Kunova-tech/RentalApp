@@ -1,5 +1,6 @@
 import { machineJson } from '../models/machineModel.js'
 import { validateMachine, validateMachineCondition } from '../validators/machineValidator.js'
+import { validateStatus } from '../validators/statusValidator.js'
 
 export function createMachineService(repository) {
   const notFound = () => Object.assign(new Error('Machine not found.'), { status: 404 })
@@ -11,6 +12,10 @@ export function createMachineService(repository) {
   return {
     async list() { return (await repository.list()).map(machineJson) },
     get,
+    async changeStatus(id, body) {
+      if (!await repository.changeStatus(id, validateStatus(body))) throw notFound()
+      return get(id)
+    },
     async nextTesNo() {
       const numbers = await repository.listTesNumbers()
       const max = numbers.reduce((current, tes) => {

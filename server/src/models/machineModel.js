@@ -8,6 +8,7 @@ export const MACHINE_COLUMNS = {
 export function machineJson(row) {
   return {
     id: `M-${1000 + row.id}`,
+    status: row.status ?? 'enable',
     ...Object.fromEntries(MACHINE_FIELDS.map((field) => [field, MACHINE_MONEY.includes(field)
       ? (row[MACHINE_COLUMNS[field]] == null ? null : Number(row[MACHINE_COLUMNS[field]]))
       : row[MACHINE_COLUMNS[field]] ?? ''])),

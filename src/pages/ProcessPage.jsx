@@ -5,6 +5,7 @@ import DataTable from '../components/DataTable'
 import { Clip } from '../components/TableCells'
 import RowActions from '../components/RowActions'
 import Toast from '../components/Toast'
+import StatusToggle from '../components/StatusToggle'
 import { EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTableState } from '../hooks/useTableState'
@@ -24,7 +25,27 @@ export default function ProcessPage() {
   const [toast, setToast] = useState('')
   const [deleting, setDeleting] = useState(null)
   const [deletingBusy, setDeletingBusy] = useState(false)
+  const [statusBusyId, setStatusBusyId] = useState('')
   const mutation = useRef(false)
+  const changeStatus = async (row, status) => {
+    if (mutation.current) return
+    mutation.current = true
+    setStatusBusyId(row.id)
+    try {
+      const updated = await processApi.status(row.id, status)
+      setProcesses((list) => list.map((item) => item.id === row.id ? updated : item))
+      if (status === 'disable') {
+        if (viewing === row.id) setViewing(null)
+        if (form?.process?.id === row.id) setForm(null)
+      }
+      setToast(t('status.saved'))
+    } catch {
+      setToast(t('status.error'))
+    } finally {
+      mutation.current = false
+      setStatusBusyId('')
+    }
+  }
   const deleteProcess = async () => {
     if (!deleting || mutation.current) return
     mutation.current = true
@@ -61,11 +82,13 @@ export default function ProcessPage() {
       const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
       return <time dateTime={row.createdAt} title={date.toLocaleTimeString(locale)}>{date.toLocaleDateString(locale)}</time>
     } },
+    { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
+      disabled={Boolean(statusBusyId) || deletingBusy} onChange={(status) => changeStatus(row, status)} /> },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.machine.unitNo} actions={[
       { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
       { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
-    ]} /> },
+    ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
   ]
   return <>
     <TableCard table={table} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}

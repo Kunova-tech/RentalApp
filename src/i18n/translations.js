@@ -2,6 +2,12 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'status.label': 'Status',
+    'status.enable': 'Enable',
+    'status.disable': 'Disable',
+    'status.switchTo': 'Change to {status}',
+    'status.saved': 'Status updated.',
+    'status.error': 'Unable to update status. Please try again.',
     'process.deleteTitle': 'Delete process?',
     'process.deleteText': 'This rental record will be permanently deleted. The machine will be kept.',
     'process.deleting': 'Deleting…',
@@ -352,6 +358,12 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'status.label': '状态',
+    'status.enable': '启用',
+    'status.disable': '停用',
+    'status.switchTo': '切换为{status}',
+    'status.saved': '状态已更新。',
+    'status.error': '无法更新状态，请重试。',
     'process.deleteTitle': '删除流程？',
     'process.deleteText': '此租借记录将被永久删除，机器资料会保留。',
     'process.deleting': '正在删除…',

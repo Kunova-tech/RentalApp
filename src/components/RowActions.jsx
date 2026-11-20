@@ -5,7 +5,7 @@ import RowMenu from './RowMenu'
 // Action icons at the end of a table row.
 // label: what the row is (e.g. the customer's name), used in screen-reader names.
 // actions: [{ label, icon, onClick, danger }]. Danger actions (e.g. Delete)
-// sit after a divider and turn red on hover. Each icon shows its name on
+// turn red on hover. Each icon shows its name on
 // hover/focus. On tablets and phones there's no room, so all actions move into one ⋯ menu.
 export default function RowActions({ actions, label }) {
   const { t } = useLanguage()
@@ -39,7 +39,6 @@ export default function RowActions({ actions, label }) {
   return (
     <div className="row-actions">
       {safe.map(renderButton)}
-      {danger.length > 0 && <span className="row-actions__divider" aria-hidden="true" />}
       {danger.map(renderButton)}
     </div>
   )

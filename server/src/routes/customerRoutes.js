@@ -9,10 +9,15 @@ export function createCustomerRoutes(controller) {
       else return false
       return true
     }
-    const match = path.match(/^\/api\/customers\/([^/]+)(\/restore)?$/)
+    const match = path.match(/^\/api\/customers\/([^/]+)(?:\/(restore|status))?$/)
     if (!match) return false
     const id = customerId(match[1])
-    const restore = Boolean(match[2])
+    if (match[2] === 'status') {
+      if (req.method === 'PATCH') await controller.changeStatus(req, res, id)
+      else json(res, 405, { error: 'Method not allowed.' })
+      return true
+    }
+    const restore = match[2] === 'restore'
     if (req.method === 'POST' && restore) await controller.restore(req, res, id)
     else if (req.method === 'GET' && !restore) await controller.get(req, res, id)
     else if (req.method === 'PUT' && !restore) await controller.update(req, res, id)

@@ -517,7 +517,7 @@ th[aria-sort='descending'] .sort-btn svg {
 /* ---------- Action icons (view, edit, … | delete) ---------- */
 
 .data-table .action-col {
-  text-align: center;
+  text-align: right;
   white-space: nowrap;
 }
 
@@ -583,13 +583,6 @@ th[aria-sort='descending'] .sort-btn svg {
 .row-actions__btn:is(:hover, :focus-visible)::after {
   opacity: 1;
   transform: translate(0, -50%);
-}
-
-.row-actions__divider {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-  background: var(--border);
 }
 
 @media (prefers-reduced-motion: reduce) {

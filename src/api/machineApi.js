@@ -11,6 +11,7 @@ async function request(path = '', { body, ...options } = {}) {
 
 export const machineApi = {
   list: (signal) => request('', { signal }),
+  status: (id, status) => request(`/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),
   nextTesNo: (signal) => request('/next-tes-no', { signal }),
   get: (id) => request(`/${encodeURIComponent(id)}`),
   create: (body) => request('', { method: 'POST', body }),

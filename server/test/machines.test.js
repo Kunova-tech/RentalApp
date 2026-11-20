@@ -82,15 +82,55 @@ test('machine API creates, lists, reads, updates, patches condition, deletes and
     { sql: /^UPDATE machines SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [1], result: { affectedRows: 1 } },
     { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
   ])
-  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: 'M-1001', ...machine } } })
+  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: 'M-1001', status: 'enable', ...machine } } })
   assert.equal((await request('')).body.data.length, 1)
   assert.equal((await request('/M-1001')).body.data.unitNo, machine.unitNo)
   assert.equal((await request('/M-1001', 'PUT', edited)).body.data.model, 'Updated')
   const patched = await request('/M-1001/condition', 'PATCH', { condition: 'used', model: 'Ignored' })
-  assert.deepEqual(patched.body.data, { id: 'M-1001', ...used })
+  assert.deepEqual(patched.body.data, { id: 'M-1001', status: 'enable', ...used })
   assert.equal((await request('/M-1001', 'DELETE')).status, 204)
   assert.equal((await request('/M-1001')).status, 404)
-  assert.deepEqual((await request('/M-1001/restore', 'POST')).body.data, { id: 'M-1001', ...used })
+  assert.deepEqual((await request('/M-1001/restore', 'POST')).body.data, { id: 'M-1001', status: 'enable', ...used })
+})
+
+test('machine status can be disabled and re-enabled and persists when listing', async (t) => {
+  const disabled = { ...row(), status: 'disable' }
+  const request = fixture(t, [
+    { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['disable', 1], result: { affectedRows: 1 } },
+    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [disabled] },
+    { sql: /SELECT \* FROM machines WHERE deleted_at IS NULL/, result: [disabled] },
+    { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['enable', 1], result: { affectedRows: 1 } },
+    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row()] },
+  ])
+  assert.equal((await request('/M-1001/status', 'PATCH', { status: 'disable' })).body.data.status, 'disable')
+  assert.equal((await request('')).body.data[0].status, 'disable')
+  assert.equal((await request('/M-1001/status', 'PATCH', { status: 'enable' })).body.data.status, 'enable')
+})
+
+test('machine status rejects invalid values and missing or deleted records', async (t) => {
+  const request = fixture(t, [
+    { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, result: { affectedRows: 0 } },
+  ])
+  for (const body of [null, {}, { status: false }, { status: 'invalid' }]) {
+    assert.equal((await request('/M-1001/status', 'PATCH', body)).status, 400)
+  }
+  assert.equal((await request('/invalid/status', 'PATCH', { status: 'disable' })).status, 400)
+  assert.equal((await request('/M-1001/status', 'GET')).status, 405)
+  assert.equal((await request('/M-1001/status', 'PATCH', { status: 'disable' })).status, 404)
+})
+
+test('machine status migration adds the default once and preserves existing records', async () => {
+  const { initializeMachineSchema } = await import('../src/database/machineSchema.js')
+  let columns = [{ Field: 'id' }]
+  const alterations = []
+  const db = { async execute(sql) {
+    if (sql.startsWith('SHOW COLUMNS')) return [columns]
+    if (sql.startsWith('ALTER TABLE')) { alterations.push(sql); columns = [...columns, { Field: 'status' }] }
+    return [[]]
+  } }
+  await initializeMachineSchema(db)
+  await initializeMachineSchema(db)
+  assert.deepEqual(alterations, ["ALTER TABLE machines ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'"])
 })
 
 test('machine API rejects malformed requests before touching the database', async (t) => {

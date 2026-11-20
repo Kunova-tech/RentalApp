@@ -11,6 +11,7 @@ export const accountApi = {
   me: () => request('/auth/me'),
   logout: () => request('/auth/logout', {}),
   list: () => request('/employees'),
+  status: (id, status) => request(`/employees/${encodeURIComponent(id)}/status`, { status }, 'PATCH'),
   create: (values) => request('/employees', values),
   update: (id, values) => request(`/employees/${encodeURIComponent(id)}`, values, 'PUT'),
   get: (id) => request(`/employees/${encodeURIComponent(id)}`),

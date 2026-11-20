@@ -294,3 +294,85 @@ test('Super Admin cannot be deleted through employee management', async () => {
   } })
   assert.equal((await request(`/api/employees/${employee.id}`, 'DELETE')).status, 404)
 })
+
+test('Super Admin can persist employee status and disabling atomically revokes sessions', async () => {
+  let saved = { ...employee, status: 'enable' }
+  const events = []
+  const request = requestWith({
+    execute: async (sql) => sql.includes('FROM employee_sessions') ? [[{ ...employee, role: 'super_admin' }]] : [[saved]],
+    getConnection: async () => ({
+      beginTransaction: async () => events.push('begin'), commit: async () => events.push('commit'),
+      rollback: async () => assert.fail('Unexpected rollback'), release: () => events.push('release'),
+      execute: async (sql, params) => {
+        if (sql.startsWith('SELECT')) { assert.match(sql, /FOR UPDATE$/); return [[saved]] }
+        if (sql.startsWith('UPDATE')) {
+          assert.equal(sql, "UPDATE employees SET status = ? WHERE id = ? AND role = 'employee'")
+          assert.equal(params[1], employee.id)
+          saved = { ...saved, status: params[0] }; events.push('update')
+        } else {
+          assert.equal(sql, 'DELETE FROM employee_sessions WHERE employee_id = ?')
+          assert.deepEqual(params, [employee.id]); events.push('revoke')
+        }
+        return [{ affectedRows: 1 }]
+      },
+    }),
+  })
+  const path = `/api/employees/${employee.id}`
+  const result = await request(`${path}/status`, 'PATCH', { status: 'disable' })
+  assert.equal(result.status, 200)
+  assert.equal(result.body.data.status, 'disable')
+  assert.equal((await request('/api/employees')).body.data[0].status, 'disable')
+  assert.equal((await request(path)).body.data.status, 'disable')
+  assert.equal((await request(`${path}/status`, 'PATCH', { status: 'enable' })).body.data.status, 'enable')
+  assert.deepEqual(events, ['begin', 'update', 'revoke', 'commit', 'release', 'begin', 'update', 'commit', 'release'])
+})
+
+test('employee status requires Super Admin authorization, a valid UUID and a valid status', async () => {
+  const request = requestWith({ execute: async () => [[employee]] })
+  const path = `/api/employees/${employee.id}/status`
+  assert.equal((await request(path, 'PATCH', { status: 'disable' }, '')).status, 401)
+  assert.equal((await request(path, 'PATCH', { status: 'disable' })).status, 403)
+  const admin = requestWith({ execute: async () => [[{ ...employee, role: 'super_admin' }]] })
+  assert.equal((await admin('/api/employees/invalid/status', 'PATCH', { status: 'disable' })).status, 400)
+  assert.equal((await admin(path, 'GET')).status, 405)
+  for (const body of [null, {}, { status: false }, { status: 'invalid' }]) {
+    assert.equal((await admin(path, 'PATCH', body)).status, 400)
+  }
+})
+
+test('missing employees and Super Admin status changes roll back without changing accounts or sessions', async () => {
+  for (const row of [null, { ...employee, role: 'super_admin' }]) {
+    const events = []
+    const service = createAccountService({ getConnection: async () => ({
+      beginTransaction: async () => {}, commit: async () => assert.fail('Must not commit'),
+      rollback: async () => events.push('rollback'), release: () => events.push('release'),
+      execute: async (sql) => { assert.match(sql, /^SELECT/); return [row ? [row] : []] },
+    }) })
+    await assert.rejects(service.changeStatus(employee.id, { status: 'disable' }), { status: row ? 403 : 404 })
+    assert.deepEqual(events, ['rollback', 'release'])
+  }
+})
+
+test('disabled employees cannot sign in or use existing sessions', async () => {
+  const disabled = { ...employee, status: 'disable', password_hash: await hashPassword('test-password') }
+  const service = createAccountService({ execute: async (sql) => {
+    assert.match(sql, /^SELECT/)
+    return [[disabled]]
+  } })
+  await assert.rejects(service.login({ username: 'staff', password: 'test-password' }), { status: 401 })
+  await assert.rejects(service.authenticate({ headers: { cookie } }), { status: 401 })
+})
+
+test('employee status migration runs once and defaults existing accounts to enable', async () => {
+  let migrated = false
+  const alterations = []
+  const db = { async execute(sql) {
+    if (sql === "SHOW COLUMNS FROM employees LIKE 'status'") return [migrated ? [{ Field: 'status' }] : []]
+    if (sql === "SHOW COLUMNS FROM employees LIKE 'role'") return [[{ Type: "enum('super_admin','employee')" }]]
+    if (sql.startsWith('ALTER TABLE')) { alterations.push(sql); migrated = true }
+    return [[]]
+  } }
+  await initializeEmployeeSchema(db, {})
+  await initializeEmployeeSchema(db, {})
+  assert.deepEqual(alterations, ["ALTER TABLE employees ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'"])
+})

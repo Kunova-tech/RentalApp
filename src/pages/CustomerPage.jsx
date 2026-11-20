@@ -6,6 +6,7 @@ import { Clip } from '../components/TableCells'
 import TableCard from '../components/TableCard'
 import useActionColumn from '../hooks/useActionColumn'
 import Toast from '../components/Toast'
+import StatusToggle from '../components/StatusToggle'
 import { MapPinIcon, TrashIcon, UsersIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { displayNameOf, initials, withDerived } from '../utils/customers'
@@ -28,6 +29,7 @@ export default function CustomerPage() {
   const [loadError, setLoadError] = useState(false)
   const [reload, setReload] = useState(0)
   const [deletingBusy, setDeletingBusy] = useState(false)
+  const [statusBusyId, setStatusBusyId] = useState('')
   const mutation = useRef(false)
   const [adding, setAdding] = useState(false)
   // The customer open in the side panel: { id, editing, opened } (opened makes each opening start fresh)
@@ -90,6 +92,24 @@ export default function CustomerPage() {
   }
 
   const viewed = viewing && all.find((c) => c.id === viewing.id)
+
+  const changeStatus = async (row, status) => {
+    if (mutation.current) return
+    mutation.current = true
+    setStatusBusyId(row.id)
+    try {
+      const updated = await customerApi.status(row.id, status)
+      setCustomers((list) => list.map((item) => item.id === row.id ? updated : item))
+      if (status === 'disable' && viewing?.id === row.id) setViewing(null)
+      setUndo(null)
+      setToast(t('status.saved'))
+    } catch {
+      setToast(t('status.error'))
+    } finally {
+      mutation.current = false
+      setStatusBusyId('')
+    }
+  }
 
   // Keep the existing Undo interaction backed by persistent soft deletion.
   const deleteCustomer = async (row) => {
@@ -183,11 +203,13 @@ export default function CustomerPage() {
     { key: 'phone', label: t('customer.col.phone'), priority: 'p2', className: 'phone-col' },
     { key: 'location', label: t('customer.col.customerLocation'), priority: 'wide', render: (c) => <Clip text={c.location} /> },
     */
+    { key: 'status', label: t('status.label'), sortable: true, render: (c) => <StatusToggle value={c.status} label={c.displayName}
+      disabled={Boolean(statusBusyId) || deletingBusy} onChange={(status) => changeStatus(c, status)} /> },
     useActionColumn((c) => c.displayName, {
       view: (c) => setViewing({ id: c.id, editing: false, opened: Date.now() }),
       edit: (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }),
       remove: setDeleting,
-    }),
+    }, { byStatus: true }),
   ]
 
   return (

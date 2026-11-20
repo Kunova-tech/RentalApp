@@ -58,6 +58,13 @@ function fixture({ missingMachine = false, missingProcess = false } = {}) {
   const db = {
     getConnection: async () => connection,
     execute: async (sql, params) => {
+      if (sql.startsWith('UPDATE processes SET status')) {
+        assert.equal(sql, 'UPDATE processes SET status = ? WHERE id = ?')
+        assert.equal(params[1], id)
+        if (missingProcess || !row) return [{ affectedRows: 0 }]
+        row = { ...row, process_status: params[0] }
+        return [{ affectedRows: 1 }]
+      }
       if (sql.startsWith('DELETE')) {
         assert.equal(sql, 'DELETE FROM processes WHERE id = ?')
         assert.deepEqual(params, [id])
@@ -132,12 +139,43 @@ test('invalid process requests stop before SQL and the schema enforces machine r
   assert.deepEqual(events, [])
   let schema
   await initializeProcessSchema({ execute: async (sql) => {
-    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'end_date' }, { Field: 'rental_time' }, { Field: 'return_time' }]]
+    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'status' }, { Field: 'end_date' }, { Field: 'rental_time' }, { Field: 'return_time' }]]
     schema = sql
     return [[]]
   } })
   assert.match(schema, /id CHAR\(36\) NOT NULL PRIMARY KEY/)
   assert.match(schema, /FOREIGN KEY \(machine_id\) REFERENCES machines\(id\) ON DELETE RESTRICT/)
+})
+
+test('process status persists independently of the linked machine and can be re-enabled', async () => {
+  const { request } = fixture()
+  const disabled = await request(`/${id}/status`, 'PATCH', { status: 'disable' })
+  assert.equal(disabled.status, 200)
+  assert.equal(disabled.body.data.status, 'disable')
+  assert.equal(disabled.body.data.machine.status, 'enable')
+  assert.equal((await request()).body.data[0].status, 'disable')
+  assert.equal((await request(`/${id}`)).body.data.status, 'disable')
+  assert.equal((await request(`/${id}/status`, 'PATCH', { status: 'enable' })).body.data.status, 'enable')
+  for (const body of [null, {}, { status: false }, { status: 'invalid' }]) {
+    assert.equal((await request(`/${id}/status`, 'PATCH', body)).status, 400)
+  }
+  assert.equal((await request('/invalid/status', 'PATCH', { status: 'disable' })).status, 400)
+  assert.equal((await request(`/${id}/status`, 'GET')).status, 405)
+  assert.equal((await fixture({ missingProcess: true }).request(`/${id}/status`, 'PATCH', { status: 'disable' })).status, 404)
+})
+
+test('process status migration adds the default once without modifying rental records', async () => {
+  const columns = ['id', 'end_date', 'rental_time', 'return_time']
+  const queries = []
+  const db = { async execute(sql) {
+    queries.push(sql)
+    if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
+    if (sql.startsWith('ALTER TABLE')) columns.push('status')
+    return [[]]
+  } }
+  await initializeProcessSchema(db)
+  await initializeProcessSchema(db)
+  assert.deepEqual(queries.filter((sql) => sql.startsWith('ALTER TABLE')), ["ALTER TABLE processes ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'"])
 })
 
 test('process deletion removes the rental record and returns 404 for missing records', async () => {
@@ -159,7 +197,7 @@ test('process startup migrates legacy return dates and leaves current tables unc
   ]) {
     const alterations = []
     await initializeProcessSchema({ execute: async (sql) => {
-      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'rental_time', 'return_time'].map((Field) => ({ Field }))]
+      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'status', 'rental_time', 'return_time'].map((Field) => ({ Field }))]
       if (sql.startsWith('ALTER TABLE')) alterations.push(sql)
       return [[]]
     } })

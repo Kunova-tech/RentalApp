@@ -43,7 +43,7 @@ test('validation allows individual, company-only, and combined customers; trims 
   assert.equal(validateCustomer({ ...individual, name: ' Chan ' })[0], 'Chan')
   assert.equal(validateCustomer(company)[0], '')
   assert.equal(validateCustomer({ ...individual, ...company }).length, 8)
-  assert.deepEqual(customerJson(row(1, company)), { id: uuid(1), createdAt: null, name: '', phone: '', location: '', ...company })
+  assert.deepEqual(customerJson(row(1, company)), { id: uuid(1), status: 'enable', createdAt: null, name: '', phone: '', location: '', ...company })
 })
 
 test('validation rejects incomplete details, invalid phones, types and excessive lengths', () => {
@@ -70,7 +70,7 @@ test('API creates all fields using bound parameters and returns the saved custom
     { sql: /SELECT \* FROM customers WHERE id = \?$/, params: (params) => assert.deepEqual(params, [savedId]), result: () => [row(savedId, values)] },
   ])
   const response = await request('/api/customers', 'POST', values)
-  assert.deepEqual(response, { status: 201, body: { data: { id: savedId, createdAt: null, ...values } } })
+  assert.deepEqual(response, { status: 201, body: { data: { id: savedId, status: 'enable', createdAt: null, ...values } } })
 })
 
 test('list returns every active row (including more than 100) and reads one customer', async (t) => {
@@ -171,7 +171,9 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
   const pool = { execute: async (sql) => {
     queries.push(sql)
     if (sql === 'SHOW COLUMNS FROM customers') return [columns.map((Field) => ({ Field }))]
-    if (sql === 'SHOW COLUMNS FROM processes') return [[{ Field: 'end_date' }, { Field: 'rental_time' }, { Field: 'return_time' }]]
+    if (sql === 'SHOW COLUMNS FROM machines') return [[{ Field: 'status' }]]
+    if (sql === "SHOW COLUMNS FROM employees LIKE 'status'") return [[{ Field: 'status' }]]
+    if (sql === 'SHOW COLUMNS FROM processes') return [[{ Field: 'status' }, { Field: 'end_date' }, { Field: 'rental_time' }, { Field: 'return_time' }]]
     if (sql.startsWith('ALTER TABLE')) {
       for (const match of sql.matchAll(/ADD COLUMN (\w+)/g)) columns.push(match[1])
     }
@@ -180,8 +182,37 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
   await openDatabase({}, () => pool)
   await openDatabase({}, () => pool)
   assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 1)
-  assert.ok(columns.includes('company_no') && columns.includes('deleted_at'))
+  assert.ok(columns.includes('company_no') && columns.includes('deleted_at') && columns.includes('status'))
   assert.ok(queries.every((sql) => !/DROP|TRUNCATE/.test(sql)))
+})
+
+test('customer status can be disabled and re-enabled, and survives listing and editing', async (t) => {
+  const disabled = { ...row(1, company), status: 'disable' }
+  const request = await fixture(t, [
+    { sql: /^UPDATE customers SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['disable', uuid(1)], result: { affectedRows: 1 } },
+    { sql: /SELECT \* FROM customers WHERE id = \? AND deleted_at IS NULL$/, result: [disabled] },
+    { sql: /SELECT \* FROM customers WHERE deleted_at IS NULL/, result: [disabled] },
+    { sql: /^UPDATE customers SET name = /, params: [...validateCustomer(company), uuid(1)], result: { affectedRows: 1 } },
+    { sql: /SELECT \* FROM customers WHERE id = \? AND deleted_at IS NULL$/, result: [disabled] },
+    { sql: /^UPDATE customers SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['enable', uuid(1)], result: { affectedRows: 1 } },
+    { sql: /SELECT \* FROM customers WHERE id = \? AND deleted_at IS NULL$/, result: [row(1, company)] },
+  ])
+  assert.equal((await request(`/api/customers/${uuid(1)}/status`, 'PATCH', { status: 'disable' })).body.data.status, 'disable')
+  assert.equal((await request('/api/customers')).body.data[0].status, 'disable')
+  assert.equal((await request(`/api/customers/${uuid(1)}`, 'PUT', company)).body.data.status, 'disable')
+  assert.equal((await request(`/api/customers/${uuid(1)}/status`, 'PATCH', { status: 'enable' })).body.data.status, 'enable')
+})
+
+test('customer status rejects invalid values and missing or deleted records', async (t) => {
+  const request = await fixture(t, [
+    { sql: /^UPDATE customers SET status = \? WHERE id = \? AND deleted_at IS NULL$/, result: { affectedRows: 0 } },
+  ])
+  for (const body of [null, {}, { status: true }, { status: 'invalid' }]) {
+    assert.equal((await request(`/api/customers/${uuid(1)}/status`, 'PATCH', body)).status, 400)
+  }
+  assert.equal((await request('/api/customers/invalid/status', 'PATCH', { status: 'disable' })).status, 400)
+  assert.equal((await request(`/api/customers/${uuid(1)}/status`, 'GET')).status, 405)
+  assert.equal((await request(`/api/customers/${uuid(1)}/status`, 'PATCH', { status: 'disable' })).status, 404)
 })
 
 test('database rejects invalid configuration and closes failed connections', async () => {
@@ -201,7 +232,7 @@ test('legacy numeric customer keys are widened before UUID backfill and restart 
   const { initializeCustomerSchema } = await import('../src/database/customerSchema.js')
   let type = 'int unsigned'
   const queries = []
-  const fields = ['id', 'name', 'phone', 'created_at', 'location', 'company', 'company_no', 'company_location', 'rep', 'rep_phone', 'deleted_at']
+  const fields = ['id', 'name', 'phone', 'created_at', 'location', 'company', 'company_no', 'company_location', 'rep', 'rep_phone', 'deleted_at', 'status']
   const db = { execute: async (sql) => {
     queries.push(sql)
     if (sql === 'SHOW COLUMNS FROM customers') return [fields.map((Field) => ({ Field, Type: Field === 'id' ? type : 'varchar(255)' }))]

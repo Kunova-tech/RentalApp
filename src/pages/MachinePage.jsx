@@ -6,6 +6,7 @@ import { Clip } from '../components/TableCells'
 import TableCard from '../components/TableCard'
 import useActionColumn from '../hooks/useActionColumn'
 import Toast from '../components/Toast'
+import StatusToggle from '../components/StatusToggle'
 import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { machineApi } from '../api/machineApi'
@@ -87,6 +88,24 @@ export default function MachinePage() {
   }
   const viewed = viewing && all.find((m) => m.id === viewing.id)
 
+  const changeStatus = async (row, status) => {
+    if (mutation.current) return
+    mutation.current = true
+    setBusyId(row.id)
+    try {
+      const updated = await machineApi.status(row.id, status)
+      setMachines((list) => list.map((item) => item.id === row.id ? updated : item))
+      if (status === 'disable' && viewing?.id === row.id) setViewing(null)
+      setUndo(null)
+      setToast(t('status.saved'))
+    } catch {
+      setToast(t('status.error'))
+    } finally {
+      mutation.current = false
+      setBusyId('')
+    }
+  }
+
   const deleteMachine = async () => {
     if (!deleting || mutation.current) return
     mutation.current = true
@@ -136,11 +155,13 @@ export default function MachinePage() {
       key: 'condition', label: t('machine.col.condition'), priority: 'p2',
       render: (m) => <span className={`badge badge--dot ${m.condition === 'new' ? 'badge--green' : 'badge--blue'}`}>{t(`machine.condition.${m.condition}`)}</span>,
     },
+    { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
+      disabled={Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
     useActionColumn((m) => m.unitNo, {
       view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
       edit: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) },
       remove: (m) => { if (!mutation.current) setDeleting(m) },
-    }),
+    }, { byStatus: true }),
   ]
 
   return (

@@ -1,9 +1,10 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
+import { validateStatus } from '../validators/statusValidator.js'
 
 const scrypt = promisify(scryptCallback)
 const fail = (message, status) => Object.assign(new Error(message), { status })
-export const publicEmployee = (row) => ({ id: row.id, name: row.name, username: row.username, role: row.role, createdAt: row.created_at })
+export const publicEmployee = (row) => ({ id: row.id, name: row.name, username: row.username, role: row.role, status: row.status ?? 'enable', createdAt: row.created_at })
 export function validateAccount(body, { editing = false } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('Please enter account details.', 400)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
@@ -27,6 +28,23 @@ export async function verifyPassword(password, stored) {
 const tokenHash = (token) => createHash('sha256').update(token).digest('hex')
 export function createAccountService(db) {
   return {
+    async changeStatus(id, body) {
+      const status = validateStatus(body)
+      const connection = await db.getConnection()
+      try {
+        await connection.beginTransaction()
+        const [rows] = await connection.execute('SELECT * FROM employees WHERE id = ? FOR UPDATE', [id])
+        if (!rows[0]) throw fail('Employee account not found.', 404)
+        if (rows[0].role !== 'employee') throw fail('The Super Admin status cannot be changed.', 403)
+        await connection.execute("UPDATE employees SET status = ? WHERE id = ? AND role = 'employee'", [status, id])
+        if (status === 'disable') await connection.execute('DELETE FROM employee_sessions WHERE employee_id = ?', [id])
+        await connection.commit()
+        return publicEmployee({ ...rows[0], status })
+      } catch (error) {
+        await connection.rollback()
+        throw error
+      } finally { connection.release() }
+    },
     async create(body) {
       const { name, username, password } = validateAccount(body)
       const id = randomUUID()
@@ -41,11 +59,11 @@ export function createAccountService(db) {
       return publicEmployee(rows[0])
     },
     async list() {
-      const [rows] = await db.execute("SELECT id, name, username, role, created_at FROM employees WHERE role IN ('employee', 'super_admin') ORDER BY created_at DESC, id DESC")
+      const [rows] = await db.execute("SELECT id, name, username, role, status, created_at FROM employees WHERE role IN ('employee', 'super_admin') ORDER BY created_at DESC, id DESC")
       return rows.map(publicEmployee)
     },
     async get(id) {
-      const [rows] = await db.execute("SELECT id, name, username, role, created_at FROM employees WHERE id = ? AND role IN ('employee', 'super_admin')", [id])
+      const [rows] = await db.execute("SELECT id, name, username, role, status, created_at FROM employees WHERE id = ? AND role IN ('employee', 'super_admin')", [id])
       if (!rows[0]) throw fail('Employee account not found.', 404)
       return publicEmployee(rows[0])
     },
@@ -84,7 +102,7 @@ export function createAccountService(db) {
       const [rows] = await db.execute('SELECT * FROM employees WHERE username = ?', [body.username.trim().toLowerCase()])
       // Perform the same expensive hash even when the username does not exist.
       const valid = await verifyPassword(body.password, rows[0]?.password_hash || `${'0'.repeat(32)}:${'0'.repeat(128)}`)
-      if (!rows[0] || !valid) throw fail('Invalid username or password.', 401)
+      if (!rows[0] || !valid || rows[0].status === 'disable') throw fail('Invalid username or password.', 401)
       const token = randomBytes(32).toString('hex')
       const days = body.remember === true ? 30 : 1
       await db.execute('DELETE FROM employee_sessions WHERE expires_at <= CURRENT_TIMESTAMP(3)')
@@ -94,8 +112,8 @@ export function createAccountService(db) {
     async authenticate(req) {
       const token = /(?:^|;\s*)rental_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1]
       if (!token) throw fail('Please sign in.', 401)
-      const [rows] = await db.execute('SELECT e.id, e.name, e.username, e.role, e.created_at FROM employee_sessions s JOIN employees e ON e.id = s.employee_id WHERE s.token_hash = ? AND s.expires_at > CURRENT_TIMESTAMP(3)', [tokenHash(token)])
-      if (!rows[0]) throw fail('Please sign in.', 401)
+      const [rows] = await db.execute('SELECT e.id, e.name, e.username, e.role, e.status, e.created_at FROM employee_sessions s JOIN employees e ON e.id = s.employee_id WHERE s.token_hash = ? AND s.expires_at > CURRENT_TIMESTAMP(3)', [tokenHash(token)])
+      if (!rows[0] || rows[0].status === 'disable') throw fail('Please sign in.', 401)
       return publicEmployee(rows[0])
     },
     async logout(req) {

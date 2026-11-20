@@ -4,7 +4,7 @@ export function createAccountRoutes(accounts) {
   const attempts = new Map()
   const cookie = (req, value, maxAge) => `rental_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${req.socket?.encrypted ? '; Secure' : ''}`
   return async (req, res, path) => {
-    const employeeItem = path.match(/^\/api\/employees\/([^/]+)$/)
+    const employeeItem = path.match(/^\/api\/employees\/([^/]+)(\/status)?$/)
     if (!path.startsWith('/api/auth/') && path !== '/api/employees' && !employeeItem) return false
     res.setHeader('Cache-Control', 'no-store')
     if (req.method === 'POST' && path === '/api/auth/login') {
@@ -33,7 +33,11 @@ export function createAccountRoutes(accounts) {
         if (employeeItem) {
           const id = employeeItem[1]
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw Object.assign(new Error('Invalid employee ID.'), { status: 400 })
-          if (req.method === 'PUT') json(res, 200, { data: await accounts.update(id.toLowerCase(), await readJson(req), user) })
+          if (employeeItem[2]) {
+            if (req.method === 'PATCH') json(res, 200, { data: await accounts.changeStatus(id.toLowerCase(), await readJson(req)) })
+            else json(res, 405, { error: 'Method not allowed.' })
+          }
+          else if (req.method === 'PUT') json(res, 200, { data: await accounts.update(id.toLowerCase(), await readJson(req), user) })
           else if (req.method === 'GET') json(res, 200, { data: await accounts.get(id.toLowerCase()) })
           else if (req.method === 'DELETE') json(res, 200, { data: await accounts.remove(id.toLowerCase()) })
           else json(res, 405, { error: 'Method not allowed.' })

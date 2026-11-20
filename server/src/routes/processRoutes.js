@@ -9,9 +9,14 @@ export function createProcessRoutes(service) {
       else json(res, 405, { error: 'Method not allowed.' })
       return true
     }
-    const match = path.match(/^\/api\/processes\/([^/]+)$/)
+    const match = path.match(/^\/api\/processes\/([^/]+)(\/status)?$/)
     if (!match) return false
     const id = processId(match[1])
+    if (match[2]) {
+      if (req.method === 'PATCH') json(res, 200, { data: await service.changeStatus(id, await readJson(req)) })
+      else json(res, 405, { error: 'Method not allowed.' })
+      return true
+    }
     if (req.method === 'GET') json(res, 200, { data: await service.get(id) })
     else if (req.method === 'PUT') json(res, 200, { data: await service.update(id, await readJson(req)) })
     else if (req.method === 'DELETE') json(res, 200, { data: await service.remove(id) })

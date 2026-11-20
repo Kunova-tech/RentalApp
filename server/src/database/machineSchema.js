@@ -13,10 +13,15 @@ export async function initializeMachineSchema(db) {
       unit_no VARCHAR(120) NOT NULL,
       engine_no VARCHAR(120) NOT NULL DEFAULT '',
       serial_no VARCHAR(120) NOT NULL DEFAULT '',
+      status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable',
       deleted_at TIMESTAMP(3) NULL DEFAULT NULL,
       created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       UNIQUE KEY machines_tes_no (tes_no),
       UNIQUE KEY machines_unit_no (unit_no)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
+  const [columns] = await db.execute('SHOW COLUMNS FROM machines')
+  if (!columns.some((column) => column.Field === 'status')) {
+    await db.execute("ALTER TABLE machines ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")
+  }
 }

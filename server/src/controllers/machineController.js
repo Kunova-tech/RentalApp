@@ -2,6 +2,7 @@ import { json, readJson } from '../utils/http.js'
 
 export function createMachineController(service) {
   return {
+    async changeStatus(req, res, id) { json(res, 200, { data: await service.changeStatus(id, await readJson(req)) }) },
     async list(req, res) { json(res, 200, { data: await service.list() }) },
     async get(req, res, id) { json(res, 200, { data: await service.get(id) }) },
     async nextTesNo(req, res) { json(res, 200, { data: await service.nextTesNo() }) },

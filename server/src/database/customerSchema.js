@@ -18,6 +18,7 @@ export async function initializeCustomerSchema(db) {
   }
   await db.execute("UPDATE customers SET id = UUID() WHERE id REGEXP '^[0-9]+$'")
   const additions = {
+    status: "ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'",
     location: "VARCHAR(255) NOT NULL DEFAULT ''",
     company: "VARCHAR(255) NOT NULL DEFAULT ''",
     company_no: "VARCHAR(120) NOT NULL DEFAULT ''",

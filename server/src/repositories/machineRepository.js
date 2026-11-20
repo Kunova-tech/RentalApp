@@ -2,6 +2,10 @@ import { MACHINE_COLUMNS } from '../models/machineModel.js'
 
 export function createMachineRepository(db) {
   return {
+    async changeStatus(id, status) {
+      const [result] = await db.execute('UPDATE machines SET status = ? WHERE id = ? AND deleted_at IS NULL', [status, id])
+      return result.affectedRows
+    },
     async list() {
       const [rows] = await db.execute('SELECT * FROM machines WHERE deleted_at IS NULL ORDER BY id DESC')
       return rows

@@ -4,6 +4,7 @@ export function processJson(row) {
   const machine = machineJson(row)
   return {
     id: row.process_id,
+    status: row.process_status ?? 'enable',
     machineId: machine.id,
     machine,
     rentalDate: row.rental_date,

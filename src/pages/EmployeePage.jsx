@@ -10,6 +10,7 @@ import { Clip } from '../components/TableCells'
 import { EyeIcon, PencilIcon, TrashIcon, UsersIcon } from '../components/icons'
 import RowActions from '../components/RowActions'
 import Toast from '../components/Toast'
+import StatusToggle from '../components/StatusToggle'
 import AddEmployeePanel from './employee/AddEmployeePanel'
 import EmployeeDetailsPanel from './employee/EmployeeDetailsPanel'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -28,6 +29,7 @@ export default function EmployeePage() {
   const [viewing, setViewing] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [statusBusyId, setStatusBusyId] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const removing = useRef(false)
   const [toast, setToast] = useState('')
@@ -51,17 +53,40 @@ export default function EmployeePage() {
     } catch (failure) { setDeleteError(failure.message) }
     finally { removing.current = false; setDeleteBusy(false) }
   }
+  const changeStatus = async (row, status) => {
+    if (removing.current || row.role !== 'employee') return
+    removing.current = true
+    setStatusBusyId(row.id)
+    try {
+      const updated = await accountApi.status(row.id, status)
+      setEmployees((list) => list.map((item) => item.id === row.id ? updated : item))
+      if (status === 'disable') {
+        if (viewing === row.id) setViewing(null)
+        if (editing?.id === row.id) setEditing(null)
+      }
+      setToast(t('status.saved'))
+    } catch {
+      setToast(t('status.error'))
+    } finally {
+      removing.current = false
+      setStatusBusyId('')
+    }
+  }
   if (user?.role !== 'super_admin') return <Navigate to="/customer" replace />
   const columns = [
     { key: 'name', label: t('employee.name'), sortable: true, render: (row) => <Clip text={row.name} /> },
     { key: 'username', label: t('login.username'), sortable: true, render: (row) => <Clip text={row.username} /> },
     { key: 'role', label: t('employee.role'), render: (row) => t(row.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee') },
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => row.createdAt ? new Date(row.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : '-' },
+    { key: 'status', label: t('status.label'), sortable: true, render: (row) => row.role === 'super_admin'
+      ? <span className="badge badge--dot badge--green">{t('status.enable')}</span>
+      : <StatusToggle value={row.status} label={row.name} disabled={Boolean(statusBusyId) || deleteBusy}
+        onChange={(status) => changeStatus(row, status)} /> },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.name} actions={[
       { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
       ...(row.role !== 'super_admin' || row.id === user.id ? [{ label: t('row.edit'), icon: PencilIcon, onClick: () => setEditing(row) }] : []),
       ...(row.role === 'employee' ? [{ label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => { setDeleteError(''); setDeleting(row) } }] : []),
-    ]} /> },
+    ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
   ]
   return <>
     <TableCard table={table} label={t('nav.employee')} loading={loading} loadingText={t('employee.loading')} loadError={error} onRetry={() => { setLoading(true); setError(''); setReload((n) => n + 1) }}

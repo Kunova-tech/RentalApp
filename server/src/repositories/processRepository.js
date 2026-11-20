@@ -1,4 +1,5 @@
 const SELECT = `SELECT m.*, p.id AS process_id,
+  p.status AS process_status,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
   p.rental_time, p.return_time,
@@ -7,6 +8,10 @@ const SELECT = `SELECT m.*, p.id AS process_id,
 
 export function createProcessRepository(db) {
   return {
+    async changeStatus(id, status) {
+      const [result] = await db.execute('UPDATE processes SET status = ? WHERE id = ?', [status, id])
+      return result.affectedRows
+    },
     async remove(id) {
       const [result] = await db.execute('DELETE FROM processes WHERE id = ?', [id])
       return result.affectedRows > 0

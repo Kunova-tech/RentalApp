@@ -7,8 +7,11 @@ export async function initializeEmployeeSchema(db, env = process.env) {
     username VARCHAR(80) NOT NULL UNIQUE,
     password_hash VARCHAR(200) NOT NULL,
     role ENUM('super_admin', 'employee') NOT NULL DEFAULT 'employee',
+    status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable',
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+  const [statusColumns] = await db.execute("SHOW COLUMNS FROM employees LIKE 'status'")
+  if (!statusColumns.length) await db.execute("ALTER TABLE employees ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")
   const [roles] = await db.execute("SHOW COLUMNS FROM employees LIKE 'role'")
   if (roles[0] && !roles[0].Type.includes('super_admin')) {
     await db.execute("ALTER TABLE employees MODIFY COLUMN role ENUM('super_admin', 'admin', 'employee') NOT NULL DEFAULT 'employee'")
