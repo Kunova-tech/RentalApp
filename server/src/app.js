@@ -13,6 +13,9 @@ import { handleError } from './middleware/errorHandler.js'
 import { json } from './utils/http.js'
 import { createAccountService } from './services/accountService.js'
 import { createAccountRoutes } from './routes/accountRoutes.js'
+import { createProcessRepository } from './repositories/processRepository.js'
+import { createProcessService } from './services/processService.js'
+import { createProcessRoutes } from './routes/processRoutes.js'
 
 export function createApp(db, { authenticate } = {}) {
   const accounts = createAccountService(db)
@@ -23,6 +26,7 @@ export function createApp(db, { authenticate } = {}) {
   const machineService = createMachineService(createMachineRepository(db))
   const customerRoutes = createCustomerRoutes(createCustomerController(customerService))
   const machineRoutes = createMachineRoutes(createMachineController(machineService))
+  const processRoutes = createProcessRoutes(createProcessService(createProcessRepository(db)))
 
   return createServer(async (req, res) => {
     try {
@@ -32,6 +36,7 @@ export function createApp(db, { authenticate } = {}) {
       await requireUser(req)
       if (await customerRoutes(req, res, path)) return
       if (await machineRoutes(req, res, path)) return
+      if (await processRoutes(req, res, path)) return
       json(res, 404, { error: 'API endpoint not found.' })
     } catch (error) {
       handleError(res, error)

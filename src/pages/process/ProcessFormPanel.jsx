@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react'
+import SidePanel from '../../components/SidePanel'
+import FormField from '../../components/FormField'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { RefreshIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { machineApi } from '../../api/machineApi'
+import { processApi } from '../../api/processApi'
+import { processErrors } from '../../utils/processes'
+import MachineSummary from './MachineSummary'
+
+export default function ProcessFormPanel({ process, onClose, onSaved }) {
+  const { t } = useLanguage()
+  const initial = { machineId: process?.machineId ?? '', rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '' }
+  const [values, setValues] = useState(initial)
+  const [machines, setMachines] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [fields, setFields] = useState({})
+  const [discard, setDiscard] = useState(false)
+  const saving = useRef(false)
+  const firstField = useRef(null)
+  const dirty = Object.keys(initial).some((key) => values[key] !== initial[key])
+  useEffect(() => {
+    const controller = new AbortController()
+    machineApi.list(controller.signal).then(setMachines).catch(() => { if (!controller.signal.aborted) setLoadError(t('machine.error.load')) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [retry, t])
+  const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
+  const change = (key) => (event) => {
+    setValues((current) => ({ ...current, [key]: event.target.value }))
+    setFields({})
+  }
+  const submit = async (event) => {
+    event.preventDefault()
+    if (saving.current || loading || loadError) return
+    const errors = processErrors(values)
+    setFields(errors)
+    if (Object.keys(errors).length) {
+      document.getElementById(`process-${Object.keys(errors)[0]}`)?.focus()
+      return
+    }
+    saving.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const saved = process ? await processApi.update(process.id, values) : await processApi.create(values)
+      onSaved(saved)
+    } catch (failure) { setError(failure.message); setFields(failure.fields || {}) }
+    finally { saving.current = false; setBusy(false) }
+  }
+  const machine = machines.find((row) => row.id === values.machineId) || (process?.machineId === values.machineId ? process.machine : null)
+  return <SidePanel open title={t(process ? 'process.edit' : 'process.add')} icon={RefreshIcon} initialFocusRef={firstField} onRequestClose={close} actions={{
+    onCancel: close, busy,
+    save: { form: 'process-form', label: t('process.save'), busyLabel: t('employee.saving'), disabled: loading || Boolean(loadError) || Boolean(process && !dirty) },
+  }}>
+    <form id="process-form" onSubmit={submit} noValidate>
+      <section className="form-section form-grid">
+        <p className="form-section__note">{t('process.autoFields')}</p>
+        {error && <p role="alert">{error}</p>}
+        {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="btn" onClick={() => { setLoading(true); setLoadError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>}
+        <FormField ref={firstField} id="process-machineId" label={t('process.machine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError)} error={fields.machineId ? t(fields.machineId) : ''}>
+          <option value="">{t(loading ? 'process.loadingMachines' : 'process.selectMachine')}</option>
+          {process && !machines.some((row) => row.id === process.machineId) && <option value={process.machineId} disabled>{process.machine?.unitNo} — {t('process.unavailable')}</option>}
+          {machines.map((row) => <option key={row.id} value={row.id}>{row.tesNo} / {row.unitNo} — {row.brand} {row.model}</option>)}
+        </FormField>
+        <div className="form-grid form-grid--2">
+          <FormField id="process-rentalDate" label={t('process.rentalDate')} type="date" required min="1000-01-01" max="9999-12-31" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
+          <FormField id="process-endDate" label={t('process.endDate')} type="date" required min={values.rentalDate || '1000-01-01'} max="9999-12-31" value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
+        </div>
+      </section>
+      <MachineSummary machine={machine} />
+    </form>
+    <ConfirmDialog open={discard} title={t('form.discard.title')} text={t('form.discard.text')} keepLabel={t('form.discard.keep')} confirmLabel={t('form.discard.confirm')} onKeep={() => setDiscard(false)} onConfirm={onClose} />
+  </SidePanel>
+}

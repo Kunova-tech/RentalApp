@@ -1,0 +1,25 @@
+import { randomUUID } from 'node:crypto'
+import { processJson } from '../models/processModel.js'
+import { validateProcess } from '../validators/processValidator.js'
+
+export function createProcessService(repository) {
+  const get = async (id) => {
+    const row = await repository.find(id)
+    if (!row) throw Object.assign(new Error('Process not found.'), { status: 404 })
+    return processJson(row)
+  }
+  return {
+    get,
+    async list() { return (await repository.list()).map(processJson) },
+    async create(body) {
+      const values = validateProcess(body)
+      const id = randomUUID()
+      await repository.save(id, values)
+      return get(id)
+    },
+    async update(id, body) {
+      await repository.save(id, validateProcess(body), true)
+      return get(id)
+    },
+  }
+}

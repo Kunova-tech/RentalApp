@@ -5,6 +5,7 @@ import { NAV_ITEMS } from './constants/navItems'
 import CustomerPage from './pages/CustomerPage'
 import Login from './pages/Login'
 import MachinePage from './pages/MachinePage'
+import ProcessPage from './pages/ProcessPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import EmployeePage from './pages/EmployeePage'
 import { AuthProvider } from './contexts/AuthProvider'
@@ -13,6 +14,7 @@ import { AuthProvider } from './contexts/AuthProvider'
 const PAGES = {
   '/customer': CustomerPage,
   '/machine': MachinePage,
+  '/process': ProcessPage,
   '/employee': EmployeePage,
 }
 

@@ -1,0 +1,15 @@
+async function request(path = '', { body, ...options } = {}) {
+  const response = await fetch(`/api/processes${path}`, {
+    ...options,
+    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  })
+  const result = await response.json()
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Process request failed.'), { fields: result.fields, status: response.status })
+  return result.data
+}
+export const processApi = {
+  list: (signal) => request('', { signal }),
+  get: (id) => request(`/${encodeURIComponent(id)}`),
+  create: (body) => request('', { method: 'POST', body }),
+  update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+}
