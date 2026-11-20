@@ -102,7 +102,27 @@ test('invalid process requests stop before SQL and the schema enforces machine r
   assert.equal((await request(`/${id}`, 'DELETE')).status, 405)
   assert.deepEqual(events, [])
   let schema
-  await initializeProcessSchema({ execute: async (sql) => { schema = sql } })
+  await initializeProcessSchema({ execute: async (sql) => {
+    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'end_date' }]]
+    schema = sql
+    return [[]]
+  } })
   assert.match(schema, /id CHAR\(36\) NOT NULL PRIMARY KEY/)
   assert.match(schema, /FOREIGN KEY \(machine_id\) REFERENCES machines\(id\) ON DELETE RESTRICT/)
+})
+
+test('process startup migrates legacy return dates and leaves current tables unchanged', async () => {
+  for (const [columns, expected] of [
+    [['id', 'rental_date', 'return_date'], 'ALTER TABLE processes RENAME COLUMN return_date TO end_date'],
+    [['id', 'rental_date'], 'ALTER TABLE processes ADD COLUMN end_date DATE NULL'],
+    [['id', 'rental_date', 'end_date'], undefined],
+  ]) {
+    const alterations = []
+    await initializeProcessSchema({ execute: async (sql) => {
+      if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
+      if (sql.startsWith('ALTER TABLE')) alterations.push(sql)
+      return [[]]
+    } })
+    assert.deepEqual(alterations, expected ? [expected] : [])
+  }
 })

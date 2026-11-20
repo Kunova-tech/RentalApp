@@ -3,6 +3,7 @@ import { LanguageProvider } from './contexts/LanguageProvider'
 import AppLayout from './layouts/AppLayout'
 import { NAV_ITEMS } from './constants/navItems'
 import CustomerPage from './pages/CustomerPage'
+import AgreementPage from './pages/AgreementPage'
 import Login from './pages/Login'
 import MachinePage from './pages/MachinePage'
 import ProcessPage from './pages/ProcessPage'
@@ -16,6 +17,7 @@ const PAGES = {
   '/machine': MachinePage,
   '/process': ProcessPage,
   '/employee': EmployeePage,
+  '/agreement': AgreementPage,
 }
 
 function App() {

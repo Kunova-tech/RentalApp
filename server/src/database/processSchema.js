@@ -8,4 +8,17 @@ export async function initializeProcessSchema(db) {
     CONSTRAINT processes_machine_fk FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE RESTRICT,
     INDEX processes_machine_dates (machine_id, rental_date, end_date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+
+  // CREATE TABLE IF NOT EXISTS does not update an already-created table.
+  const [columns] = await db.execute('SHOW COLUMNS FROM processes')
+  const existing = new Set(columns.map((column) => column.Field))
+  if (!existing.has('end_date')) {
+    if (existing.has('return_date')) {
+      // Preserve the legacy return dates, including their type and nullability.
+      await db.execute('ALTER TABLE processes RENAME COLUMN return_date TO end_date')
+    } else {
+      // Older records have no known return date; do not invent one.
+      await db.execute('ALTER TABLE processes ADD COLUMN end_date DATE NULL')
+    }
+  }
 }
