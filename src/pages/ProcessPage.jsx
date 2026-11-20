@@ -12,8 +12,9 @@ import { useTableState } from '../hooks/useTableState'
 import { processApi } from '../api/processApi'
 import ProcessFormPanel from './process/ProcessFormPanel'
 import ProcessDetailsPanel from './process/ProcessDetailsPanel'
+import { displayNameOf } from '../utils/customers'
 
-const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'rentalDate', 'endDate']
+const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
@@ -69,11 +70,13 @@ export default function ProcessPage() {
     processApi.list(controller.signal).then(setProcesses).catch((failure) => { if (!controller.signal.aborted) setError(failure.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [retry])
-  const rows = processes.map((row) => ({ ...row, unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
+  const rows = processes.map((row) => ({ ...row, customerLabel: row.customer ? displayNameOf(row.customer) : '', unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
   const columns = [
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
+    { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
+    { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
     { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={`${row.rentalDate}${row.rentalTime ? `T${row.rentalTime}` : ''}`} title={`${t('process.rentalTime')}: ${row.rentalTime || '—'}`}>{row.rentalDate}</time> },
     { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => <time dateTime={`${row.endDate}${row.returnTime ? `T${row.returnTime}` : ''}`} title={`${t('process.returnTime')}: ${row.returnTime || '—'}`}>{row.endDate}</time> },
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {

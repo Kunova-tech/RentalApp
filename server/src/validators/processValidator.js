@@ -13,5 +13,7 @@ export function validateProcess(body) {
   return { machineId: machineId(body.machineId), rentalDate: body.rentalDate, endDate: body.endDate,
     ...(body.rentalTime !== undefined ? { rentalTime: body.rentalTime } : {}),
     ...(body.returnTime !== undefined ? { returnTime: body.returnTime } : {}),
+    ...(body.price !== undefined ? { price: body.price === '' || body.price === null ? null : String(body.price) } : {}),
+    ...(body.customerId !== undefined ? { customerId: body.customerId ? body.customerId.toLowerCase() : null } : {}),
   }
 }

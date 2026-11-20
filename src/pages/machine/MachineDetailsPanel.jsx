@@ -36,7 +36,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
       }}
     >
       <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')}>
-        {['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo'].map(row)}
+        {['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'pricePerMonth', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
         {['supplier', 'condition', 'cost'].map(row)}

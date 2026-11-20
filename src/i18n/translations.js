@@ -2,6 +2,12 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'process.customer': 'Customer',
+    'process.selectCustomer': 'Select customer',
+    'process.price': 'Price',
+    'process.error.price': 'Enter a price from 0 to 9,999,999,999.99 with up to 2 decimal places.',
+    'process.error.customer': 'Please select an enabled customer.',
+    'process.error.loadOptions': 'Unable to load machines or customers. Please try again.',
     'status.label': 'Status',
     'status.enable': 'Enable',
     'status.disable': 'Disable',
@@ -190,6 +196,8 @@ export const translations = {
     'machine.col.brand': 'Brand',
     'machine.col.model': 'Model',
     'machine.col.cost': 'Cost (RM)',
+
+    'machine.col.pricePerMonth': 'Price per Month (RM)',
     'machine.col.tesNo': 'TES No',
     'machine.col.unitNo': 'Unit No',
     'machine.condition.new': 'New',
@@ -219,6 +227,8 @@ export const translations = {
     'machineField.supplier.ph': 'e.g. UMW',
     'machineField.condition': 'Condition',
     'machineField.cost': 'Cost',
+
+    'machineField.pricePerMonth': 'Price per Month',
     'machineField.type': 'Type',
     'machineField.type.ph': 'Select type',
     'machineField.brand': 'Brand',
@@ -358,6 +368,12 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'process.customer': '客户',
+    'process.selectCustomer': '选择客户',
+    'process.price': '价格',
+    'process.error.price': '请输入 0 至 9,999,999,999.99 的价格，最多两位小数。',
+    'process.error.customer': '请选择已启用的客户。',
+    'process.error.loadOptions': '无法加载机器或客户，请重试。',
     'status.label': '状态',
     'status.enable': '启用',
     'status.disable': '停用',
@@ -546,6 +562,8 @@ export const translations = {
     'machine.col.brand': '品牌',
     'machine.col.model': '型号',
     'machine.col.cost': '成本 (RM)',
+
+    'machine.col.pricePerMonth': '每月租金 (RM)',
     'machine.col.tesNo': 'TES 编号',
     'machine.col.unitNo': '机器编号',
     'machine.condition.new': '全新',
@@ -575,6 +593,8 @@ export const translations = {
     'machineField.supplier.ph': '例如：UMW',
     'machineField.condition': '状况',
     'machineField.cost': '成本',
+
+    'machineField.pricePerMonth': '每月租金',
     'machineField.type': '类型',
     'machineField.type.ph': '选择类型',
     'machineField.brand': '品牌',

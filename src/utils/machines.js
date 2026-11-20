@@ -1,13 +1,13 @@
 import { MACHINE_TYPES } from '../constants/machineTypes.js'
 
-export const MACHINE_FIELDS = ['supplier', 'condition', 'cost', 'type', 'brand', 'model', 'frpValue', 'tesNo', 'unitNo', 'engineNo', 'serialNo']
+export const MACHINE_FIELDS = ['supplier', 'condition', 'cost', 'type', 'brand', 'model', 'frpValue', 'tesNo', 'unitNo', 'engineNo', 'serialNo', 'pricePerMonth']
 export const MACHINE_REQUIRED = {
   condition: 'machineError.condition',
   supplier: 'machineError.supplier', cost: 'machineError.cost', type: 'machineError.type',
   brand: 'machineError.brand', model: 'machineError.model', tesNo: 'machineError.tesNo', unitNo: 'machineError.unitNo',
 }
 export const MACHINE_LIMITS = { supplier: 255, condition: 4, type: 40, brand: 120, model: 120, tesNo: 80, unitNo: 120, engineNo: 120, serialNo: 120 }
-export const MACHINE_MONEY = ['cost', 'frpValue']
+export const MACHINE_MONEY = ['cost', 'frpValue', 'pricePerMonth']
 export const moneyNumber = (value) => Number(String(value).replace(/[,\s]/g, ''))
 export const machineMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 

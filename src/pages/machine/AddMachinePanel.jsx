@@ -11,7 +11,7 @@ import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChange
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
-const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
+const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'pricePerMonth', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
 
 // Next TES No after the highest one in use, e.g. TES0014 → TES0015
 function nextTesNo(machines) {
@@ -226,6 +226,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             <FormField {...field('brand', { placeholder: t('machineField.brand.ph') })} />
             <FormField {...field('model', { placeholder: t('machineField.model.ph') })} />
             <FormField {...moneyField('frpValue', { optional: true })} />
+            <FormField {...moneyField('pricePerMonth', { optional: true })} />
             <FormField {...field('engineNo', { optional: true, placeholder: t('machineField.engineNo.ph') })} />
             <FormField {...field('serialNo', { optional: true, placeholder: t('machineField.serialNo.ph') })} />
           </div>

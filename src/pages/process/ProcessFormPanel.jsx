@@ -5,15 +5,18 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import { RefreshIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
+import { customerApi } from '../../api/customerApi'
+import { displayNameOf } from '../../utils/customers'
 import { processApi } from '../../api/processApi'
 import { processErrors } from '../../utils/processes'
 import MachineSummary from './MachineSummary'
 
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const { t } = useLanguage()
-  const initial = { machineId: process?.machineId ?? '', rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '', rentalTime: process?.rentalTime ?? '', returnTime: process?.returnTime ?? '' }
+  const initial = { machineId: process?.machineId ?? '', customerId: process?.customerId ?? '', price: process?.price == null ? '' : String(process.price), rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '', rentalTime: process?.rentalTime ?? '', returnTime: process?.returnTime ?? '' }
   const [values, setValues] = useState(initial)
   const [machines, setMachines] = useState([])
+  const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -26,7 +29,11 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const dirty = Object.keys(initial).some((key) => values[key] !== initial[key])
   useEffect(() => {
     const controller = new AbortController()
-    machineApi.list(controller.signal).then(setMachines).catch(() => { if (!controller.signal.aborted) setLoadError(t('machine.error.load')) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    Promise.all([machineApi.list(controller.signal), customerApi.list(controller.signal)])
+      .then(([machineRows, customerRows]) => {
+        if (!controller.signal.aborted) { setMachines(machineRows); setCustomers(customerRows.filter((row) => row.status === 'enable')) }
+      }).catch(() => { if (!controller.signal.aborted) setLoadError(t('process.error.loadOptions')) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [retry, t])
   const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
@@ -75,6 +82,15 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
           {process && !machines.some((row) => row.id === process.machineId) && <option value={process.machineId} disabled>{process.machine?.unitNo} - {t('process.unavailable')}</option>}
           {machines.map((row) => <option key={row.id} value={row.id}>{row.unitNo} / {row.tesNo} - {row.brand} {row.model}</option>)}
         </FormField>
+        <FormField id="process-customerId" label={t('process.customer')} optional value={values.customerId} onChange={change('customerId')}
+          disabled={busy || loading || Boolean(loadError)} error={fields.customerId ? t(fields.customerId) : ''}>
+          <option value="">{t('process.selectCustomer')}</option>
+          {process?.customerId && !customers.some((row) => row.id === process.customerId) &&
+            <option value={process.customerId} disabled>{displayNameOf(process.customer || {}) || t('process.customer')} - {t('process.unavailable')}</option>}
+          {customers.map((row) => <option key={row.id} value={row.id}>{displayNameOf(row)}{row.companyNo ? ` / ${row.companyNo}` : ''}</option>)}
+        </FormField>
+        <FormField id="process-price" label={t('process.price')} optional prefix="RM" type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01"
+          placeholder="0.00" value={values.price} onChange={change('price')} disabled={busy} error={fields.price ? t(fields.price) : ''} />
       </section>
       <MachineSummary machine={machine} />
     </form>

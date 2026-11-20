@@ -1,10 +1,12 @@
 const SELECT = `SELECT m.*, p.id AS process_id,
   p.status AS process_status,
+  p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
   p.rental_time, p.return_time,
   p.created_at AS process_created_at
-  FROM processes p JOIN machines m ON m.id = p.machine_id`
+  FROM processes p JOIN machines m ON m.id = p.machine_id
+  LEFT JOIN customers c ON c.id = p.customer_id`
 
 export function createProcessRepository(db) {
   return {
@@ -30,9 +32,20 @@ export function createProcessRepository(db) {
         await connection.beginTransaction()
         const [machines] = await connection.execute('SELECT id FROM machines WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [values.machineId])
         if (!machines[0]) throw Object.assign(new Error('Please select an available machine.'), { status: 400, fields: { machineId: 'process.error.machine' } })
+        let existingCustomerId = null
         if (editing) {
-          const [rows] = await connection.execute('SELECT id FROM processes WHERE id = ? FOR UPDATE', [id])
+          const [rows] = await connection.execute('SELECT id, customer_id FROM processes WHERE id = ? FOR UPDATE', [id])
           if (!rows[0]) throw Object.assign(new Error('Process not found.'), { status: 404 })
+          existingCustomerId = rows[0].customer_id
+        }
+        if (values.customerId) {
+          const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])
+          const customer = customers[0]
+          if (!customer || (existingCustomerId !== values.customerId && (customer.status !== 'enable' || customer.deleted_at))) {
+            throw Object.assign(new Error('Please select an enabled customer.'), { status: 400, fields: { customerId: 'process.error.customer' } })
+          }
+        }
+        if (editing) {
           await connection.execute('UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?', [values.machineId, values.rentalDate, values.endDate, id])
         } else {
           await connection.execute('INSERT INTO processes (id, machine_id, rental_date, end_date) VALUES (?, ?, ?, ?)', [id, values.machineId, values.rentalDate, values.endDate])
@@ -40,6 +53,8 @@ export function createProcessRepository(db) {
         if (values.rentalTime !== undefined || values.returnTime !== undefined) {
           await connection.execute('UPDATE processes SET rental_time = ?, return_time = ? WHERE id = ?', [values.rentalTime ?? null, values.returnTime ?? null, id])
         }
+        if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
+        if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
         await connection.commit()
       } catch (error) {
         await connection.rollback()

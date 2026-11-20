@@ -5,6 +5,7 @@ import { PencilIcon, RefreshIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { processApi } from '../../api/processApi'
 import MachineSummary from './MachineSummary'
+import { displayNameOf } from '../../utils/customers'
 
 export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   const { t, lang } = useLanguage()
@@ -21,6 +22,8 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
       <DetailSection icon={RefreshIcon} title={t('nav.process')}>
         <DetailRow label={t('process.machineUnitNo')} value={process.machine.unitNo} copy />
         <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy />
+        <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />
+        <DetailRow label={t('process.price')} value={process.price == null ? '' : process.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })} />
         <DetailRow label={t('process.rentalDate')} value={process.rentalDate} />
         <DetailRow label={t('process.rentalTime')} value={process.rentalTime} />
         <DetailRow label={t('process.endDate')} value={process.endDate} />

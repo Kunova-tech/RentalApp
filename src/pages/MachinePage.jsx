@@ -10,6 +10,7 @@ import StatusToggle from '../components/StatusToggle'
 import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { machineApi } from '../api/machineApi'
+import { machineMoney } from '../utils/machines'
 import { useTableState } from '../hooks/useTableState'
 import '../styles/MachinePage.css'
 import AddMachinePanel from './machine/AddMachinePanel'
@@ -150,6 +151,7 @@ export default function MachinePage() {
     { key: 'typeLabel', label: t('machine.col.type'), sortable: true, priority: 'p2', render: (m) => <Clip text={m.typeLabel} /> },
     { key: 'brand', label: t('machine.col.brand'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.brand} /> },
     { key: 'model', label: t('machine.col.model'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.model} /> },
+    { key: 'pricePerMonth', label: t('machine.col.pricePerMonth'), sortable: true, render: (m) => m.pricePerMonth == null ? '—' : `RM ${machineMoney.format(m.pricePerMonth)}` },
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
     {
       key: 'condition', label: t('machine.col.condition'), priority: 'p2',

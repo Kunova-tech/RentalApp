@@ -8,7 +8,7 @@ import { machineId, validateMachine } from '../src/validators/machineValidator.j
 import { machineChanged, machineProblem, machineValues } from '../../src/utils/machines.js'
 import { machineApi } from '../../src/api/machineApi.js'
 
-const machine = { supplier: "Chan's Machinery", condition: 'new', cost: 75000, type: 'genset', brand: 'Denyo', model: 'DCA-200', frpValue: null, tesNo: 'TES0001', unitNo: 'TES-G45-001', engineNo: '', serialNo: '' }
+const machine = { supplier: "Chan's Machinery", condition: 'new', cost: 75000, type: 'genset', brand: 'Denyo', model: 'DCA-200', frpValue: null, tesNo: 'TES0001', unitNo: 'TES-G45-001', engineNo: '', serialNo: '', pricePerMonth: null }
 const row = (values = machine) => ({ id: 1, ...Object.fromEntries(Object.entries(MACHINE_COLUMNS).map(([field, column]) => [column, values[field]])) })
 
 function fixture(t, steps) {
@@ -34,7 +34,7 @@ function fixture(t, steps) {
 
 test('machine validation trims text, converts money and preserves empty optional fields', () => {
   assert.deepEqual(validateMachine({ ...machine, supplier: '  Supplier  ', cost: '75,000.00', frpValue: '' }),
-    ['Supplier', 'new', 75000, 'genset', 'Denyo', 'DCA-200', null, 'TES0001', 'TES-G45-001', '', ''])
+    ['Supplier', 'new', 75000, 'genset', 'Denyo', 'DCA-200', null, 'TES0001', 'TES-G45-001', '', '', null])
   assert.equal(validateMachine({ ...machine, cost: 0, frpValue: 0 })[2], 0)
   assert.equal(validateMachine({ ...machine, cost: 9999999999.99 })[2], 9999999999.99)
   assert.equal(machineJson({ ...row(), cost: '75000.00', frp_value: '25000.00' }).frpValue, 25000)
@@ -66,14 +66,14 @@ test('editing ignores amount formatting and whitespace, detects changes and igno
 })
 
 test('machine API creates, lists, reads, updates, patches condition, deletes and restores', async (t) => {
-  const edited = { ...machine, model: 'Updated', frpValue: 25000 }
+  const edited = { ...machine, model: 'Updated', frpValue: 25000, pricePerMonth: 1200.50 }
   const used = { ...edited, condition: 'used' }
   const request = fixture(t, [
-    { sql: /^INSERT INTO machines \(supplier, machine_condition, cost, machine_type, brand, model, frp_value, tes_no, unit_no, engine_no, serial_no\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?\)$/, params: validateMachine(machine), result: { insertId: 1 } },
+    { sql: /^INSERT INTO machines \(supplier, machine_condition, cost, machine_type, brand, model, frp_value, tes_no, unit_no, engine_no, serial_no, price_per_month\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?\)$/, params: validateMachine(machine), result: { insertId: 1 } },
     { sql: /^SELECT \* FROM machines WHERE id = \?$/, params: [1], result: [row()] },
     { sql: /^SELECT \* FROM machines WHERE deleted_at IS NULL ORDER BY id DESC$/, result: [row()] },
     { sql: /^SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [row()] },
-    { sql: /^UPDATE machines SET supplier = \?, machine_condition = \?, cost = \?, machine_type = \?, brand = \?, model = \?, frp_value = \?, tes_no = \?, unit_no = \?, engine_no = \?, serial_no = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateMachine(edited), 1], result: { affectedRows: 1 } },
+    { sql: /^UPDATE machines SET supplier = \?, machine_condition = \?, cost = \?, machine_type = \?, brand = \?, model = \?, frp_value = \?, tes_no = \?, unit_no = \?, engine_no = \?, serial_no = \?, price_per_month = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateMachine(edited), 1], result: { affectedRows: 1 } },
     { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(edited)] },
     { sql: /^UPDATE machines SET machine_condition = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['used', 1], result: { affectedRows: 1 } },
     { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
@@ -85,7 +85,9 @@ test('machine API creates, lists, reads, updates, patches condition, deletes and
   assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: 'M-1001', status: 'enable', ...machine } } })
   assert.equal((await request('')).body.data.length, 1)
   assert.equal((await request('/M-1001')).body.data.unitNo, machine.unitNo)
-  assert.equal((await request('/M-1001', 'PUT', edited)).body.data.model, 'Updated')
+  const updated = await request('/M-1001', 'PUT', edited)
+  assert.equal(updated.body.data.model, 'Updated')
+  assert.equal(updated.body.data.pricePerMonth, 1200.50)
   const patched = await request('/M-1001/condition', 'PATCH', { condition: 'used', model: 'Ignored' })
   assert.deepEqual(patched.body.data, { id: 'M-1001', status: 'enable', ...used })
   assert.equal((await request('/M-1001', 'DELETE')).status, 204)
@@ -121,7 +123,7 @@ test('machine status rejects invalid values and missing or deleted records', asy
 
 test('machine status migration adds the default once and preserves existing records', async () => {
   const { initializeMachineSchema } = await import('../src/database/machineSchema.js')
-  let columns = [{ Field: 'id' }]
+  let columns = [{ Field: 'id' }, { Field: 'price_per_month' }]
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns]
@@ -215,4 +217,33 @@ test('machine API client sends correct methods and preserves field errors for fo
   await assert.rejects(machineApi.create(machine), (error) => error.status === 409 && error.fields.unitNo.key === 'machineError.unitNoConflict')
   mock.mock.mockImplementation(async () => { throw new TypeError('Failed to fetch') })
   await assert.rejects(machineApi.list(), /Failed to fetch/)
+})
+
+
+test('monthly machine price accepts optional, zero and formatted amounts and rejects invalid money', () => {
+  for (const [input, expected] of [[undefined, null], [null, null], ['', null], [0, 0], ['1,250.50', 1250.5]]) {
+    const values = validateMachine({ ...machine, pricePerMonth: input })
+    assert.equal(values.at(-1), expected)
+    assert.equal(machineJson({ ...row(), price_per_month: expected }).pricePerMonth, expected)
+  }
+  for (const pricePerMonth of [-1, 'abc', 1.001, true, 10000000000]) {
+    assert.throws(() => validateMachine({ ...machine, pricePerMonth }), (error) => error.status === 400)
+  }
+})
+
+test('monthly machine price migration adds a nullable decimal column only once', async () => {
+  const { initializeMachineSchema } = await import('../src/database/machineSchema.js')
+  const columns = [{ Field: 'status' }]
+  const alterations = []
+  const db = { async execute(sql) {
+    if (sql.startsWith('SHOW COLUMNS')) return [columns]
+    if (sql.startsWith('ALTER TABLE')) {
+      alterations.push(sql)
+      columns.push({ Field: 'price_per_month' })
+    }
+    return [[]]
+  } }
+  await initializeMachineSchema(db)
+  await initializeMachineSchema(db)
+  assert.deepEqual(alterations, ['ALTER TABLE machines ADD COLUMN price_per_month DECIMAL(12,2) NULL'])
 })
