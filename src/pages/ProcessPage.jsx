@@ -1,17 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import ConfirmDialog from '../components/ConfirmDialog'
 import TableCard from '../components/TableCard'
 import DataTable from '../components/DataTable'
 import { Clip } from '../components/TableCells'
 import RowActions from '../components/RowActions'
 import Toast from '../components/Toast'
-import { EyeIcon, PencilIcon, RefreshIcon } from '../components/icons'
+import { EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../components/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTableState } from '../hooks/useTableState'
 import { processApi } from '../api/processApi'
 import ProcessFormPanel from './process/ProcessFormPanel'
 import ProcessDetailsPanel from './process/ProcessDetailsPanel'
 
-const SEARCH_FIELDS = ['id', 'machineId', 'machineLabel', 'rentalDate', 'endDate']
+const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
@@ -21,21 +22,49 @@ export default function ProcessPage() {
   const [form, setForm] = useState(null)
   const [viewing, setViewing] = useState(null)
   const [toast, setToast] = useState('')
+  const [deleting, setDeleting] = useState(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
+  const mutation = useRef(false)
+  const deleteProcess = async () => {
+    if (!deleting || mutation.current) return
+    mutation.current = true
+    setDeletingBusy(true)
+    try {
+      await processApi.remove(deleting.id)
+      setProcesses((list) => list.filter((row) => row.id !== deleting.id))
+      if (viewing === deleting.id) setViewing(null)
+      if (form?.process?.id === deleting.id) setForm(null)
+      setDeleting(null)
+      setToast(t('process.deleted'))
+    } catch {
+      setToast(t('process.error.delete'))
+    } finally {
+      mutation.current = false
+      setDeletingBusy(false)
+    }
+  }
   useEffect(() => {
     const controller = new AbortController()
     processApi.list(controller.signal).then(setProcesses).catch((failure) => { if (!controller.signal.aborted) setError(failure.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [retry])
-  const rows = processes.map((row) => ({ ...row, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
+  const rows = processes.map((row) => ({ ...row, unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
   const columns = [
-    { key: 'machineId', label: t('process.machine'), sortable: true, render: (row) => <><Clip text={row.machineId} /><div className="sub"><Clip text={`${row.machine.tesNo} / ${row.machine.unitNo}`} /></div></> },
-    { key: 'rentalDate', label: t('process.rentalDate'), sortable: true },
-    { key: 'endDate', label: t('process.endDate'), sortable: true },
-    { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => new Date(row.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') },
+    { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
+    { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
+    { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={`${row.rentalDate}${row.rentalTime ? `T${row.rentalTime}` : ''}`} title={`${t('process.rentalTime')}: ${row.rentalTime || '—'}`}>{row.rentalDate}</time> },
+    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => <time dateTime={`${row.endDate}${row.returnTime ? `T${row.returnTime}` : ''}`} title={`${t('process.returnTime')}: ${row.returnTime || '—'}`}>{row.endDate}</time> },
+    { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
+      const date = new Date(row.createdAt)
+      if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
+      const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
+      return <time dateTime={row.createdAt} title={date.toLocaleTimeString(locale)}>{date.toLocaleDateString(locale)}</time>
+    } },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.machine.unitNo} actions={[
       { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
       { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
+      { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
     ]} /> },
   ]
   return <>
@@ -51,6 +80,12 @@ export default function ProcessPage() {
       setToast(t('process.saved'))
     }} />}
     {viewing && <ProcessDetailsPanel key={viewing} id={viewing} onClose={() => setViewing(null)} onEdit={(row) => { setViewing(null); setForm({ process: row }) }} />}
+    <ConfirmDialog open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+      title={t('process.deleteTitle')} text={t('process.deleteText')}
+      keepLabel={t('form.cancel')} confirmLabel={deletingBusy ? t('process.deleting') : t('row.delete')}
+      busy={deletingBusy} onKeep={() => setDeleting(null)} onConfirm={deleteProcess}>
+      {deleting && <><div>{deleting.machine.unitNo} · {deleting.machine.tesNo}</div><div className="sub">{deleting.rentalDate} – {deleting.endDate}</div></>}
+    </ConfirmDialog>
     <Toast message={toast} onDone={() => setToast('')} />
   </>
 }

@@ -10,6 +10,10 @@ export function createProcessService(repository) {
   }
   return {
     get,
+    async remove(id) {
+      if (!await repository.remove(id)) throw Object.assign(new Error('Process not found.'), { status: 404 })
+      return { id }
+    },
     async list() { return (await repository.list()).map(processJson) },
     async create(body) {
       const values = validateProcess(body)

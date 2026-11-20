@@ -4,9 +4,30 @@ import test from 'node:test'
 import { createApp } from '../src/app.js'
 import { validateProcess } from '../src/validators/processValidator.js'
 import { initializeProcessSchema } from '../src/database/processSchema.js'
+import { createProcessRepository } from '../src/repositories/processRepository.js'
+import { processJson } from '../src/models/processModel.js'
 
 const input = { machineId: 'M-1001', rentalDate: '2026-11-19', endDate: '2026-11-20' }
 const id = '00000000-0000-4000-8000-000000000001'
+test('process times validate ordering and persist with the rental record', async () => {
+  const values = { ...input, rentalTime: '09:30', returnTime: '17:00' }
+  assert.equal(validateProcess(values).rentalTime, '09:30')
+  for (const invalid of [
+    { ...values, rentalTime: '24:00' },
+    { ...values, returnTime: '' },
+    { ...values, endDate: values.rentalDate, returnTime: '09:00' },
+  ]) assert.throws(() => validateProcess(invalid), { status: 400 })
+  const queries = []
+  const connection = {
+    beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
+    execute: async (sql, params) => { queries.push({ sql, params }); return [[{ id: 1 }]] },
+  }
+  await createProcessRepository({ getConnection: async () => connection }).save(id, validateProcess(values))
+  assert.deepEqual(queries.find(({ sql }) => sql.startsWith('UPDATE processes SET rental_time')).params, ['09:30', '17:00', id])
+  const result = processJson({ id: 1, rental_time: '09:30:00', return_time: '17:00:00' })
+  assert.equal(result.rentalTime, '09:30')
+  assert.equal(result.returnTime, '17:00')
+})
 function fixture({ missingMachine = false, missingProcess = false } = {}) {
   let row = { id: 1, process_id: id, rental_date: input.rentalDate, end_date: input.endDate, process_created_at: '2026-11-19T09:00:00.000Z', tes_no: 'TES0001', unit_no: 'UNIT001' }
   const events = []
@@ -36,12 +57,19 @@ function fixture({ missingMachine = false, missingProcess = false } = {}) {
   }
   const db = {
     getConnection: async () => connection,
-    execute: async (sql) => {
+    execute: async (sql, params) => {
+      if (sql.startsWith('DELETE')) {
+        assert.equal(sql, 'DELETE FROM processes WHERE id = ?')
+        assert.deepEqual(params, [id])
+        const affectedRows = missingProcess || !row ? 0 : 1
+        row = undefined
+        return [{ affectedRows }]
+      }
       assert.match(sql, /FROM processes p JOIN machines m ON m.id = p.machine_id/)
       assert.match(sql, /DATE_FORMAT/)
       // Historical records remain readable after a machine is soft deleted.
       assert.ok(!sql.includes('deleted_at IS NULL'))
-      return [missingProcess ? [] : [row]]
+      return [missingProcess || !row ? [] : [row]]
     },
   }
   const app = createApp(db, { authenticate: async () => ({ role: 'employee' }) })
@@ -99,16 +127,28 @@ test('invalid process requests stop before SQL and the schema enforces machine r
   const { request, events } = fixture()
   assert.equal((await request('/invalid')).status, 400)
   assert.equal((await request('', 'POST', {})).status, 400)
-  assert.equal((await request(`/${id}`, 'DELETE')).status, 405)
+  assert.equal((await request(`/${id}`, 'PATCH')).status, 405)
+  assert.equal((await request('/invalid', 'DELETE')).status, 400)
   assert.deepEqual(events, [])
   let schema
   await initializeProcessSchema({ execute: async (sql) => {
-    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'end_date' }]]
+    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'end_date' }, { Field: 'rental_time' }, { Field: 'return_time' }]]
     schema = sql
     return [[]]
   } })
   assert.match(schema, /id CHAR\(36\) NOT NULL PRIMARY KEY/)
   assert.match(schema, /FOREIGN KEY \(machine_id\) REFERENCES machines\(id\) ON DELETE RESTRICT/)
+})
+
+test('process deletion removes the rental record and returns 404 for missing records', async () => {
+  const { request } = fixture()
+  const result = await request(`/${id}`, 'DELETE')
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body.data, { id })
+  assert.deepEqual((await request()).body.data, [])
+  assert.equal((await request(`/${id}`)).status, 404)
+  assert.equal((await request(`/${id}`, 'DELETE')).status, 404)
+  assert.equal((await fixture({ missingProcess: true }).request(`/${id}`, 'DELETE')).status, 404)
 })
 
 test('process startup migrates legacy return dates and leaves current tables unchanged', async () => {
@@ -119,7 +159,7 @@ test('process startup migrates legacy return dates and leaves current tables unc
   ]) {
     const alterations = []
     await initializeProcessSchema({ execute: async (sql) => {
-      if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
+      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'rental_time', 'return_time'].map((Field) => ({ Field }))]
       if (sql.startsWith('ALTER TABLE')) alterations.push(sql)
       return [[]]
     } })

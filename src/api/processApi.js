@@ -12,4 +12,5 @@ export const processApi = {
   get: (id) => request(`/${encodeURIComponent(id)}`),
   create: (body) => request('', { method: 'POST', body }),
   update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  remove: (id) => request(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

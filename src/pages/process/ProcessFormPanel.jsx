@@ -11,7 +11,7 @@ import MachineSummary from './MachineSummary'
 
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const { t } = useLanguage()
-  const initial = { machineId: process?.machineId ?? '', rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '' }
+  const initial = { machineId: process?.machineId ?? '', rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '', rentalTime: process?.rentalTime ?? '', returnTime: process?.returnTime ?? '' }
   const [values, setValues] = useState(initial)
   const [machines, setMachines] = useState([])
   const [loading, setLoading] = useState(true)
@@ -62,15 +62,20 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
         <p className="form-section__note">{t('process.autoFields')}</p>
         {error && <p role="alert">{error}</p>}
         {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="btn" onClick={() => { setLoading(true); setLoadError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>}
-        <FormField ref={firstField} id="process-machineId" label={t('process.machine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError)} error={fields.machineId ? t(fields.machineId) : ''}>
-          <option value="">{t(loading ? 'process.loadingMachines' : 'process.selectMachine')}</option>
-          {process && !machines.some((row) => row.id === process.machineId) && <option value={process.machineId} disabled>{process.machine?.unitNo} — {t('process.unavailable')}</option>}
-          {machines.map((row) => <option key={row.id} value={row.id}>{row.tesNo} / {row.unitNo} — {row.brand} {row.model}</option>)}
-        </FormField>
+
         <div className="form-grid form-grid--2">
-          <FormField id="process-rentalDate" label={t('process.rentalDate')} type="date" required min="1000-01-01" max="9999-12-31" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
+          <FormField ref={firstField} id="process-rentalDate" label={t('process.rentalDate')} type="date" required min="1000-01-01" max="9999-12-31" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
           <FormField id="process-endDate" label={t('process.endDate')} type="date" required min={values.rentalDate || '1000-01-01'} max="9999-12-31" value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
         </div>
+        <div className="form-grid form-grid--2">
+          <FormField id="process-rentalTime" label={t('process.rentalTime')} type="time" required value={values.rentalTime} onChange={change('rentalTime')} disabled={busy} error={fields.rentalTime ? t(fields.rentalTime) : ''} />
+          <FormField id="process-returnTime" label={t('process.returnTime')} type="time" required value={values.returnTime} onChange={change('returnTime')} disabled={busy} error={fields.returnTime ? t(fields.returnTime) : ''} />
+        </div>
+        <FormField id="process-machineId" label={t('process.selectMachine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError)} error={fields.machineId ? t(fields.machineId) : ''}>
+          <option value="">{t(loading ? 'process.loadingMachines' : 'process.selectMachine')}</option>
+          {process && !machines.some((row) => row.id === process.machineId) && <option value={process.machineId} disabled>{process.machine?.unitNo} - {t('process.unavailable')}</option>}
+          {machines.map((row) => <option key={row.id} value={row.id}>{row.unitNo} / {row.tesNo} - {row.brand} {row.model}</option>)}
+        </FormField>
       </section>
       <MachineSummary machine={machine} />
     </form>

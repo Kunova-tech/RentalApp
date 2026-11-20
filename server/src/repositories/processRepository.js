@@ -1,11 +1,16 @@
 const SELECT = `SELECT m.*, p.id AS process_id,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
+  p.rental_time, p.return_time,
   p.created_at AS process_created_at
   FROM processes p JOIN machines m ON m.id = p.machine_id`
 
 export function createProcessRepository(db) {
   return {
+    async remove(id) {
+      const [result] = await db.execute('DELETE FROM processes WHERE id = ?', [id])
+      return result.affectedRows > 0
+    },
     async list() {
       const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, p.id DESC`)
       return rows
@@ -26,6 +31,9 @@ export function createProcessRepository(db) {
           await connection.execute('UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?', [values.machineId, values.rentalDate, values.endDate, id])
         } else {
           await connection.execute('INSERT INTO processes (id, machine_id, rental_date, end_date) VALUES (?, ?, ?, ?)', [id, values.machineId, values.rentalDate, values.endDate])
+        }
+        if (values.rentalTime !== undefined || values.returnTime !== undefined) {
+          await connection.execute('UPDATE processes SET rental_time = ?, return_time = ? WHERE id = ?', [values.rentalTime ?? null, values.returnTime ?? null, id])
         }
         await connection.commit()
       } catch (error) {

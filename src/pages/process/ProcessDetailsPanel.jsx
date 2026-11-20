@@ -20,9 +20,12 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
     {error ? <div role="alert"><p>{error}</p><button className="btn" type="button" onClick={() => { setError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div> : !process ? <p role="status">{t('process.loading')}</p> : <>
       <DetailSection icon={RefreshIcon} title={t('nav.process')}>
         <DetailRow label="UUID" value={process.id} copy />
-        <DetailRow label={t('process.machine')} value={process.machineId} copy />
+        <DetailRow label={t('process.machineUnitNo')} value={process.machine.unitNo} copy />
+        <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy />
         <DetailRow label={t('process.rentalDate')} value={process.rentalDate} />
+        <DetailRow label={t('process.rentalTime')} value={process.rentalTime} />
         <DetailRow label={t('process.endDate')} value={process.endDate} />
+        <DetailRow label={t('process.returnTime')} value={process.returnTime} />
         <DetailRow label={t('customer.col.createdAt')} value={new Date(process.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />
       </DetailSection>
       <MachineSummary machine={process.machine} />

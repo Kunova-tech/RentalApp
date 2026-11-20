@@ -14,6 +14,7 @@ export function createProcessRoutes(service) {
     const id = processId(match[1])
     if (req.method === 'GET') json(res, 200, { data: await service.get(id) })
     else if (req.method === 'PUT') json(res, 200, { data: await service.update(id, await readJson(req)) })
+    else if (req.method === 'DELETE') json(res, 200, { data: await service.remove(id) })
     else json(res, 405, { error: 'Method not allowed.' })
     return true
   }

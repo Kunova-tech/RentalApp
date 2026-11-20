@@ -21,4 +21,7 @@ export async function initializeProcessSchema(db) {
       await db.execute('ALTER TABLE processes ADD COLUMN end_date DATE NULL')
     }
   }
+  for (const column of ['rental_time', 'return_time']) {
+    if (!existing.has(column)) await db.execute(`ALTER TABLE processes ADD COLUMN ${column} TIME NULL`)
+  }
 }
