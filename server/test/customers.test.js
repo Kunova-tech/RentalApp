@@ -176,7 +176,7 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
       for (const match of sql.matchAll(/ADD COLUMN (\w+)/g)) columns.push(match[1])
     }
     return [[]]
-  }, end: async () => {} }
+  }, on() {}, end: async () => {} }
   await openDatabase({}, () => pool)
   await openDatabase({}, () => pool)
   assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 1)
@@ -187,7 +187,7 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
 test('database rejects invalid configuration and closes failed connections', async () => {
   assert.throws(() => getDatabaseConfig({ DB_PORT: 'abc' }))
   let closed = false
-  await assert.rejects(openDatabase({}, () => ({ execute: async () => { throw new Error('offline') }, end: async () => { closed = true } })))
+  await assert.rejects(openDatabase({}, () => ({ on() {}, execute: async () => { throw new Error('offline') }, end: async () => { closed = true } })))
   assert.ok(closed)
 })
 

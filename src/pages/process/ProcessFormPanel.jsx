@@ -59,7 +59,6 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   }}>
     <form id="process-form" onSubmit={submit} noValidate>
       <section className="form-section form-grid">
-        <p className="form-section__note">{t('process.autoFields')}</p>
         {error && <p role="alert">{error}</p>}
         {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="btn" onClick={() => { setLoading(true); setLoadError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>}
 

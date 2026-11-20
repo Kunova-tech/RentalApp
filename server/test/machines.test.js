@@ -142,6 +142,7 @@ test('TES number suggestions account for reserved identifiers from deleted machi
 test('database setup creates machine table with decimal money and unique identifiers', async () => {
   const queries = []
   await openDatabase({}, () => ({
+    on() {},
     execute: async (sql) => { queries.push(sql); return [[]] }, end: async () => {},
   }))
   const schema = queries.find((sql) => sql.includes('CREATE TABLE IF NOT EXISTS machines'))
