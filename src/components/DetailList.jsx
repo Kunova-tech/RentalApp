@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import CopyButton from './CopyButton'
 import { AlertIcon } from './icons'
-import '../css/Details.css'
+import '../styles/Details.css'
 
 // Read-only details shown in groups, e.g. in a "View" side panel.
 //   <DetailSection icon={UserIcon} tone="blue" title="Customer Details">
@@ -24,11 +24,11 @@ export function DetailSection({ icon: Icon, tone = 'blue', title, children }) {
 
 // One label + value line; empty values show "—". copy adds a copy button
 // (copyLabel names it when the label alone is ambiguous, e.g. two phone numbers).
-export function DetailRow({ label, value, copy = false, copyLabel = label }) {
+export function DetailRow({ label, value, copy = false, copyLabel = label, multiline = false }) {
   return (
     <div className="detail-row">
       <dt>{label}</dt>
-      <dd>{value || <span className="detail-row__empty">—</span>}</dd>
+      <dd className={multiline ? 'detail-value--multiline' : undefined}>{value || <span className="detail-row__empty">-</span>}</dd>
       <span className="detail-row__extra">{copy && value && <CopyButton value={value} label={copyLabel} />}</span>
     </div>
   )
@@ -41,8 +41,9 @@ export function DetailNote({ children }) {
 
 // The same line in edit mode: the value becomes a text box in the same place.
 // changed: shown in blue once it differs from what was saved; error: shown under the box.
-export const DetailInput = forwardRef(function DetailInput({ id, label, changed, error, ...inputProps }, ref) {
+export const DetailInput = forwardRef(function DetailInput({ id, label, changed, error, multiline = false, type = 'text', ...inputProps }, ref) {
   const errorId = error ? `${id}-error` : undefined
+  const Control = multiline ? 'textarea' : 'input'
   return (
     <div
       className={`detail-row detail-row--edit${changed ? ' detail-row--changed' : ''}${error ? ' detail-row--invalid' : ''}`}
@@ -51,12 +52,13 @@ export const DetailInput = forwardRef(function DetailInput({ id, label, changed,
         <label htmlFor={id}>{label}</label>
       </dt>
       <dd>
-        <input
+        <Control
           ref={ref}
           id={id}
           className="detail-input"
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={errorId}
+          {...(multiline ? { rows: 3 } : { type })}
           {...inputProps}
         />
         {error && (

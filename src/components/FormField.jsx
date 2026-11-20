@@ -1,6 +1,7 @@
 import { forwardRef } from 'react'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { AlertIcon } from './icons'
+import Dropdown from './Dropdown'
 
 // Labelled text field with optional hint and an error message underneath.
 // The error replaces the hint and is linked for screen readers.
@@ -8,7 +9,7 @@ import { AlertIcon } from './icons'
 // children: <option>s turn the field into a dropdown.
 // keepHint: still show the hint under an error (when the hint helps fix it).
 const FormField = forwardRef(function FormField(
-  { id, label, optional = false, hint, error, keepHint = false, prefix, children, className = '', ...inputProps },
+  { id, label, optional = false, hint, error, keepHint = false, prefix, children, multiline = false, className = '', ...inputProps },
   ref,
 ) {
   const { t } = useLanguage()
@@ -28,9 +29,11 @@ const FormField = forwardRef(function FormField(
         {optional && <span className="form-field__optional">{t('form.optional')}</span>}
       </label>
       {children ? (
-        <select ref={ref} id={id} className="form-field__select" {...controlProps}>
+        <Dropdown ref={ref} id={id} className="form-field__select" {...controlProps}>
           {children}
-        </select>
+        </Dropdown>
+      ) : multiline ? (
+        <textarea ref={ref} id={id} rows={3} {...controlProps} />
       ) : prefix ? (
         <div className="form-field__affix">
           <span aria-hidden="true">{prefix}</span>

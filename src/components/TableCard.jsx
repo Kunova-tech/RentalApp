@@ -1,9 +1,9 @@
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { FilterIcon, PlusIcon, SearchIcon } from './icons'
 import SearchBox from './SearchBox'
 import TableFooter from './TableFooter'
 import TableState from './TableState'
-import '../css/Table.css'
+import '../styles/Table.css'
 
 // The glass card every list page uses: toolbar on top (search, filter pills,
 // count, main button), then the table and its footer — or a message when
@@ -29,18 +29,26 @@ export default function TableCard({
   empty,
   filterEmpty,
   children,
+  loading = false,
+  loadingText,
+  loadError = '',
+  onRetry,
 }) {
   const { t } = useLanguage()
 
   const addButton = addLabel && (
-    <button type="button" className="btn btn--primary" onClick={onAdd}>
+    <button type="button" className="btn btn--primary" onClick={onAdd} disabled={loading || Boolean(loadError)}>
       <PlusIcon width={18} height={18} />
       <span className="btn__label">{addLabel}</span>
     </button>
   )
 
   let body
-  if (table.total === 0) {
+  if (loading) {
+    body = <div role="status"><TableState title={loadingText || t('customer.loading')} /></div>
+  } else if (loadError) {
+    body = <div role="alert"><TableState title={loadError} action={<button type="button" className="btn" onClick={onRetry}>{t('customer.retry')}</button>} /></div>
+  } else if (table.total === 0) {
     body = <TableState icon={empty.icon} title={empty.title} text={empty.text} action={addButton} />
   } else if (table.list.length === 0 && table.filtering) {
     body = (

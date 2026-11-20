@@ -1,5 +1,5 @@
-import { useLanguage } from '../js/context'
-import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '../js/tableUtils'
+import { useLanguage } from '../contexts/LanguageContext'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '../hooks/useTableState'
 import PageSizeSelect from './PageSizeSelect'
 import Pagination from './Pagination'
 

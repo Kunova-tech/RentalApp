@@ -1,6 +1,8 @@
 # RentalApp
 
-Battery rental app — frontend only (React + JavaScript, built with Vite).
+Battery rental app with a React + JavaScript frontend (Vite) and a local Node.js + MySQL backend.
+
+Backend setup and API examples: [server/README.md](server/README.md).
 
 ## Run locally
 
@@ -8,6 +10,26 @@ Battery rental app — frontend only (React + JavaScript, built with Vite).
 npm install
 npm run dev
 ```
+
+## Frontend structure
+
+Frontend code lives in `src/`. `App.jsx` defines routes and `main.jsx` starts React.
+
+| Folder | Contents |
+| --- | --- |
+| `api/` | HTTP clients such as `customerApi.js` |
+| `demodata/` | Customer and machine demo records |
+| `pages/` | Route pages such as Customer, Machine and Login |
+| `layouts/` | Shared page layouts |
+| `components/` | Reusable UI; `customer/` and `machine/` contain their specific panels |
+| `hooks/` | Table state, action columns and media query hooks |
+| `contexts/` | Language context and provider |
+| `i18n/` | English and Chinese translations |
+| `constants/` | Navigation items and machine type options |
+| `utils/` | Customer display helpers and validation rules shared with the backend |
+| `styles/` | CSS stylesheets |
+
+Demo records are kept separate from API clients. Customer and Machine pages read and write the API; demo records remain available for UI testing. Machine type options belong in `constants/machineTypes.js` so forms do not depend on demo records.
 
 ## Deploy (GitHub → EC2)
 

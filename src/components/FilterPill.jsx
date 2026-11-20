@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { CheckIcon, ChevronDownIcon, CloseIcon } from './icons'
-import '../css/Filter.css'
+import '../styles/Filter.css'
 
 // One filter as a pill button ("Type ▾"). Opens a small list where several
 // options can be ticked; once something is chosen the pill turns blue,

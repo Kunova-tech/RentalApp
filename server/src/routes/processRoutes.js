@@ -1,0 +1,26 @@
+import { json, readJson } from '../utils/http.js'
+import { processId } from '../validators/processValidator.js'
+
+export function createProcessRoutes(service) {
+  return async (req, res, path) => {
+    if (path === '/api/processes') {
+      if (req.method === 'GET') json(res, 200, { data: await service.list() })
+      else if (req.method === 'POST') json(res, 201, { data: await service.create(await readJson(req)) })
+      else json(res, 405, { error: 'Method not allowed.' })
+      return true
+    }
+    const match = path.match(/^\/api\/processes\/([^/]+)(\/status)?$/)
+    if (!match) return false
+    const id = processId(match[1])
+    if (match[2]) {
+      if (req.method === 'PATCH') json(res, 200, { data: await service.changeStatus(id, await readJson(req)) })
+      else json(res, 405, { error: 'Method not allowed.' })
+      return true
+    }
+    if (req.method === 'GET') json(res, 200, { data: await service.get(id) })
+    else if (req.method === 'PUT') json(res, 200, { data: await service.update(id, await readJson(req)) })
+    else if (req.method === 'DELETE') json(res, 200, { data: await service.remove(id) })
+    else json(res, 405, { error: 'Method not allowed.' })
+    return true
+  }
+}

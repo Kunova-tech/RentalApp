@@ -1,23 +1,29 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { LanguageProvider } from './components/LanguageProvider'
-import AppLayout from './jsx/AppLayout'
-import { NAV_ITEMS } from './js/navItems'
-import CustomerPage from './jsx/CustomerPage'
-import AgreementPage from './jsx/AgreementPage'
-import Login from './jsx/Login'
-import MachinePage from './jsx/MachinePage'
-import PlaceholderPage from './jsx/PlaceholderPage'
+import { LanguageProvider } from './contexts/LanguageProvider'
+import AppLayout from './layouts/AppLayout'
+import { NAV_ITEMS } from './constants/navItems'
+import CustomerPage from './pages/CustomerPage'
+import AgreementPage from './pages/AgreementPage'
+import Login from './pages/Login'
+import MachinePage from './pages/MachinePage'
+import ProcessPage from './pages/ProcessPage'
+import PlaceholderPage from './pages/PlaceholderPage'
+import EmployeePage from './pages/EmployeePage'
+import { AuthProvider } from './contexts/AuthProvider'
 
 // Pages that are designed so far; the rest show "This page is being designed."
 const PAGES = {
   '/customer': CustomerPage,
   '/machine': MachinePage,
+  '/process': ProcessPage,
+  '/employee': EmployeePage,
   '/agreement': AgreementPage,
 }
 
 function App() {
   return (
     <LanguageProvider>
+      <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -34,6 +40,7 @@ function App() {
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </LanguageProvider>
   )
 }

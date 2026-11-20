@@ -1,4 +1,4 @@
-import '../css/AuroraBackground.css'
+import '../styles/AuroraBackground.css'
 
 // Decorative page background. Pass `fixed` to pin it to the window.
 // Anything passed as children (e.g. floating icons) is drawn on top of it.

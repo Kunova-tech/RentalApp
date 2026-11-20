@@ -1,0 +1,65 @@
+/* Customer-specific bits on top of the shared table look (Table.css) */
+
+.customer-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Customer avatars share the same colour. */
+.customer-cell__avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.customer-cell__avatar,
+.customer-avatar {
+  color: #1f6bff;
+  background: linear-gradient(145deg, #e4eeff, #cfe0ff);
+}
+
+.customer-cell__text {
+  min-width: 0;
+  max-width: 230px;
+}
+
+.customer-cell__text .sub {
+  font-size: 12.5px;
+}
+
+.customer-cell__text .customer-cell__company-number {
+  font-size: 11px;
+}
+
+.customer-cell__name {
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.data-table .phone-col {
+  white-space: nowrap;
+}
+
+.data-table .customer-address-col .cell-clip {
+  max-width: 360px;
+}
+
+.data-table .customer-created-col {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .data-table .phone-col {
+    width: 132px;
+  }
+}

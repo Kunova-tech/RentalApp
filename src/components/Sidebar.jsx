@@ -1,16 +1,18 @@
 import { forwardRef } from 'react'
-import { Link, NavLink } from 'react-router'
+import { NavLink } from 'react-router'
+import { useAuth } from '../contexts/AuthContext'
 import { BoxIcon, ChevronLeftIcon, GlobeIcon, LogoutIcon } from './icons'
-import { useLanguage } from '../js/context'
-import { LANGUAGES } from '../js/translations'
-import { NAV_ITEMS } from '../js/navItems'
-import '../css/Sidebar.css'
+import { useLanguage } from '../contexts/LanguageContext'
+import { LANGUAGES } from '../i18n/translations'
+import { NAV_ITEMS } from '../constants/navItems'
+import '../styles/Sidebar.css'
 
 // Glass sidebar: brand, main menu, language switch, and the signed-in user.
 // Layout state (collapsed / drawer) is owned by AppLayout and applied
 // through classes on the page shell.
 const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate, inert }, ref) {
   const { t, lang, setLang } = useLanguage()
+  const { user, logout } = useAuth()
 
   return (
     <aside ref={ref} id="app-sidebar" className="sidebar" aria-label={t('nav.mainMenu')} inert={inert}>
@@ -36,7 +38,7 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
 
       <div className="sidebar__label">{t('nav.menu')}</div>
       <nav className="sidebar__nav">
-        {NAV_ITEMS.map(({ path, labelKey, Icon }) => (
+        {NAV_ITEMS.filter((item) => !item.superAdminOnly || user?.role === 'super_admin').map(({ path, labelKey, Icon }) => (
           <NavLink
             key={path}
             to={path}
@@ -87,15 +89,15 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
 
       <div className="sidebar__user">
         <span className="sidebar__avatar" aria-hidden="true">
-          {t('user.name').slice(0, 1)}
+          {user?.name.slice(0, 1) || 'R'}
         </span>
         <span className="sidebar__who">
-          <strong>{t('user.name')}</strong>
-          <span>{t('user.role')}</span>
+          <strong>{user?.name || t('brand.name')}</strong>
+          <span>{t(user?.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee')}</span>
         </span>
-        <Link to="/login" className="sidebar__logout" aria-label={t('user.logout')} title={t('user.logout')}>
+        <button type="button" onClick={async () => { try { await logout() } catch { window.alert(t('employee.logoutError')) } }} className="sidebar__logout" aria-label={t('user.logout')} title={t('user.logout')}>
           <LogoutIcon width={20} height={20} />
-        </Link>
+        </button>
       </div>
     </aside>
   )

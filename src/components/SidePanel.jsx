@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useLanguage } from '../js/context'
+import { useLanguage } from '../contexts/LanguageContext'
 import { CloseIcon } from './icons'
-import '../css/SidePanel.css'
+import PanelActions from './PanelActions'
+import '../styles/SidePanel.css'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -20,11 +21,14 @@ export default function SidePanel({
   media,
   onRequestClose,
   footer,
+  actions,
+  primaryActionRef,
   children,
   initialFocusRef,
 }) {
   const { t } = useLanguage()
   const panelRef = useRef(null)
+  const requestClose = () => { if (!actions?.busy) onRequestClose() }
 
   useEffect(() => {
     if (!open) return
@@ -40,7 +44,7 @@ export default function SidePanel({
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation()
-      onRequestClose()
+      requestClose()
       return
     }
     if (e.key !== 'Tab') return
@@ -60,7 +64,7 @@ export default function SidePanel({
 
   return createPortal(
     <>
-      <div className="side-panel__overlay" onClick={onRequestClose} />
+      <div className="side-panel__overlay" onClick={requestClose} />
       <aside
         ref={panelRef}
         className="side-panel"
@@ -80,12 +84,12 @@ export default function SidePanel({
             <h2 id="side-panel-title">{title}</h2>
             {subtitle && <div className="side-panel__subtitle">{subtitle}</div>}
           </div>
-          <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={onRequestClose}>
+          <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={requestClose} disabled={actions?.busy}>
             <CloseIcon width={22} height={22} />
           </button>
         </header>
         <div className="side-panel__body">{children}</div>
-        {footer && <footer className="side-panel__foot">{footer}</footer>}
+        {(actions || footer) && <footer className="side-panel__foot">{actions ? <PanelActions {...actions} primaryActionRef={primaryActionRef} /> : footer}</footer>}
       </aside>
     </>,
     document.body,
