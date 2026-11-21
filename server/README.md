@@ -104,7 +104,7 @@ TES and unit numbers are unique, ignoring case. Deleted machines retain their id
 
 From the RentalApp root, run `npm run dev` in a second terminal. Vite proxies `/api` to `http://127.0.0.1:3001`. Customer and Machine lists and forms now read/write this API. Demo records are preserved for UI testing but are not loaded into these pages. Restart Vite after changing its configuration.
 
-The proxy applies to Vite development. Existing deployment only builds the frontend; deploying this API requires a Node process and reverse proxy. Authentication is not implemented yet, and the API defaults to loopback for local development. Database credentials belong in the backend `.env`, not in React.
+The proxy applies to Vite development. Production uses a Node process behind a reverse proxy; see Deploying to EC2 below. The API defaults to loopback for local development. Database credentials belong in the backend `.env`, not in React.
 
 ## Verify
 
@@ -121,3 +121,54 @@ The login page authenticates against MySQL. There is no public registration or a
 The operator configures `SUPER_ADMIN_USERNAME` and `SUPER_ADMIN_PASSWORD_HASH` in `server/.env`. The hash format is a 16-byte hexadecimal salt, a colon, and a 64-byte scrypt hash. Startup provisions this account only if its username does not exist; it never resets existing passwords. Restart the backend after changing this configuration. Do not commit this file.
 
 Passwords are stored as salted scrypt hashes. Sessions use HttpOnly, SameSite=Strict cookies and hashed tokens in MySQL. Normal sessions last one day; Remember me lasts 30 days. Logout revokes the session. Business APIs require a valid session, while `/api/health` remains public. Employee accounts use UUID IDs; account responses never contain passwords or password hashes.
+
+## Deploying to EC2
+
+`.github/workflows/deploy-backend.yml` runs on every push to `main` that changes `server/`, or by hand from the Actions tab. It runs `npm test`, uploads `server/` (with its packages, without `test/` and `.env`) to `/opt/rental-backend/releases/<time>-<commit>`, points `current` at it, restarts the service and checks `/api/health`. If the health check fails it switches back to the previous release and the run fails. The newest 5 releases are kept. It uses the same `EC2_SSH_KEY` and `AWS_ROLE_ARN` secrets as the frontend deploy.
+
+The workflow stops before uploading anything until the server has this one-time setup (run as an administrator):
+
+1. Node.js 24 or newer, and MySQL with the `rentalapp` database and an account that can create and alter its tables.
+2. The folder, owned by the deploy user:
+
+   ```bash
+   sudo mkdir -p /opt/rental-backend/shared /opt/rental-backend/releases
+   sudo chown -R rentaldeploy: /opt/rental-backend
+   ```
+
+3. `/opt/rental-backend/shared/.env` with the server's settings (same keys as the local `.env` above, `HOST=127.0.0.1`, `PORT=3001`, plus `SUPER_ADMIN_USERNAME` and `SUPER_ADMIN_PASSWORD_HASH`), then `chmod 600` it. Every release links to this file; it is never uploaded from GitHub.
+4. A systemd service at `/etc/systemd/system/rental-backend.service` (use the path from `which node`):
+
+   ```ini
+   [Unit]
+   Description=RentalApp backend
+   After=network.target mysql.service
+
+   [Service]
+   User=rentaldeploy
+   WorkingDirectory=/opt/rental-backend/current
+   ExecStart=/usr/bin/node --env-file-if-exists=.env src/index.js
+   Restart=on-failure
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   Then `sudo systemctl daemon-reload && sudo systemctl enable rental-backend`. It starts after the first deploy creates `current`.
+5. Let the deploy user restart it without a password, in `/etc/sudoers.d/rental-backend` (edit with `sudo visudo -f`; check the paths with `which systemctl journalctl`):
+
+   ```text
+   rentaldeploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart rental-backend, /usr/bin/journalctl -u rental-backend -n 30 --no-pager
+   ```
+
+6. In the web server for the site, send `/api/` to the backend, for example in nginx:
+
+   ```nginx
+   location /api/ {
+     proxy_pass http://127.0.0.1:3001;
+     proxy_set_header Host $host;
+     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   }
+   ```
+
+Repository variables `BACKEND_ROOT`, `BACKEND_SERVICE` and `BACKEND_PORT` override `/opt/rental-backend`, `rental-backend` and `3001`.
