@@ -124,9 +124,9 @@ Passwords are stored as salted scrypt hashes. Sessions use HttpOnly, SameSite=St
 
 ## Deploying to EC2
 
-`.github/workflows/deploy-backend.yml` runs on every push to `main` that changes `server/`, or by hand from the Actions tab. It runs `npm test`, uploads `server/` (with its packages, without `test/` and `.env`) to `/opt/rental-backend/releases/<time>-<commit>`, points `current` at it, restarts the service and checks `/api/health`. If the health check fails it switches back to the previous release and the run fails. The newest 5 releases are kept. It uses the same `EC2_SSH_KEY` and `AWS_ROLE_ARN` secrets as the frontend deploy.
+`.github/workflows/deploy-backend.yml` runs on every push to `main` that changes `server/`, or by hand from the Actions tab. It runs `npm test`, uploads `server/` (with its packages, without `test/`, `deploy/` and `.env`) plus the shared `src/utils/` and `src/constants/machineTypes.js` to `/opt/rental-backend/releases/<time>-<commit>`, points `current` at its `server/` folder, restarts the service and checks `/api/health`. If the health check fails it switches back to the previous release and the run fails. The newest 5 releases are kept. It uses the same `EC2_SSH_KEY` and `AWS_ROLE_ARN` secrets as the frontend deploy.
 
-The workflow stops before uploading anything until the server has this one-time setup (run as an administrator):
+The workflow stops before uploading anything until the server has this one-time setup. `server/deploy/setup-server.sh` does steps 2–6 in one go: copy it to the server and run `sudo bash setup-server.sh` (it asks for the database account and the Super Admin password). To do it by hand instead, as an administrator:
 
 1. Node.js 24 or newer, and MySQL with the `rentalapp` database and an account that can create and alter its tables.
 2. The folder, owned by the deploy user:

@@ -8,6 +8,8 @@ name: Deploy backend to EC2
     branches: [main]
     paths:
       - 'server/**'
+      - 'src/utils/**' # validation rules shared with the frontend
+      - 'src/constants/machineTypes.js'
       - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
 
@@ -137,7 +139,9 @@ jobs:
 
       # Each deploy goes into its own folder under releases/, then the
       # "current" link is switched to it, so a failed deploy can go back
-      # to the previous release.
+      # to the previous release. The backend imports the validation rules it
+      # shares with the frontend (src/utils, src/constants/machineTypes.js),
+      # so a release keeps the repository layout and "current" points at its server/.
       - name: Upload new release
         id: upload
         run: |
@@ -145,8 +149,9 @@ jobs:
           RELEASE="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
           RELEASE_DIR="$BACKEND_ROOT/releases/$RELEASE"
           echo "release_dir=$RELEASE_DIR" >> "$GITHUB_OUTPUT"
-          tar -C server --exclude=./test --exclude=./.env -czf - . | ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
-            "set -euo pipefail; mkdir -p '$RELEASE_DIR'; tar -xzf - -C '$RELEASE_DIR'; ln -sfn '$BACKEND_ROOT/shared/.env' '$RELEASE_DIR/.env'"
+          tar --exclude=server/test --exclude=server/deploy --exclude=server/.env \
+            -czf - server src/utils src/constants/machineTypes.js | ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            "set -euo pipefail; mkdir -p '$RELEASE_DIR'; tar -xzf - -C '$RELEASE_DIR'; ln -sfn '$BACKEND_ROOT/shared/.env' '$RELEASE_DIR/server/.env'"
           echo "Uploaded $RELEASE_DIR"
 
       - name: Make the new release live
@@ -171,7 +176,7 @@ jobs:
           }
 
           PREVIOUS=$(readlink current || true)
-          ln -sfn "$RELEASE_DIR" current.tmp
+          ln -sfn "$RELEASE_DIR/server" current.tmp
           mv -Tf current.tmp current
 
           if sudo -n systemctl restart "$SERVICE" && healthy; then
