@@ -12,6 +12,7 @@ import { translations } from '../i18n/translations'
 //   card  – one of the info cards under the heading
 //   info  – the grid next to the charges summary
 // type: text | date | number | money
+// lines: a text field that wraps onto up to this many lines (e.g. the address)
 const DEFAULT_TEMPLATE = [
   {
     id: 'document',
@@ -30,7 +31,7 @@ const DEFAULT_TEMPLATE = [
     fields: [
       { id: 'customer', label: 'Name', type: 'text' },
       { id: 'hirerRegNo', label: 'SSM / NRIC No.', type: 'text' },
-      { id: 'address', label: 'Address', type: 'text' },
+      { id: 'address', label: 'Address', type: 'text', lines: 3 },
     ],
   },
   {
@@ -80,10 +81,21 @@ const TEMPLATE_KEYS = {
   return: 'rentalapp.returnTemplate.v1',
 }
 
+// A layout saved before a built-in field could wrap (e.g. the address) gets the
+// built-in number of lines; anything the user changed is kept
+const DEFAULT_LINES = Object.fromEntries(
+  DEFAULT_TEMPLATE.flatMap((s) => s.fields).filter((f) => f.lines).map((f) => [f.id, f.lines]),
+)
+const withLines = (template) =>
+  template.map((s) => ({
+    ...s,
+    fields: s.fields.map((f) => (f.lines || !DEFAULT_LINES[f.id] ? f : { ...f, lines: DEFAULT_LINES[f.id] })),
+  }))
+
 function readTemplate(kind) {
   try {
     const saved = JSON.parse(localStorage.getItem(TEMPLATE_KEYS[kind]))
-    return Array.isArray(saved) && saved.length ? saved : DEFAULT_TEMPLATE
+    return Array.isArray(saved) && saved.length ? withLines(saved) : DEFAULT_TEMPLATE
   } catch {
     return DEFAULT_TEMPLATE
   }
@@ -243,13 +255,3 @@ export const findMachine = (unit) =>
 
 // Default description: brand + type, e.g. "Denyo Genset" (can be changed per agreement)
 export const defaultTitle = (m) => `${m.brand} ${machineTypeName(m.type)}`
-
-// Logo stand-in: first letters of the first two words, e.g. "HENG WEI …" → "HW"
-export const initialsOf = (name) =>
-  name
-    .split(/\s+/)
-    .filter((w) => /^[A-Za-z]/.test(w))
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
