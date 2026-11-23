@@ -8,8 +8,9 @@ import Dropdown from './Dropdown'
 // prefix: short text inside the box before the value (e.g. "RM").
 // children: <option>s turn the field into a dropdown.
 // keepHint: still show the hint under an error (when the hint helps fix it).
+// action: a small button placed right of the box (e.g. "+" to add a choice).
 const FormField = forwardRef(function FormField(
-  { id, label, optional = false, hint, error, keepHint = false, prefix, children, multiline = false, className = '', ...inputProps },
+  { id, label, optional = false, hint, error, keepHint = false, prefix, children, multiline = false, action, className = '', ...inputProps },
   ref,
 ) {
   const { t } = useLanguage()
@@ -22,25 +23,34 @@ const FormField = forwardRef(function FormField(
     ...inputProps,
   }
 
+  const control = children ? (
+    <Dropdown ref={ref} id={id} className="form-field__select" {...controlProps}>
+      {children}
+    </Dropdown>
+  ) : multiline ? (
+    <textarea ref={ref} id={id} rows={3} {...controlProps} />
+  ) : prefix ? (
+    <div className="form-field__affix">
+      <span aria-hidden="true">{prefix}</span>
+      <input ref={ref} id={id} {...controlProps} />
+    </div>
+  ) : (
+    <input ref={ref} id={id} {...controlProps} />
+  )
+
   return (
     <div className={`form-field${error ? ' form-field--invalid' : ''} ${className}`}>
       <label htmlFor={id}>
         {label}
         {optional && <span className="form-field__optional">{t('form.optional')}</span>}
       </label>
-      {children ? (
-        <Dropdown ref={ref} id={id} className="form-field__select" {...controlProps}>
-          {children}
-        </Dropdown>
-      ) : multiline ? (
-        <textarea ref={ref} id={id} rows={3} {...controlProps} />
-      ) : prefix ? (
-        <div className="form-field__affix">
-          <span aria-hidden="true">{prefix}</span>
-          <input ref={ref} id={id} {...controlProps} />
+      {action ? (
+        <div className="form-field__with-action">
+          {control}
+          {action}
         </div>
       ) : (
-        <input ref={ref} id={id} {...controlProps} />
+        control
       )}
       {error && (
         <div className="form-field__error" id={errorId}>

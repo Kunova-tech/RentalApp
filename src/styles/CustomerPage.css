@@ -34,10 +34,6 @@
   font-size: 12.5px;
 }
 
-.customer-cell__text .customer-cell__company-number {
-  font-size: 11px;
-}
-
 .customer-cell__name {
   font-weight: 600;
   color: var(--text-strong);
@@ -56,6 +52,14 @@
 
 .data-table .customer-created-col {
   white-space: nowrap;
+}
+
+/* Between tablet and phone the table runs out of room: Created at goes first,
+   so the representative's name and phone stay visible without scrolling sideways */
+@media (max-width: 860px) {
+  .data-table .customer-created-col {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {

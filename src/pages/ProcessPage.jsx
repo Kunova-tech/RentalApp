@@ -3,6 +3,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import TableCard from '../components/TableCard'
 import DataTable from '../components/DataTable'
 import { Clip } from '../components/TableCells'
+import HoverTip from '../components/HoverTip'
 import RowActions from '../components/RowActions'
 import Toast from '../components/Toast'
 import StatusToggle from '../components/StatusToggle'
@@ -77,13 +78,13 @@ export default function ProcessPage() {
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
     { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
     { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
-    { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={`${row.rentalDate}${row.rentalTime ? `T${row.rentalTime}` : ''}`} title={`${t('process.rentalTime')}: ${row.rentalTime || '—'}`}>{row.rentalDate}</time> },
-    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => <time dateTime={`${row.endDate}${row.returnTime ? `T${row.returnTime}` : ''}`} title={`${t('process.returnTime')}: ${row.returnTime || '—'}`}>{row.endDate}</time> },
+    { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <HoverTip tip={`${t('process.rentalTime')}: ${row.rentalTime || '—'}`}><time dateTime={`${row.rentalDate}${row.rentalTime ? `T${row.rentalTime}` : ''}`}>{row.rentalDate}</time></HoverTip> },
+    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => <HoverTip tip={`${t('process.returnTime')}: ${row.returnTime || '—'}`}><time dateTime={`${row.endDate}${row.returnTime ? `T${row.returnTime}` : ''}`}>{row.endDate}</time></HoverTip> },
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
       if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
       const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-      return <time dateTime={row.createdAt} title={date.toLocaleTimeString(locale)}>{date.toLocaleDateString(locale)}</time>
+      return <HoverTip tip={date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}><time dateTime={row.createdAt}>{date.toLocaleDateString(locale)}</time></HoverTip>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
       disabled={Boolean(statusBusyId) || deletingBusy} onChange={(status) => changeStatus(row, status)} /> },
