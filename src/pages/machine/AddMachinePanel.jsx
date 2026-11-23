@@ -6,7 +6,6 @@ import SidePanel from '../../components/SidePanel'
 import { AlertIcon, CartIcon, MachineIcon, PlusIcon, WrenchIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { translations } from '../../i18n/translations'
-import { MACHINE_TYPES } from '../../constants/machineTypes'
 import { machineApi } from '../../api/machineApi'
 import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
 import { isCustomType, newCustomType, readCustomTypes, saveCustomTypes } from '../../utils/customMachineTypes'
@@ -26,7 +25,7 @@ function nextTesNo(machines) {
 // A field is checked when you leave it and everything when you press Save.
 // TES No and Unit No must not already belong to another machine.
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const [values, setValues] = useState(() => machineValues(machine))
   // Types added with "+" (kept in this browser for now) and whether that form is open
   const [customTypes, setCustomTypes] = useState(readCustomTypes)
@@ -67,25 +66,29 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
 
   const typeName = (type) => {
     const custom = customTypes.find((c) => c.id === type)
-    return custom ? custom[lang === 'zh' ? 'zh' : 'en'] : t(`machine.type.${type}`)
+    return custom ? custom.en : t(`machine.type.${type}`)
   }
+
+  // The Type list holds only the types added with "+". A machine that already has
+  // one of the old built-in types keeps it (shown in the list so it isn't lost).
+  const typeOptions = [
+    ...(machine?.type && !isCustomType(machine.type) ? [machine.type] : []),
+    ...customTypes.map((c) => c.id),
+  ]
 
   // Every name already in the list, in both languages, so none is added twice
   const typeNames = () => {
     const names = new Set()
-    for (const type of MACHINE_TYPES) {
+    for (const type of typeOptions.filter((x) => !isCustomType(x))) {
       for (const l of ['en', 'zh']) names.add(String(translations[l][`machine.type.${type}`] ?? type).toLowerCase())
     }
-    for (const c of customTypes) {
-      names.add(c.en.toLowerCase())
-      names.add(c.zh.toLowerCase())
-    }
+    for (const c of customTypes) names.add(c.en.toLowerCase())
     return names
   }
 
   // One or more types from the dialog: all join the list, the first is selected
   const addTypes = (list) => {
-    const added = list.map(({ en, zh }) => newCustomType(en, zh))
+    const added = list.map(({ en }) => newCustomType(en))
     const next = [...customTypes, ...added]
     setCustomTypes(next)
     saveCustomTypes(next)
@@ -93,7 +96,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     const first = added[0]
     set('type', first.id)
     setErrors((er) => ({ ...er, type: problemWith('type', first.id) }))
-    const name = lang === 'zh' ? first.zh : first.en
+    const name = first.en
     setTypeAdded(added.length > 1 ? t('machineType.addedMany', { count: added.length, name }) : t('machineType.added', { name }))
     document.getElementById('machine-type')?.focus()
   }
@@ -282,8 +285,8 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
                 ),
               })}
             >
-              <option value="" disabled>{t('machineField.type.ph')}</option>
-              {[...MACHINE_TYPES, ...customTypes.map((c) => c.id)].map((type) => (
+              <option value="" disabled>{t(typeOptions.length ? 'machineField.type.ph' : 'machineType.empty')}</option>
+              {typeOptions.map((type) => (
                 <option key={type} value={type}>{typeName(type)}</option>
               ))}
             </FormField>

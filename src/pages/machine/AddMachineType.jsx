@@ -5,18 +5,17 @@ import { useLanguage } from '../../contexts/LanguageContext'
 
 const MAX_ROWS = 10
 let nextRowId = 1
-const newRow = () => ({ id: nextRowId++, en: '', zh: '' })
+const newRow = () => ({ id: nextRowId++, en: '' })
 
 // Small dialog opened by the "+" next to Type, to add one or more machine types at
-// once. Each row is an English and a Chinese name side by side (each shown in that
-// language's screens); "Add type" under the rows adds another row. Empty rows are
-// skipped; a half-filled row, or a name already in the list or typed twice, is
-// pointed out. The page behind dims like the app's confirm dialog. Enter saves,
+// once. Each row is one English name (shown in both languages); "Add type" under
+// the rows adds another row. Empty rows are skipped; a name already in the list
+// or typed twice is pointed out. The page behind dims like the app's confirm dialog. Enter saves,
 // Escape or Cancel closes, and focus stays inside.
 export default function AddMachineType({ existingNames, onAdd, onCancel }) {
   const { t } = useLanguage()
   const [rows, setRows] = useState(() => [newRow()])
-  const [errors, setErrors] = useState({}) // "<row id>-en" / "<row id>-zh" → message
+  const [errors, setErrors] = useState({}) // "<row id>-en" → message
   const boxRef = useRef(null)
   const focusNext = useRef('')
 
@@ -50,13 +49,13 @@ export default function AddMachineType({ existingNames, onAdd, onCancel }) {
   const submit = () => {
     const found = {}
     const seen = new Set()
-    const filled = rows.filter((r) => r.en.trim() || r.zh.trim())
+    const filled = rows.filter((r) => r.en.trim())
     const check = filled.length ? filled : rows.slice(0, 1)
     for (const row of check) {
-      for (const lang of ['en', 'zh']) {
+      for (const lang of ['en']) {
         const v = row[lang].trim()
         const key = `${row.id}-${lang}`
-        if (!v) found[key] = t(lang === 'en' ? 'machineType.errorEn' : 'machineType.errorZh')
+        if (!v) found[key] = t('machineType.errorEn')
         else if (existingNames.has(v.toLowerCase())) found[key] = t('machineType.taken')
         else if (seen.has(v.toLowerCase())) found[key] = t('machineType.twice')
         seen.add(v.toLowerCase())
@@ -69,7 +68,7 @@ export default function AddMachineType({ existingNames, onAdd, onCancel }) {
       document.getElementById(`machine-type-${id}-${lang}`)?.focus()
       return
     }
-    onAdd(filled.map((r) => ({ en: r.en.trim(), zh: r.zh.trim() })))
+    onAdd(filled.map((r) => ({ en: r.en.trim() })))
   }
 
   const onKeyDown = (e) => {
@@ -89,12 +88,12 @@ export default function AddMachineType({ existingNames, onAdd, onCancel }) {
     }
   }
 
-  const count = rows.filter((r) => r.en.trim() || r.zh.trim()).length
+  const count = rows.filter((r) => r.en.trim()).length
 
   const input = (row, index, lang) => {
     const key = `${row.id}-${lang}`
     const id = inputId(row, lang)
-    const label = t(lang === 'en' ? 'machineType.nameEn' : 'machineType.nameZh')
+    const label = t('machineType.nameEn')
     return (
       <div className={`form-field type-dialog__cell${errors[key] ? ' form-field--invalid' : ''}`}>
         <input
@@ -102,7 +101,7 @@ export default function AddMachineType({ existingNames, onAdd, onCancel }) {
           aria-label={rows.length > 1 ? t('machineType.rowLabel', { name: label, n: index + 1 }) : label}
           aria-invalid={errors[key] ? 'true' : undefined}
           aria-describedby={errors[key] ? `${id}-error` : undefined}
-          placeholder={t(lang === 'en' ? 'machineType.nameEn.ph' : 'machineType.nameZh.ph')}
+          placeholder={t('machineType.nameEn.ph')}
           value={row[lang]}
           maxLength={40}
           autoComplete="off"
@@ -128,7 +127,7 @@ export default function AddMachineType({ existingNames, onAdd, onCancel }) {
       aria-describedby="machine-type-note"
       onKeyDown={onKeyDown}
     >
-      <div className={`confirm-dialog__box type-dialog${rows.length > 1 ? ' type-dialog--many' : ''}`} ref={boxRef}>
+      <div className={`confirm-dialog__box type-dialog type-dialog--single${rows.length > 1 ? ' type-dialog--many' : ''}`} ref={boxRef}>
         <div className="type-dialog__head">
           <span className="type-dialog__icon" aria-hidden="true">
             <TagIcon width={20} height={20} />
@@ -141,13 +140,11 @@ export default function AddMachineType({ existingNames, onAdd, onCancel }) {
 
         <div className="type-dialog__cols" aria-hidden="true">
           <span>{t('machineType.nameEn')}</span>
-          <span>{t('machineType.nameZh')}</span>
         </div>
         <div className="type-dialog__rows">
           {rows.map((row, i) => (
             <div key={row.id} className="type-dialog__row">
               {input(row, i, 'en')}
-              {input(row, i, 'zh')}
               {rows.length > 1 && (
                 <button
                   type="button"

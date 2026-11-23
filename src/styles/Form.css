@@ -352,6 +352,21 @@
   outline-offset: 1px;
 }
 
+/* One name per row: a narrower dialog with a single column */
+.confirm-dialog__box.type-dialog--single {
+  max-width: 440px;
+}
+
+.type-dialog--single .type-dialog__cols,
+.type-dialog--single .type-dialog__row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.type-dialog--single.type-dialog--many .type-dialog__cols,
+.type-dialog--single.type-dialog--many .type-dialog__row {
+  grid-template-columns: minmax(0, 1fr) 36px;
+}
+
 /* "+ Add type": a dashed box under the rows that adds another row */
 .type-dialog__add {
   width: 100%;
