@@ -5,6 +5,10 @@ export const translations = {
     'process.customer': 'Customer',
     'process.selectCustomer': 'Select customer',
     'process.price': 'Price',
+
+    'process.price.calculation': 'Full months from the rental date use the monthly rent; remaining days use the actual days in each calendar month. Both dates are included. Changing machine or dates recalculates the editable total.',
+
+    'process.price.noMonthlyRate': 'Select a machine with a monthly price to calculate the total automatically, or enter a price manually.',
     'process.error.price': 'Enter a price from 0 to 9,999,999,999.99 with up to 2 decimal places.',
     'process.error.customer': 'Please select an enabled customer.',
     'process.error.loadOptions': 'Unable to load machines or customers. Please try again.',
@@ -197,6 +201,18 @@ export const translations = {
     'machine.col.model': 'Model',
     'machine.col.cost': 'Cost (RM)',
 
+    "machine.availability": "Availability",
+
+    "machine.availability.in_stock": "In Stock",
+
+    "machine.availability.rented_out": "Rented out",
+
+    "machine.availability.pending": "Pending",
+
+    "machine.availability.broken": "Broken",
+
+    "machine.availability.auto": "Automatic (repaired)",
+
     'machine.col.pricePerMonth': 'Price per Month (RM)',
     'machine.col.tesNo': 'TES No',
     'machine.col.unitNo': 'Unit No',
@@ -371,6 +387,10 @@ export const translations = {
     'process.customer': '客户',
     'process.selectCustomer': '选择客户',
     'process.price': '价格',
+
+    'process.price.calculation': '从租借日起满一个月按月租收费；剩余天数按当月实际天数计算，包含租借日及归还日。更换机器或日期会重新计算，金额可手动修改。',
+
+    'process.price.noMonthlyRate': '选择已设置每月租金的机器即可自动计算，也可手动填写价格。',
     'process.error.price': '请输入 0 至 9,999,999,999.99 的价格，最多两位小数。',
     'process.error.customer': '请选择已启用的客户。',
     'process.error.loadOptions': '无法加载机器或客户，请重试。',
@@ -562,6 +582,18 @@ export const translations = {
     'machine.col.brand': '品牌',
     'machine.col.model': '型号',
     'machine.col.cost': '成本 (RM)',
+
+    "machine.availability": "可用状态",
+
+    "machine.availability.in_stock": "In Stock",
+
+    "machine.availability.rented_out": "Rented out",
+
+    "machine.availability.pending": "Pending",
+
+    "machine.availability.broken": "Broken",
+
+    "machine.availability.auto": "自动判断（已修复）",
 
     'machine.col.pricePerMonth': '每月租金 (RM)',
     'machine.col.tesNo': 'TES 编号',

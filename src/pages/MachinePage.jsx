@@ -50,6 +50,13 @@ export default function MachinePage() {
     return () => controller.abort()
   }, [reload])
 
+  useEffect(() => {
+    const refresh = () => setReload((n) => n + 1)
+    const timer = setInterval(refresh, 60000)
+    window.addEventListener('focus', refresh)
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
+
   // The "just added" highlight fades after a few seconds
   useEffect(() => {
     if (!newId) return
@@ -157,6 +164,11 @@ export default function MachinePage() {
       key: 'condition', label: t('machine.col.condition'), priority: 'p2',
       render: (m) => <span className={`badge badge--dot ${m.condition === 'new' ? 'badge--green' : 'badge--blue'}`}>{t(`machine.condition.${m.condition}`)}</span>,
     },
+    { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
+      const availability = m.availability || 'in_stock'
+      const tone = { in_stock: 'green', rented_out: 'blue', pending: 'grey', broken: 'orange' }[availability] || 'grey'
+      return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
+    } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
       disabled={Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
     useActionColumn((m) => m.unitNo, {

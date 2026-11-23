@@ -10,6 +10,7 @@ export async function initializeMachineSchema(db) {
       model VARCHAR(120) NOT NULL,
       frp_value DECIMAL(12,2) NULL,
       price_per_month DECIMAL(12,2) NULL,
+      is_broken BOOLEAN NOT NULL DEFAULT FALSE,
       tes_no VARCHAR(80) NOT NULL,
       unit_no VARCHAR(120) NOT NULL,
       engine_no VARCHAR(120) NOT NULL DEFAULT '',
@@ -22,6 +23,9 @@ export async function initializeMachineSchema(db) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
   const [columns] = await db.execute('SHOW COLUMNS FROM machines')
+  if (!columns.some((column) => column.Field === 'is_broken')) {
+    await db.execute('ALTER TABLE machines ADD COLUMN is_broken BOOLEAN NOT NULL DEFAULT FALSE')
+  }
   if (!columns.some((column) => column.Field === 'price_per_month')) {
     await db.execute('ALTER TABLE machines ADD COLUMN price_per_month DECIMAL(12,2) NULL')
   }

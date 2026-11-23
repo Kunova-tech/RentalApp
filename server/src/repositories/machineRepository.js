@@ -1,17 +1,31 @@
 import { MACHINE_COLUMNS } from '../models/machineModel.js'
 
+// Rental dates are inclusive and interpreted in Malaysia's calendar timezone.
+const TODAY = 'DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))'
+const SELECT = `SELECT machines.*, CASE
+  WHEN machines.is_broken = 1 THEN 'broken'
+  WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
+    AND p.status = 'enable' AND p.rental_date <= ${TODAY} AND p.end_date >= ${TODAY}) THEN 'rented_out'
+  WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
+    AND p.status = 'enable' AND p.rental_date > ${TODAY}) THEN 'pending'
+  ELSE 'in_stock' END AS availability FROM machines`
+
 export function createMachineRepository(db) {
   return {
+    async changeBroken(id, broken) {
+      const [result] = await db.execute('UPDATE machines SET is_broken = ? WHERE id = ? AND deleted_at IS NULL', [broken, id])
+      return result.affectedRows
+    },
     async changeStatus(id, status) {
       const [result] = await db.execute('UPDATE machines SET status = ? WHERE id = ? AND deleted_at IS NULL', [status, id])
       return result.affectedRows
     },
     async list() {
-      const [rows] = await db.execute('SELECT * FROM machines WHERE deleted_at IS NULL ORDER BY id DESC')
+      const [rows] = await db.execute(`${SELECT} WHERE deleted_at IS NULL ORDER BY id DESC`)
       return rows
     },
     async find(id, activeOnly = true) {
-      const [rows] = await db.execute(`SELECT * FROM machines WHERE id = ?${activeOnly ? ' AND deleted_at IS NULL' : ''}`, [id])
+      const [rows] = await db.execute(`${SELECT} WHERE id = ?${activeOnly ? ' AND deleted_at IS NULL' : ''}`, [id])
       return rows[0]
     },
     async listTesNumbers() {

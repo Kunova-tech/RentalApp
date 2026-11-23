@@ -8,7 +8,7 @@ import { machineApi } from '../../api/machineApi'
 import { customerApi } from '../../api/customerApi'
 import { displayNameOf } from '../../utils/customers'
 import { processApi } from '../../api/processApi'
-import { processErrors } from '../../utils/processes'
+import { processErrors, rentalPrice } from '../../utils/processes'
 import MachineSummary from './MachineSummary'
 
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
@@ -38,7 +38,15 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   }, [retry, t])
   const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
   const change = (key) => (event) => {
-    setValues((current) => ({ ...current, [key]: event.target.value }))
+    const value = event.target.value
+    setValues((current) => {
+      const next = { ...current, [key]: value }
+      if (['machineId', 'rentalDate', 'endDate'].includes(key)) {
+        const selected = machines.find((row) => row.id === next.machineId) || (process?.machineId === next.machineId ? process.machine : null)
+        next.price = rentalPrice(selected?.pricePerMonth, next.rentalDate, next.endDate) ?? ''
+      }
+      return next
+    })
     setFields({})
   }
   const submit = async (event) => {
@@ -90,6 +98,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
           {customers.map((row) => <option key={row.id} value={row.id}>{displayNameOf(row)}{row.companyNo ? ` / ${row.companyNo}` : ''}</option>)}
         </FormField>
         <FormField id="process-price" label={t('process.price')} optional prefix="RM" type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01"
+          hint={t(machine?.pricePerMonth == null ? 'process.price.noMonthlyRate' : 'process.price.calculation')}
           placeholder="0.00" value={values.price} onChange={change('price')} disabled={busy} error={fields.price ? t(fields.price) : ''} />
       </section>
       <MachineSummary machine={machine} />

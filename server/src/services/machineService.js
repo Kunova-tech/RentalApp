@@ -10,6 +10,11 @@ export function createMachineService(repository) {
     return machineJson(row)
   }
   return {
+    async changeBroken(id, body) {
+      if (typeof body?.broken !== 'boolean') throw Object.assign(new Error('Broken must be true or false.'), { status: 400 })
+      if (!await repository.changeBroken(id, body.broken)) throw notFound()
+      return get(id)
+    },
     async list() { return (await repository.list()).map(machineJson) },
     get,
     async changeStatus(id, body) {
