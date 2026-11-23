@@ -28,6 +28,8 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         <DetailRow label={t('process.rentalTime')} value={process.rentalTime} />
         <DetailRow label={t('process.endDate')} value={process.endDate} />
         <DetailRow label={t('process.returnTime')} value={process.returnTime} />
+        <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
+        {process.returnedAt && <DetailRow label={t('process.returnedAt')} value={new Date(process.returnedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />}
         <DetailRow label={t('customer.col.createdAt')} value={new Date(process.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />
       </DetailSection>
       <MachineSummary machine={process.machine} />

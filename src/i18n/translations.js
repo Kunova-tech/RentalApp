@@ -2,6 +2,15 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'process.returnStatus': 'Return Status',
+    'process.confirmReturn': 'Confirm return',
+    'process.returned': 'Returned',
+    'process.notReturned': 'Not returned',
+    'process.returnedAt': 'Actual return time',
+    'process.returnText': 'Confirm that the machine has been physically returned? The expected return date alone does not release the machine.',
+    'process.returning': 'Confirming…',
+    'process.returnSaved': 'Machine return confirmed.',
+    'process.error.return': 'Unable to confirm return. Only enabled rentals that have started can be returned. Refresh and try again.',
     'process.customer': 'Customer',
     'process.selectCustomer': 'Select customer',
     'process.price': 'Price',
@@ -388,6 +397,15 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'process.returnStatus': '归还状态',
+    'process.confirmReturn': '确认归还',
+    'process.returned': '已归还',
+    'process.notReturned': '未归还',
+    'process.returnedAt': '实际归还时间',
+    'process.returnText': '确认机器已经实际归还？仅填写预计归还日期不会释放机器。',
+    'process.returning': '确认中…',
+    'process.returnSaved': '已确认机器归还。',
+    'process.error.return': '无法确认归还。只有已启用且租期已开始的记录可以归还，请刷新后重试。',
     'process.customer': '客户',
     'process.selectCustomer': '选择客户',
     'process.price': '价格',

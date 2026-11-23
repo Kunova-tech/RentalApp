@@ -5,13 +5,21 @@ const SELECT = `SELECT m.*, p.id AS process_id,
   p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
-  p.rental_time, p.return_time,
+  p.rental_time, p.return_time, p.returned_at,
   p.created_at AS process_created_at
   FROM processes p JOIN machines m ON m.id = p.machine_id
   LEFT JOIN customers c ON c.id = p.customer_id`
 
 export function createProcessRepository(db) {
   return {
+    async confirmReturn(id) {
+      const [result] = await db.execute(`UPDATE processes SET
+        end_date = CASE WHEN returned_at IS NULL THEN DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR)) ELSE end_date END,
+        returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3))
+        WHERE id = ? AND status = 'enable'
+        AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))`, [id])
+      return result.affectedRows
+    },
     async changeStatus(id, status) {
       const [result] = await db.execute('UPDATE processes SET status = ? WHERE id = ?', [status, id])
       return result.affectedRows
@@ -45,6 +53,7 @@ export function createProcessRepository(db) {
           DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
           rental_time AS rentalTime, return_time AS returnTime
           FROM processes WHERE machine_id = ? AND status = 'enable' AND id <> ?
+          AND returned_at IS NULL
           AND rental_date <= COALESCE(?, '9999-12-31') AND (end_date IS NULL OR end_date >= ?) FOR UPDATE`,
         [values.machineId, id, values.endDate, values.rentalDate])
         if (bookings.some((rental) => rentalPeriodsOverlap(values, rental))) {

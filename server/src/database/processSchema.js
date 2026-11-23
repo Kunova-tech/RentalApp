@@ -6,6 +6,7 @@ export async function initializeProcessSchema(db) {
     price DECIMAL(12,2) NULL,
     rental_date DATE NOT NULL,
     end_date DATE NULL,
+    returned_at TIMESTAMP(3) NULL DEFAULT NULL,
     status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable',
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     CONSTRAINT processes_machine_fk FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE RESTRICT,
@@ -16,6 +17,7 @@ export async function initializeProcessSchema(db) {
   // CREATE TABLE IF NOT EXISTS does not update an already-created table.
   const [columns] = await db.execute('SHOW COLUMNS FROM processes')
   const existing = new Set(columns.map((column) => column.Field))
+  if (!existing.has('returned_at')) await db.execute('ALTER TABLE processes ADD COLUMN returned_at TIMESTAMP(3) NULL DEFAULT NULL')
   if (!existing.has('customer_id')) await db.execute('ALTER TABLE processes ADD COLUMN customer_id CHAR(36) NULL, ADD CONSTRAINT processes_customer_fk FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT')
   if (!existing.has('price')) await db.execute('ALTER TABLE processes ADD COLUMN price DECIMAL(12,2) NULL')
   if (!existing.has('status')) await db.execute("ALTER TABLE processes ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")

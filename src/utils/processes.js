@@ -11,7 +11,7 @@ export function rentalPeriodsOverlap(first, second) {
 }
 
 export function machineHasRentalConflict(machineId, values, processes, excludeId) {
-  return processes.some((rental) => rental.id !== excludeId && rental.status !== 'disable' &&
+  return processes.some((rental) => rental.id !== excludeId && rental.status !== 'disable' && !rental.returnedAt &&
     rental.machineId === machineId && rentalPeriodsOverlap(values, rental))
 }
 
