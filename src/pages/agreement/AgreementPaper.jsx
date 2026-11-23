@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../components/icons'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../../components/icons'
 import {
   defaultTitle,
   findMachine,
@@ -7,9 +7,9 @@ import {
   machineTypeName,
   tidyMoney,
   toNumber,
-} from '../js/agreementTemplate'
-import { useLanguage } from '../contexts/LanguageContext'
-import { DEMO_MACHINES } from '../demodata/demoMachines'
+} from '../../js/agreementTemplate'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { DEMO_MACHINES } from '../../demodata/demoMachines'
 
 // The agreement in the "Modern clean" layout, filled in directly on the page.
 // Words printed on the agreement stay in English (it is printed for the hirer);

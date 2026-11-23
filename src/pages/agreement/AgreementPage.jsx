@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import Toast from '../components/Toast'
-import { CheckIcon, PrinterIcon, SlidersIcon } from '../components/icons'
+import Toast from '../../components/Toast'
+import { CheckIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
   DEMO_RETURN_VALUES,
   DEMO_VALUES,
@@ -9,9 +9,9 @@ import {
   findMachine,
   useAgreementHeader,
   useAgreementTemplate,
-} from '../js/agreementTemplate'
-import { useLanguage } from '../contexts/LanguageContext'
-import '../styles/AgreementPage.css'
+} from '../../js/agreementTemplate'
+import { useLanguage } from '../../contexts/LanguageContext'
+import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
 
 let nextItemId = 1
