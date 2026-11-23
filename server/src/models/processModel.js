@@ -12,6 +12,7 @@ export function processJson(row) {
     customer: row.customer_id ? { id: row.customer_id, name: row.customer_name ?? '', company: row.customer_company ?? '' } : null,
     rentalDate: row.rental_date,
     endDate: row.end_date,
+    returnedAt: row.returned_at instanceof Date ? row.returned_at.toISOString() : row.returned_at ?? null,
     rentalTime: row.rental_time?.slice(0, 5) ?? '',
     returnTime: row.return_time?.slice(0, 5) ?? '',
     createdAt: row.process_created_at instanceof Date ? row.process_created_at.toISOString() : row.process_created_at,

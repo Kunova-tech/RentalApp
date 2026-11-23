@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { accountApi } from '../api/accountApi'
-import { useAuth } from '../contexts/AuthContext'
+import { accountApi } from '../../api/accountApi'
+import { useAuth } from '../../contexts/AuthContext'
 import { useNavigate } from 'react-router'
-import AuroraBackground from '../components/AuroraBackground'
-import LanguageSwitch from '../components/LanguageSwitch'
+import AuroraBackground from '../../components/AuroraBackground'
+import LanguageSwitch from '../../components/LanguageSwitch'
 import {
   ArrowRightIcon,
   BatteryIcon,
@@ -19,9 +19,9 @@ import {
   UserIcon,
   UsersIcon,
   ZapIcon,
-} from '../components/icons'
-import { useLanguage } from '../contexts/LanguageContext'
-import '../styles/Login.css'
+} from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import '../../styles/Login.css'
 
 // Glass icons floating around the card (positions live in Login.css)
 const CHIPS = [BatteryIcon, ChartIcon, FileCheckIcon, CalendarIcon, UsersIcon, RefreshIcon, BoxIcon, ZapIcon]

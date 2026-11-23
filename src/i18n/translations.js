@@ -2,9 +2,54 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'report.eyebrow': 'Rental records',
+    'report.title': 'Rental Activity Report',
+    'report.description': 'Review original rental records and their value. Deleted processes remain here for reference.',
+    'report.summary': 'Report overview',
+    'report.totalRecords': 'Total records',
+    'report.activeRecords': 'Active records',
+    'report.deletedRecords': 'Deleted records',
+    'report.recordedAmount': 'Recorded rental amount',
+    'report.amountNote': 'Excludes deleted records and entries without a price',
+    'report.currentView': 'Based on the current search and filters',
+    'report.recordedOn': 'Recorded on',
+    'report.machine': 'Machine details',
+    'report.rentalPeriod': 'Rental period',
+    'report.rentalAmount': 'Rental amount',
+    'report.originalBooking': 'As recorded at creation',
+    'report.openEnded': 'Open-ended',
+    'report.loading': 'Loading reports…',
+    'report.search': 'Search machine or customer…',
+    'report.count': '{count} records',
+    'report.empty': 'No records',
+    'report.emptyText': 'Creating a process automatically adds its original details here.',
+    'report.recordStatus': 'Record Status',
+    'report.recordActive': 'Active',
+    'report.recordDeleted': 'Deleted',
+    'report.deleteTitle': 'Delete linked process?',
+    'report.deleteText': 'The process will be removed. This report will retain its original details and appear in red.',
+    'report.deleted': 'Process deleted. The report has been retained.',
+    'report.error.delete': 'Unable to delete the process. Please try again.',
+    'process.returnStatus': 'Return Status',
+    'process.confirmReturn': 'Confirm return',
+    'process.returned': 'Returned',
+    'process.notReturned': 'Not returned',
+    'process.returnedAt': 'Actual return time',
+    'process.returnText': 'Confirm that the machine has been physically returned? The expected return date alone does not release the machine.',
+    'process.returning': 'Confirming…',
+    'process.returnSaved': 'Machine return confirmed.',
+    'process.error.return': 'Unable to confirm return. Only enabled rentals that have started can be returned. Refresh and try again.',
     'process.customer': 'Customer',
     'process.selectCustomer': 'Select customer',
     'process.price': 'Price',
+
+    'process.error.machineConflict': 'This machine has not been returned yet. Please choose another machine.',
+
+    'process.machineBooked': 'Not returned',
+
+    'process.price.calculation': 'Full months from the rental date use the monthly rent; remaining days use the actual days in each calendar month. Both dates are included. Changing machine or dates recalculates the editable total.',
+
+    'process.price.noMonthlyRate': 'Select a machine with a monthly price to calculate the total automatically, or enter a price manually.',
     'process.error.price': 'Enter a price from 0 to 9,999,999,999.99 with up to 2 decimal places.',
     'process.error.customer': 'Please select an enabled customer.',
     'process.error.loadOptions': 'Unable to load machines or customers. Please try again.',
@@ -197,6 +242,18 @@ export const translations = {
     'machine.col.model': 'Model',
     'machine.col.cost': 'Cost (RM)',
 
+    "machine.availability": "Availability",
+
+    "machine.availability.in_stock": "In Stock",
+
+    "machine.availability.rented_out": "Rented out",
+
+    "machine.availability.pending": "Pending",
+
+    "machine.availability.broken": "Broken",
+
+    "machine.availability.auto": "Automatic (repaired)",
+
     'machine.col.pricePerMonth': 'Price per Month (RM)',
     'machine.col.tesNo': 'TES No',
     'machine.col.unitNo': 'Unit No',
@@ -388,9 +445,54 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'report.eyebrow': '租借记录',
+    'report.title': '租借记录报表',
+    'report.description': '查看原始租借记录与金额。已删除的 Process 仍保留在此供查阅。',
+    'report.summary': '报表概览',
+    'report.totalRecords': '记录总数',
+    'report.activeRecords': '有效记录',
+    'report.deletedRecords': '已删除记录',
+    'report.recordedAmount': '记录租借总额',
+    'report.amountNote': '不包含已删除或未填写金额的记录',
+    'report.currentView': '按当前搜索与筛选结果统计',
+    'report.recordedOn': '记录时间',
+    'report.machine': '机器资料',
+    'report.rentalPeriod': '租借期间',
+    'report.rentalAmount': '租借金额',
+    'report.originalBooking': '创建时的原始资料',
+    'report.openEnded': '未定归还日期',
+    'report.loading': '正在加载记录…',
+    'report.search': '搜索机器或客户…',
+    'report.count': '{count} 条记录',
+    'report.empty': '暂无记录',
+    'report.emptyText': '创建 Process 后，这里会自动保留创建时的资料。',
+    'report.recordStatus': '记录状态',
+    'report.recordActive': '有效',
+    'report.recordDeleted': '已删除',
+    'report.deleteTitle': '删除关联的 Process？',
+    'report.deleteText': 'Process 将被移除，Report 会保留原始资料，并以红色文字显示。',
+    'report.deleted': 'Process 已删除，Report 记录已保留。',
+    'report.error.delete': '无法删除 Process，请重试。',
+    'process.returnStatus': '归还状态',
+    'process.confirmReturn': '确认归还',
+    'process.returned': '已归还',
+    'process.notReturned': '未归还',
+    'process.returnedAt': '实际归还时间',
+    'process.returnText': '确认机器已经实际归还？仅填写预计归还日期不会释放机器。',
+    'process.returning': '确认中…',
+    'process.returnSaved': '已确认机器归还。',
+    'process.error.return': '无法确认归还。只有已启用且租期已开始的记录可以归还，请刷新后重试。',
     'process.customer': '客户',
     'process.selectCustomer': '选择客户',
     'process.price': '价格',
+
+    'process.error.machineConflict': '这台机器尚未归还，请选择其他机器。',
+
+    'process.machineBooked': '尚未归还',
+
+    'process.price.calculation': '从租借日起满一个月按月租收费；剩余天数按当月实际天数计算，包含租借日及归还日。更换机器或日期会重新计算，金额可手动修改。',
+
+    'process.price.noMonthlyRate': '选择已设置每月租金的机器即可自动计算，也可手动填写价格。',
     'process.error.price': '请输入 0 至 9,999,999,999.99 的价格，最多两位小数。',
     'process.error.customer': '请选择已启用的客户。',
     'process.error.loadOptions': '无法加载机器或客户，请重试。',
@@ -582,6 +684,18 @@ export const translations = {
     'machine.col.brand': '品牌',
     'machine.col.model': '型号',
     'machine.col.cost': '成本 (RM)',
+
+    "machine.availability": "可用状态",
+
+    "machine.availability.in_stock": "In Stock",
+
+    "machine.availability.rented_out": "Rented out",
+
+    "machine.availability.pending": "Pending",
+
+    "machine.availability.broken": "Broken",
+
+    "machine.availability.auto": "自动判断（已修复）",
 
     'machine.col.pricePerMonth': '每月租金 (RM)',
     'machine.col.tesNo': 'TES 编号',

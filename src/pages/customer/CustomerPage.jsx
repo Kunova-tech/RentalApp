@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
-import DataTable from '../components/DataTable'
-import FilterPill from '../components/FilterPill'
-import { Clip } from '../components/TableCells'
-import HoverTip from '../components/HoverTip'
-import TableCard from '../components/TableCard'
-import useActionColumn from '../hooks/useActionColumn'
-import Toast from '../components/Toast'
-import StatusToggle from '../components/StatusToggle'
-import { MapPinIcon, TrashIcon, UsersIcon } from '../components/icons'
-import { useLanguage } from '../contexts/LanguageContext'
-import { displayNameOf, initials, withDerived } from '../utils/customers'
-import { customerApi } from '../api/customerApi'
-import { useTableState } from '../hooks/useTableState'
-import '../styles/CustomerPage.css'
-import AddCustomerPanel from './customer/AddCustomerPanel'
-import CustomerDetailsPanel from './customer/CustomerDetailsPanel'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import DataTable from '../../components/DataTable'
+import FilterPill from '../../components/FilterPill'
+import { Clip } from '../../components/TableCells'
+import HoverTip from '../../components/HoverTip'
+import TableCard from '../../components/TableCard'
+import useActionColumn from '../../hooks/useActionColumn'
+import Toast from '../../components/Toast'
+import StatusToggle from '../../components/StatusToggle'
+import { MapPinIcon, TrashIcon, UsersIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { displayNameOf, initials, withDerived } from '../../utils/customers'
+import { customerApi } from '../../api/customerApi'
+import { useTableState } from '../../hooks/useTableState'
+import '../../styles/CustomerPage.css'
+import AddCustomerPanel from './AddCustomerPanel'
+import CustomerDetailsPanel from './CustomerDetailsPanel'
 
 const SEARCH_FIELDS = ['name', 'id', 'phone', 'place', 'company', 'companyNo', 'rep', 'repPhone', 'companyLocation', 'location']
 const FILTER_KEYS = ['state']
@@ -53,11 +53,14 @@ export default function CustomerPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    customerApi.list(controller.signal)
-      .then((list) => { if (!controller.signal.aborted) setCustomers(list) })
-      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      customerApi.list(controller.signal)
+        .then((list) => { if (!controller.signal.aborted) setCustomers(list) })
+        .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [reload])
 
   // The "just added" highlight fades after a few seconds

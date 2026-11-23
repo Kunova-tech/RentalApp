@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
-import { accountApi } from '../api/accountApi'
-import { useAuth } from '../contexts/AuthContext'
-import { useLanguage } from '../contexts/LanguageContext'
-import { useTableState } from '../hooks/useTableState'
-import TableCard from '../components/TableCard'
-import DataTable from '../components/DataTable'
-import { Clip } from '../components/TableCells'
-import HoverTip from '../components/HoverTip'
-import { EyeIcon, PencilIcon, TrashIcon, UsersIcon } from '../components/icons'
-import RowActions from '../components/RowActions'
-import Toast from '../components/Toast'
-import StatusToggle from '../components/StatusToggle'
-import AddEmployeePanel from './employee/AddEmployeePanel'
-import EmployeeDetailsPanel from './employee/EmployeeDetailsPanel'
-import ConfirmDialog from '../components/ConfirmDialog'
-import '../styles/Form.css'
+import { accountApi } from '../../api/accountApi'
+import { useAuth } from '../../contexts/AuthContext'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { useTableState } from '../../hooks/useTableState'
+import TableCard from '../../components/TableCard'
+import DataTable from '../../components/DataTable'
+import { Clip } from '../../components/TableCells'
+import HoverTip from '../../components/HoverTip'
+import { EyeIcon, PencilIcon, TrashIcon, UsersIcon } from '../../components/icons'
+import RowActions from '../../components/RowActions'
+import Toast from '../../components/Toast'
+import StatusToggle from '../../components/StatusToggle'
+import AddEmployeePanel from './AddEmployeePanel'
+import EmployeeDetailsPanel from './EmployeeDetailsPanel'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import '../../styles/Form.css'
 
 const SEARCH_FIELDS = ['name', 'username']
 export default function EmployeePage() {
@@ -45,8 +45,11 @@ export default function EmployeePage() {
   useEffect(() => {
     if (user?.role !== 'super_admin') return
     let active = true
-    accountApi.list().then((rows) => { if (active) setEmployees(rows) }).catch((e) => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      accountApi.list().then((rows) => { if (active) setEmployees(rows) }).catch((e) => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); active = false }
   }, [reload, user?.id, user?.role])
   const table = useTableState({ rows: employees, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
   const removeEmployee = async () => {

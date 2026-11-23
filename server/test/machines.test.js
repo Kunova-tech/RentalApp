@@ -70,39 +70,39 @@ test('machine API creates, lists, reads, updates, patches condition, deletes and
   const used = { ...edited, condition: 'used' }
   const request = fixture(t, [
     { sql: /^INSERT INTO machines \(supplier, machine_condition, cost, machine_type, brand, model, frp_value, tes_no, unit_no, engine_no, serial_no, price_per_month\) VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?\)$/, params: validateMachine(machine), result: { insertId: 1 } },
-    { sql: /^SELECT \* FROM machines WHERE id = \?$/, params: [1], result: [row()] },
-    { sql: /^SELECT \* FROM machines WHERE deleted_at IS NULL ORDER BY id DESC$/, result: [row()] },
-    { sql: /^SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [row()] },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \?$/, params: [1], result: [row()] },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE deleted_at IS NULL ORDER BY id DESC$/, result: [row()] },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: [row()] },
     { sql: /^UPDATE machines SET supplier = \?, machine_condition = \?, cost = \?, machine_type = \?, brand = \?, model = \?, frp_value = \?, tes_no = \?, unit_no = \?, engine_no = \?, serial_no = \?, price_per_month = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateMachine(edited), 1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(edited)] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(edited)] },
     { sql: /^UPDATE machines SET machine_condition = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['used', 1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
     { sql: /^UPDATE machines SET deleted_at = CURRENT_TIMESTAMP\(3\) WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [] },
     { sql: /^UPDATE machines SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
   ])
-  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: 'M-1001', status: 'enable', ...machine } } })
+  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: 'M-1001', status: 'enable', availability: 'in_stock', ...machine } } })
   assert.equal((await request('')).body.data.length, 1)
   assert.equal((await request('/M-1001')).body.data.unitNo, machine.unitNo)
   const updated = await request('/M-1001', 'PUT', edited)
   assert.equal(updated.body.data.model, 'Updated')
   assert.equal(updated.body.data.pricePerMonth, 1200.50)
   const patched = await request('/M-1001/condition', 'PATCH', { condition: 'used', model: 'Ignored' })
-  assert.deepEqual(patched.body.data, { id: 'M-1001', status: 'enable', ...used })
+  assert.deepEqual(patched.body.data, { id: 'M-1001', status: 'enable', availability: 'in_stock', ...used })
   assert.equal((await request('/M-1001', 'DELETE')).status, 204)
   assert.equal((await request('/M-1001')).status, 404)
-  assert.deepEqual((await request('/M-1001/restore', 'POST')).body.data, { id: 'M-1001', status: 'enable', ...used })
+  assert.deepEqual((await request('/M-1001/restore', 'POST')).body.data, { id: 'M-1001', status: 'enable', availability: 'in_stock', ...used })
 })
 
 test('machine status can be disabled and re-enabled and persists when listing', async (t) => {
   const disabled = { ...row(), status: 'disable' }
   const request = fixture(t, [
     { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['disable', 1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [disabled] },
-    { sql: /SELECT \* FROM machines WHERE deleted_at IS NULL/, result: [disabled] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [disabled] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE deleted_at IS NULL/, result: [disabled] },
     { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['enable', 1], result: { affectedRows: 1 } },
-    { sql: /SELECT \* FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row()] },
+    { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row()] },
   ])
   assert.equal((await request('/M-1001/status', 'PATCH', { status: 'disable' })).body.data.status, 'disable')
   assert.equal((await request('')).body.data[0].status, 'disable')
@@ -123,7 +123,7 @@ test('machine status rejects invalid values and missing or deleted records', asy
 
 test('machine status migration adds the default once and preserves existing records', async () => {
   const { initializeMachineSchema } = await import('../src/database/machineSchema.js')
-  let columns = [{ Field: 'id' }, { Field: 'price_per_month' }]
+  let columns = [{ Field: 'id' }, { Field: 'price_per_month' }, { Field: 'is_broken' }]
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns]
@@ -233,7 +233,7 @@ test('monthly machine price accepts optional, zero and formatted amounts and rej
 
 test('monthly machine price migration adds a nullable decimal column only once', async () => {
   const { initializeMachineSchema } = await import('../src/database/machineSchema.js')
-  const columns = [{ Field: 'status' }]
+  const columns = [{ Field: 'status' }, { Field: 'is_broken' }]
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns]

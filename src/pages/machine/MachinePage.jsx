@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
-import DataTable from '../components/DataTable'
-import FilterPill from '../components/FilterPill'
-import { Clip } from '../components/TableCells'
-import TableCard from '../components/TableCard'
-import useActionColumn from '../hooks/useActionColumn'
-import Toast from '../components/Toast'
-import StatusToggle from '../components/StatusToggle'
-import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../components/icons'
-import { useLanguage } from '../contexts/LanguageContext'
-import { machineApi } from '../api/machineApi'
-import { machineMoney } from '../utils/machines'
-import { useTableState } from '../hooks/useTableState'
-import '../styles/MachinePage.css'
-import AddMachinePanel from './machine/AddMachinePanel'
-import MachineDetailsPanel from './machine/MachineDetailsPanel'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import DataTable from '../../components/DataTable'
+import FilterPill from '../../components/FilterPill'
+import { Clip } from '../../components/TableCells'
+import TableCard from '../../components/TableCard'
+import useActionColumn from '../../hooks/useActionColumn'
+import Toast from '../../components/Toast'
+import StatusToggle from '../../components/StatusToggle'
+import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { machineApi } from '../../api/machineApi'
+import { machineMoney } from '../../utils/machines'
+import { useTableState } from '../../hooks/useTableState'
+import '../../styles/MachinePage.css'
+import AddMachinePanel from './AddMachinePanel'
+import MachineDetailsPanel from './MachineDetailsPanel'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model', 'engineNo', 'serialNo']
 const FILTER_KEYS = ['condition', 'supplier']
@@ -43,12 +43,22 @@ export default function MachinePage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    machineApi.list(controller.signal)
-      .then((list) => { if (!controller.signal.aborted) setMachines(list) })
-      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      machineApi.list(controller.signal)
+        .then((list) => { if (!controller.signal.aborted) setMachines(list) })
+        .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [reload])
+
+  useEffect(() => {
+    const refresh = () => setReload((n) => n + 1)
+    const timer = setInterval(refresh, 60000)
+    window.addEventListener('focus', refresh)
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
 
   // The "just added" highlight fades after a few seconds
   useEffect(() => {
@@ -157,6 +167,11 @@ export default function MachinePage() {
       key: 'condition', label: t('machine.col.condition'), priority: 'p2',
       render: (m) => <span className={`badge badge--dot ${m.condition === 'new' ? 'badge--green' : 'badge--blue'}`}>{t(`machine.condition.${m.condition}`)}</span>,
     },
+    { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
+      const availability = m.availability || 'in_stock'
+      const tone = { in_stock: 'green', rented_out: 'blue', pending: 'grey', broken: 'orange' }[availability] || 'grey'
+      return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
+    } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
       disabled={Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
     useActionColumn((m) => m.unitNo, {

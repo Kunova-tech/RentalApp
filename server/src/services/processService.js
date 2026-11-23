@@ -11,6 +11,12 @@ export function createProcessService(repository) {
   }
   return {
     get,
+    async confirmReturn(id) {
+      const process = await get(id)
+      if (process.returnedAt) return process
+      if (!await repository.confirmReturn(id)) throw Object.assign(new Error('Only enabled rentals that have started can be returned.'), { status: 409 })
+      return get(id)
+    },
     async changeStatus(id, body) {
       if (!await repository.changeStatus(id, validateStatus(body))) throw Object.assign(new Error('Process not found.'), { status: 404 })
       return get(id)

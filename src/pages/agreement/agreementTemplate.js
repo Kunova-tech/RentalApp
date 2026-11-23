@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { DEMO_MACHINES } from '../demodata/demoMachines'
-import { translations } from '../i18n/translations'
+import { DEMO_MACHINES } from '../../demodata/demoMachines'
+import { translations } from '../../i18n/translations'
 
 // Which fields an agreement has, in which group and order (layout "Modern clean").
 // Users can add, delete, rename and move fields; their layout is remembered in

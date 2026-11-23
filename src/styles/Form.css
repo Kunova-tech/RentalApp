@@ -50,7 +50,14 @@
 
 .form-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 16px;
+}
+
+.form-grid > *,
+.form-field {
+  min-width: 0;
 }
 
 /* A small titled group inside a section (e.g. the representative) */
@@ -98,6 +105,8 @@
 .form-field input,
 .form-field textarea,
 .form-field__select {
+  min-width: 0;
+  max-width: 100%;
   width: 100%;
   height: 48px;
   padding: 0 14px;
@@ -526,6 +535,7 @@
 }
 
 .form-field__hint {
+  overflow-wrap: anywhere;
   margin-top: 6px;
   font-size: 12.5px;
   color: var(--text-placeholder);

@@ -6,22 +6,139 @@ import { validateProcess } from '../src/validators/processValidator.js'
 import { initializeProcessSchema } from '../src/database/processSchema.js'
 import { createProcessRepository } from '../src/repositories/processRepository.js'
 import { processJson } from '../src/models/processModel.js'
+import { machineHasRentalConflict, rentalPeriodsOverlap } from '../../src/utils/processes.js'
 
 const input = { machineId: 'M-1001', rentalDate: '2026-11-19', endDate: '2026-11-20' }
 const id = '00000000-0000-4000-8000-000000000001'
 const customerId = '00000000-0000-4000-8000-000000000002'
+
+test('return confirmation sets the actual return date and timestamp and survives reads and repeated clicks', async () => {
+  const { request } = fixture()
+  assert.equal((await request(`/${id}`)).body.data.returnedAt, null)
+  const returned = await request(`/${id}/return`, 'PATCH', { returnedAt: 'forged' })
+  assert.equal(returned.status, 200)
+  assert.equal(returned.body.data.returnedAt, '2026-11-23T09:00:00.000Z')
+  assert.equal(returned.body.data.endDate, '2026-11-23')
+  const repeated = await request(`/${id}/return`, 'PATCH')
+  assert.equal(repeated.body.data.returnedAt, returned.body.data.returnedAt)
+  assert.equal(repeated.body.data.endDate, returned.body.data.endDate)
+  assert.equal((await request()).body.data[0].returnedAt, returned.body.data.returnedAt)
+  assert.equal((await request(`/${id}`, 'PUT', input)).body.data.returnedAt, returned.body.data.returnedAt)
+  assert.equal(machineHasRentalConflict('M-1001', input, [returned.body.data]), false)
+})
+
+test('return confirmation rejects missing, disabled, future rentals and invalid requests', async () => {
+  assert.equal((await fixture({ missingProcess: true }).request(`/${id}/return`, 'PATCH')).status, 404)
+  assert.equal((await fixture({ futureRental: true }).request(`/${id}/return`, 'PATCH')).status, 409)
+  const { request } = fixture()
+  await request(`/${id}/status`, 'PATCH', { status: 'disable' })
+  assert.equal((await request(`/${id}/return`, 'PATCH')).status, 409)
+  assert.equal((await request(`/${id}/return`)).status, 405)
+  assert.equal((await request('/invalid/return', 'PATCH')).status, 400)
+  assert.equal((await request(`/${id}`)).body.data.returnedAt, null)
+})
+
+test('return confirmation migration defaults old records to unreturned and is a no-op on restart', async () => {
+  const columns = ['status', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
+  const alterations = []
+  const db = { async execute(sql) {
+    if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
+    if (sql.startsWith('ALTER TABLE')) { alterations.push(sql); columns.push('returned_at') }
+    return [[]]
+  } }
+  await initializeProcessSchema(db)
+  await initializeProcessSchema(db)
+  assert.deepEqual(alterations, ['ALTER TABLE processes ADD COLUMN returned_at TIMESTAMP(3) NULL DEFAULT NULL'])
+})
+
+test('return date is optional on create and can be cleared on edit', async () => {
+  for (const endDate of [undefined, null, '']) {
+    assert.equal(validateProcess({ ...input, endDate }).endDate, null)
+    for (const [path, method] of [['', 'POST'], [`/${id}`, 'PUT']]) {
+      const { request } = fixture({ endDate: null })
+      const result = await request(path, method, { ...input, endDate })
+      assert.equal(result.status, method === 'POST' ? 201 : 200)
+      assert.equal(result.body.data.endDate, null)
+    }
+  }
+})
+
+test('open-ended rentals reserve all dates from their start', () => {
+  const open = { rentalDate: '2026-11-19', endDate: null }
+  assert.equal(rentalPeriodsOverlap(open, { rentalDate: '2027-01-01', endDate: '2027-01-02' }), true)
+  assert.equal(rentalPeriodsOverlap({ rentalDate: '2027-01-01', endDate: '' }, open), true)
+  assert.equal(rentalPeriodsOverlap(open, { rentalDate: '2026-11-17', endDate: '2026-11-18' }), false)
+})
+
+test('return date migration allows NULL once and preserves existing rows', async () => {
+  for (const field of ['end_date', 'return_date']) {
+    const columns = ['status', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field, Null: 'YES' }))
+    const dateColumn = { Field: field, Null: 'NO' }
+    columns.push(dateColumn)
+    const alterations = []
+    const db = { async execute(sql) {
+      if (sql.startsWith('SHOW COLUMNS')) return [columns]
+      if (sql.startsWith('ALTER TABLE')) {
+        alterations.push(sql)
+        if (sql.includes('RENAME COLUMN')) dateColumn.Field = 'end_date'
+        if (sql.includes('MODIFY COLUMN')) dateColumn.Null = 'YES'
+      }
+      return [[]]
+    } }
+    await initializeProcessSchema(db)
+    await initializeProcessSchema(db)
+    assert.deepEqual(alterations, [
+      ...(field === 'return_date' ? ['ALTER TABLE processes RENAME COLUMN return_date TO end_date'] : []),
+      'ALTER TABLE processes MODIFY COLUMN end_date DATE NULL',
+    ])
+  }
+})
+
+test('unreturned rentals block all dates, exclude the edited process and ignore disabled rentals', () => {
+  const existing = { id, machineId: 'M-1001', status: 'enable', rentalDate: '2026-11-19', endDate: '2026-11-20', rentalTime: '09:00', returnTime: '10:00' }
+  const selected = { rentalDate: '2026-11-20', endDate: '2026-11-20', rentalTime: '09:30', returnTime: '11:00' }
+  assert.equal(machineHasRentalConflict('M-1001', selected, [existing]), true)
+  assert.equal(machineHasRentalConflict('M-1002', selected, [existing]), false)
+  assert.equal(machineHasRentalConflict('M-1001', selected, [existing], id), false)
+  assert.equal(machineHasRentalConflict('M-1001', selected, [{ ...existing, status: 'disable' }]), false)
+  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: '2027-01-01', endDate: '2027-01-02' }, [existing]), true)
+  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: '2026-01-01', endDate: '2026-01-02' }, [existing]), true)
+  assert.equal(rentalPeriodsOverlap({ ...selected, rentalTime: '10:00' }, existing), true)
+  assert.equal(rentalPeriodsOverlap({ ...selected, rentalTime: '10:01' }, existing), true)
+  assert.equal(rentalPeriodsOverlap({ rentalDate: '2026-11-21', endDate: '2026-11-22' }, existing), false)
+  assert.equal(rentalPeriodsOverlap({ rentalDate: '2026-11-18', endDate: '2026-11-18' }, existing), false)
+  assert.equal(rentalPeriodsOverlap({ rentalDate: '', endDate: '' }, existing), false)
+  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: selected.rentalDate, endDate: selected.endDate }, [existing]), true)
+  assert.equal(rentalPeriodsOverlap(selected, { ...existing, rentalTime: null, returnTime: null }), true)
+  assert.equal(rentalPeriodsOverlap({ ...selected, rentalDate: '2026-11-18', endDate: '2026-11-21' }, existing), true)
+})
+
+test('overlapping create and edit requests return a field conflict and roll back before saving', async () => {
+  const bookings = [{ rentalDate: input.rentalDate, endDate: input.endDate, rentalTime: '00:00:00', returnTime: '23:59:59' }]
+  for (const [path, method] of [['', 'POST'], [`/${id}`, 'PUT']]) {
+    const { request, events } = fixture({ bookings })
+    const result = await request(path, method, input)
+    assert.equal(result.status, 409)
+    assert.equal(result.body.fields.machineId, 'process.error.machineConflict')
+    assert.deepEqual(events, ['begin', 'rollback', 'release'])
+  }
+})
 test('process times validate ordering and persist with the rental record', async () => {
   const values = { ...input, rentalTime: '09:30', returnTime: '17:00' }
   assert.equal(validateProcess(values).rentalTime, '09:30')
   for (const invalid of [
     { ...values, rentalTime: '24:00' },
-    { ...values, returnTime: '' },
+    { ...values, returnTime: 'invalid' },
     { ...values, endDate: values.rentalDate, returnTime: '09:00' },
   ]) assert.throws(() => validateProcess(invalid), { status: 400 })
   const queries = []
   const connection = {
     beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
-    execute: async (sql, params) => { queries.push({ sql, params }); return [[{ id: 1 }]] },
+    execute: async (sql, params) => {
+      queries.push({ sql, params })
+      if (sql.includes('FROM processes WHERE machine_id')) return [[]]
+      return [[{ id: 1 }]]
+    },
   }
   await createProcessRepository({ getConnection: async () => connection }).save(id, validateProcess(values))
   assert.deepEqual(queries.find(({ sql }) => sql.startsWith('UPDATE processes SET rental_time')).params, ['09:30', '17:00', id])
@@ -29,9 +146,31 @@ test('process times validate ordering and persist with the rental record', async
   assert.equal(result.rentalTime, '09:30')
   assert.equal(result.returnTime, '17:00')
 })
-function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false } = {}) {
+
+test('rental and return times are independently optional and cleared times persist as NULL', async () => {
+  for (const times of [{ rentalTime: '', returnTime: '' }, { rentalTime: '09:30', returnTime: '' },
+    { rentalTime: '', returnTime: '08:00' }, { rentalTime: null, returnTime: null }]) {
+    const values = validateProcess({ ...input, endDate: input.rentalDate, ...times })
+    assert.equal(values.rentalTime, times.rentalTime || null)
+    assert.equal(values.returnTime, times.returnTime || null)
+    const queries = []
+    const connection = {
+      async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+      async execute(sql, params) {
+        queries.push({ sql, params })
+        if (sql.includes('FROM processes p JOIN machines')) return [[{ id: 1, process_id: id }]]
+        return [sql.startsWith('SELECT id FROM machines') ? [{ id: 1 }] : []]
+      },
+    }
+    await createProcessRepository({ getConnection: async () => connection }).save(id, values)
+    assert.deepEqual(queries.find(({ sql }) => sql.startsWith('UPDATE processes SET rental_time')).params,
+      [times.rentalTime || null, times.returnTime || null, id])
+  }
+})
+function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [], endDate = input.endDate, futureRental = false } = {}) {
   let row = { id: 1, process_id: id, rental_date: input.rentalDate, end_date: input.endDate, process_created_at: '2026-11-19T09:00:00.000Z', tes_no: 'TES0001', unit_no: 'UNIT001' }
   if (existingCustomer) row = { ...row, customer_id: customerId, customer_name: 'Chan', customer_company: 'Rental Co', price: '150.50' }
+  if (futureRental) row.rental_date = '9999-12-31'
   const events = []
   const connection = {
     beginTransaction: async () => { events.push('begin') },
@@ -39,6 +178,29 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
     rollback: async () => { events.push('rollback') },
     release: () => { events.push('release') },
     execute: async (sql, params) => {
+      if (sql.startsWith('SELECT * FROM process_reports')) return [[]]
+      if (sql.startsWith('UPDATE process_reports')) return [{ affectedRows: 1 }]
+      if (sql.startsWith('DELETE FROM processes')) {
+        assert.deepEqual(params, [id])
+        const affectedRows = missingProcess || !row ? 0 : 1
+        row = undefined
+        return [{ affectedRows }]
+      }
+      if (sql.includes('FROM processes p JOIN machines')) return [[row]]
+      if (sql.startsWith('INSERT INTO process_reports')) {
+        const snapshot = JSON.parse(params[1])
+        assert.equal(snapshot.id, row.process_id)
+        assert.equal(snapshot.machine.unitNo, row.unit_no)
+        return [{ affectedRows: 1 }]
+      }
+      if (sql.includes('FROM processes WHERE machine_id')) {
+        assert.match(sql, /status = 'enable' AND id <> \?/)
+        assert.match(sql, /FOR UPDATE/)
+        assert.match(sql, /returned_at IS NULL/)
+        assert.equal(params[0], 1)
+        assert.equal(params.length, 2)
+        return [bookings]
+      }
       if (sql.startsWith('SELECT id FROM machines')) {
         assert.deepEqual(params, [1])
         assert.match(sql, /deleted_at IS NULL FOR UPDATE/)
@@ -60,11 +222,12 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
       if (sql.startsWith('INSERT')) {
         assert.match(params[0], /^[0-9a-f-]{36}$/)
         assert.notEqual(params[0], id)
-        assert.deepEqual(params.slice(1), [1, input.rentalDate, input.endDate])
-        row = { ...row, process_id: params[0] }
+        assert.deepEqual(params.slice(1), [1, input.rentalDate, endDate])
+        row = { ...row, process_id: params[0], end_date: params[3] }
       } else {
         assert.equal(sql, 'UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?')
-        assert.deepEqual(params, [1, input.rentalDate, input.endDate, id])
+        assert.deepEqual(params, [1, input.rentalDate, endDate, id])
+        row = { ...row, end_date: params[2] }
       }
       return [{ affectedRows: 1 }]
     },
@@ -72,6 +235,16 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
   const db = {
     getConnection: async () => connection,
     execute: async (sql, params) => {
+      if (sql.includes('returned_at = COALESCE')) {
+        assert.match(sql, /end_date = CASE WHEN returned_at IS NULL THEN DATE\(DATE_ADD\(UTC_TIMESTAMP\(\), INTERVAL 8 HOUR\)\) ELSE end_date END/)
+        assert.match(sql, /COALESCE\(returned_at, CURRENT_TIMESTAMP\(3\)\)/)
+        assert.match(sql, /status = 'enable'/)
+        assert.match(sql, /rental_date <= DATE\(DATE_ADD\(UTC_TIMESTAMP\(\), INTERVAL 8 HOUR\)\)/)
+        assert.deepEqual(params, [id])
+        if (missingProcess || !row || row.process_status === 'disable' || futureRental) return [{ affectedRows: 0 }]
+        row = { ...row, end_date: row.returned_at ? row.end_date : '2026-11-23', returned_at: row.returned_at ?? new Date('2026-11-23T09:00:00Z') }
+        return [{ affectedRows: 1 }]
+      }
       if (sql.startsWith('UPDATE processes SET status')) {
         assert.equal(sql, 'UPDATE processes SET status = ? WHERE id = ?')
         assert.equal(params[1], id)
@@ -105,7 +278,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
 
 test('process dates validate real calendar days, ordering, required fields and machine IDs', () => {
   assert.deepEqual(validateProcess(input), { machineId: 1, rentalDate: input.rentalDate, endDate: input.endDate })
-  for (const invalid of [null, [], {}, { ...input, rentalDate: '2026-02-29' }, { ...input, endDate: '2026-11-18' }, { ...input, endDate: '' }, { ...input, rentalDate: '2026-13-01' }, { ...input, machineId: '1 OR 1=1' }]) {
+  for (const invalid of [null, [], {}, { ...input, rentalDate: '2026-02-29' }, { ...input, endDate: '2026-11-18' }, { ...input, endDate: 'invalid' }, { ...input, rentalDate: '2026-13-01' }, { ...input, machineId: '1 OR 1=1' }]) {
     assert.throws(() => validateProcess(invalid), { status: 400 })
   }
   assert.doesNotThrow(() => validateProcess({ ...input, rentalDate: '2028-02-29', endDate: '2028-02-29' }))
@@ -153,7 +326,7 @@ test('invalid process requests stop before SQL and the schema enforces machine r
   assert.deepEqual(events, [])
   let schema
   await initializeProcessSchema({ execute: async (sql) => {
-    if (sql.startsWith('SHOW COLUMNS')) return [['status', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+    if (sql.startsWith('SHOW COLUMNS')) return [['status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
     schema = sql
     return [[]]
   } })
@@ -179,7 +352,7 @@ test('process status persists independently of the linked machine and can be re-
 })
 
 test('process status migration adds the default once without modifying rental records', async () => {
-  const columns = ['id', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['id', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id']
   const queries = []
   const db = { async execute(sql) {
     queries.push(sql)
@@ -249,7 +422,7 @@ test('unavailable customers roll back new associations and historical customers 
 })
 
 test('price and customer migration preserves legacy records and becomes a no-op on restart', async () => {
-  const columns = ['id', 'status', 'end_date', 'rental_time', 'return_time']
+  const columns = ['id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time']
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
@@ -274,7 +447,7 @@ test('process startup migrates legacy return dates and leaves current tables unc
   ]) {
     const alterations = []
     await initializeProcessSchema({ execute: async (sql) => {
-      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'status', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
       if (sql.startsWith('ALTER TABLE')) alterations.push(sql)
       return [[]]
     } })

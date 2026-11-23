@@ -1,22 +1,32 @@
+import { processJson } from '../models/processModel.js'
+import { deleteProcessWithReport } from './reportRepository.js'
+
 const SELECT = `SELECT m.*, p.id AS process_id,
   p.status AS process_status,
   p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
-  p.rental_time, p.return_time,
+  p.rental_time, p.return_time, p.returned_at,
   p.created_at AS process_created_at
   FROM processes p JOIN machines m ON m.id = p.machine_id
   LEFT JOIN customers c ON c.id = p.customer_id`
 
 export function createProcessRepository(db) {
   return {
+    async confirmReturn(id) {
+      const [result] = await db.execute(`UPDATE processes SET
+        end_date = CASE WHEN returned_at IS NULL THEN DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR)) ELSE end_date END,
+        returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3))
+        WHERE id = ? AND status = 'enable'
+        AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))`, [id])
+      return result.affectedRows
+    },
     async changeStatus(id, status) {
       const [result] = await db.execute('UPDATE processes SET status = ? WHERE id = ?', [status, id])
       return result.affectedRows
     },
     async remove(id) {
-      const [result] = await db.execute('DELETE FROM processes WHERE id = ?', [id])
-      return result.affectedRows > 0
+      return (await deleteProcessWithReport(db, id)).removed
     },
     async list() {
       const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, p.id DESC`)
@@ -38,6 +48,15 @@ export function createProcessRepository(db) {
           if (!rows[0]) throw Object.assign(new Error('Process not found.'), { status: 404 })
           existingCustomerId = rows[0].customer_id
         }
+        const [bookings] = await connection.execute(`SELECT id,
+          DATE_FORMAT(rental_date, '%Y-%m-%d') AS rentalDate,
+          DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
+          rental_time AS rentalTime, return_time AS returnTime
+          FROM processes WHERE machine_id = ? AND status = 'enable' AND id <> ?
+          AND returned_at IS NULL FOR UPDATE`, [values.machineId, id])
+        if (bookings.length) {
+          throw Object.assign(new Error('This machine has not been returned yet.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
+        }
         if (values.customerId) {
           const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])
           const customer = customers[0]
@@ -55,6 +74,10 @@ export function createProcessRepository(db) {
         }
         if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
         if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
+        if (!editing) {
+          const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+          await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(processJson(rows[0]))])
+        }
         await connection.commit()
       } catch (error) {
         await connection.rollback()

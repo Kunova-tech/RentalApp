@@ -15,7 +15,7 @@ import { SortHeader } from './TableCells'
 // }]
 // End with the Action column from useActionColumn().
 // highlightId: row to flash light blue, e.g. one that was just added.
-export default function DataTable({ columns, rows, sort, onSort, highlightId, className = '' }) {
+export default function DataTable({ columns, rows, sort, onSort, highlightId, className = '', rowClassName }) {
   const classesOf = (col) =>
     [col.align === 'right' && 'num', col.priority && `col-${col.priority}`, col.className].filter(Boolean).join(' ')
 
@@ -44,7 +44,7 @@ export default function DataTable({ columns, rows, sort, onSort, highlightId, cl
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className={row.id === highlightId ? 'is-new' : undefined}>
+            <tr key={row.id} className={[row.id === highlightId && 'is-new', rowClassName?.(row)].filter(Boolean).join(' ') || undefined}>
               {columns.map((col) => (
                 <td key={col.key} className={classesOf(col) || undefined}>
                   {col.render ? col.render(row) : (row[col.key] ?? '') === '' ? <Empty /> : row[col.key]}

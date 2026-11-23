@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import ConfirmDialog from '../components/ConfirmDialog'
-import TableCard from '../components/TableCard'
-import DataTable from '../components/DataTable'
-import { Clip } from '../components/TableCells'
-import HoverTip from '../components/HoverTip'
-import RowActions from '../components/RowActions'
-import Toast from '../components/Toast'
-import StatusToggle from '../components/StatusToggle'
-import { EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../components/icons'
-import { useLanguage } from '../contexts/LanguageContext'
-import { useTableState } from '../hooks/useTableState'
-import { processApi } from '../api/processApi'
-import ProcessFormPanel from './process/ProcessFormPanel'
-import ProcessDetailsPanel from './process/ProcessDetailsPanel'
-import { displayNameOf } from '../utils/customers'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import TableCard from '../../components/TableCard'
+import DataTable from '../../components/DataTable'
+import { Clip } from '../../components/TableCells'
+import HoverTip from '../../components/HoverTip'
+import RowActions from '../../components/RowActions'
+import Toast from '../../components/Toast'
+import StatusToggle from '../../components/StatusToggle'
+import { CheckIcon, EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../../components/icons'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { useTableState } from '../../hooks/useTableState'
+import { processApi } from '../../api/processApi'
+import ProcessFormPanel from './ProcessFormPanel'
+import ProcessDetailsPanel from './ProcessDetailsPanel'
+import { displayNameOf } from '../../utils/customers'
 
 const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
@@ -28,7 +28,27 @@ export default function ProcessPage() {
   const [deleting, setDeleting] = useState(null)
   const [deletingBusy, setDeletingBusy] = useState(false)
   const [statusBusyId, setStatusBusyId] = useState('')
+  const [returning, setReturning] = useState(null)
+  const [returnBusy, setReturnBusy] = useState(false)
+  const [returnError, setReturnError] = useState('')
   const mutation = useRef(false)
+  const confirmReturn = async () => {
+    if (!returning || mutation.current) return
+    mutation.current = true
+    setReturnBusy(true)
+    setReturnError('')
+    try {
+      const updated = await processApi.confirmReturn(returning.id)
+      setProcesses((list) => list.map((item) => item.id === updated.id ? updated : item))
+      setReturning(null)
+      setToast(t('process.returnSaved'))
+    } catch {
+      setReturnError(t('process.error.return'))
+    } finally {
+      mutation.current = false
+      setReturnBusy(false)
+    }
+  }
   const changeStatus = async (row, status) => {
     if (mutation.current) return
     mutation.current = true
@@ -68,8 +88,14 @@ export default function ProcessPage() {
   }
   useEffect(() => {
     const controller = new AbortController()
-    processApi.list(controller.signal).then(setProcesses).catch((failure) => { if (!controller.signal.aborted) setError(failure.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    // StrictMode cleans up its initial development effect before this request starts.
+    const timer = setTimeout(() => {
+      processApi.list(controller.signal)
+        .then((rows) => { if (!controller.signal.aborted) setProcesses(rows) })
+        .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [retry])
   const rows = processes.map((row) => ({ ...row, customerLabel: row.customer ? displayNameOf(row.customer) : '', unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
@@ -86,9 +112,19 @@ export default function ProcessPage() {
       const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
       return <HoverTip tip={date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}><time dateTime={row.createdAt}>{date.toLocaleDateString(locale)}</time></HoverTip>
     } },
-    { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
-      disabled={Boolean(statusBusyId) || deletingBusy} onChange={(status) => changeStatus(row, status)} /> },
+    { key: 'returnedAt', label: t('process.returnStatus'), sortable: true, render: (row) => row.returnedAt
+      ? <span className="badge badge--dot badge--green" title={new Date(row.returnedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')}>{t('process.returned')}</span>
+      : <span className="badge badge--dot badge--grey">{t('process.notReturned')}</span> },
+    // { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
+    //   disabled={Boolean(statusBusyId) || deletingBusy || returnBusy} onChange={(status) => changeStatus(row, status)} /> },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.machine.unitNo} actions={[
+      ...(!row.returnedAt && row.rentalDate <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) ? [
+        { label: t('process.confirmReturn'), icon: CheckIcon, onClick: () => {
+          if (mutation.current) return
+          setReturnError('')
+          setReturning(row)
+        } },
+      ] : []),
       { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
       { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
@@ -112,6 +148,12 @@ export default function ProcessPage() {
       keepLabel={t('form.cancel')} confirmLabel={deletingBusy ? t('process.deleting') : t('row.delete')}
       busy={deletingBusy} onKeep={() => setDeleting(null)} onConfirm={deleteProcess}>
       {deleting && <><div>{deleting.machine.unitNo} · {deleting.machine.tesNo}</div><div className="sub">{deleting.rentalDate} – {deleting.endDate}</div></>}
+    </ConfirmDialog>
+    <ConfirmDialog open={Boolean(returning)} title={t('process.confirmReturn')} text={t('process.returnText')}
+      keepLabel={t('form.cancel')} confirmLabel={t(returnBusy ? 'process.returning' : 'process.confirmReturn')}
+      busy={returnBusy} onKeep={() => setReturning(null)} onConfirm={confirmReturn}>
+      {returning && <div>{returning.machine.unitNo} / {returning.machine.tesNo}</div>}
+      {returnError && <p role="alert">{returnError}</p>}
     </ConfirmDialog>
     <Toast message={toast} onDone={() => setToast('')} />
   </>
