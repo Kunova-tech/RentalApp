@@ -19,15 +19,15 @@ Frontend code lives in `src/`. `App.jsx` defines routes and `main.jsx` starts Re
 | --- | --- |
 | `api/` | HTTP clients such as `customerApi.js` |
 | `demodata/` | Customer and machine demo records |
-| `pages/` | Route pages such as Customer, Machine and Login |
+| `pages/` | Feature folders: `agreement/`, `customer/`, `employee/`, `machine/`, `process/`, `report/`, `login/`, and `placeholder/`; each groups its page, specific panels, and local helpers |
 | `layouts/` | Shared page layouts |
-| `components/` | Reusable UI; `customer/` and `machine/` contain their specific panels |
+| `components/` | Reusable UI shared across pages |
 | `hooks/` | Table state, action columns and media query hooks |
 | `contexts/` | Language context and provider |
 | `i18n/` | English and Chinese translations |
 | `constants/` | Navigation items and machine type options |
 | `utils/` | Customer display helpers and validation rules shared with the backend |
-| `styles/` | CSS stylesheets |
+| `styles/` | All CSS stylesheets, including page, global, and shared component styles |
 
 Demo records are kept separate from API clients. Customer and Machine pages read and write the API; demo records remain available for UI testing. Machine type options belong in `constants/machineTypes.js` so forms do not depend on demo records.
 

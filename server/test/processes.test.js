@@ -152,6 +152,7 @@ test('rental and return times are independently optional and cleared times persi
       async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
       async execute(sql, params) {
         queries.push({ sql, params })
+        if (sql.includes('FROM processes p JOIN machines')) return [[{ id: 1, process_id: id }]]
         return [sql.startsWith('SELECT id FROM machines') ? [{ id: 1 }] : []]
       },
     }
@@ -171,6 +172,21 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
     rollback: async () => { events.push('rollback') },
     release: () => { events.push('release') },
     execute: async (sql, params) => {
+      if (sql.startsWith('SELECT * FROM process_reports')) return [[]]
+      if (sql.startsWith('UPDATE process_reports')) return [{ affectedRows: 1 }]
+      if (sql.startsWith('DELETE FROM processes')) {
+        assert.deepEqual(params, [id])
+        const affectedRows = missingProcess || !row ? 0 : 1
+        row = undefined
+        return [{ affectedRows }]
+      }
+      if (sql.includes('FROM processes p JOIN machines')) return [[row]]
+      if (sql.startsWith('INSERT INTO process_reports')) {
+        const snapshot = JSON.parse(params[1])
+        assert.equal(snapshot.id, row.process_id)
+        assert.equal(snapshot.machine.unitNo, row.unit_no)
+        return [{ affectedRows: 1 }]
+      }
       if (sql.includes('FROM processes WHERE machine_id')) {
         assert.match(sql, /status = 'enable' AND id <> \?/)
         assert.match(sql, /FOR UPDATE/)

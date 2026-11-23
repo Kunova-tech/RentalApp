@@ -1,7 +1,7 @@
 import { useLocation } from 'react-router'
-import { useLanguage } from '../contexts/LanguageContext'
-import { NAV_ITEMS } from '../constants/navItems'
-import '../styles/PlaceholderPage.css'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { NAV_ITEMS } from '../../constants/navItems'
+import '../../styles/PlaceholderPage.css'
 
 // Stand-in for menu pages that haven't been designed yet.
 export default function PlaceholderPage() {

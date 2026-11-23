@@ -9,7 +9,7 @@ import {
   findMachine,
   useAgreementHeader,
   useAgreementTemplate,
-} from '../../js/agreementTemplate'
+} from './agreementTemplate'
 import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'

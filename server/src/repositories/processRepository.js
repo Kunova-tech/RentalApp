@@ -1,4 +1,6 @@
 import { rentalPeriodsOverlap } from '../../../src/utils/processes.js'
+import { processJson } from '../models/processModel.js'
+import { deleteProcessWithReport } from './reportRepository.js'
 
 const SELECT = `SELECT m.*, p.id AS process_id,
   p.status AS process_status,
@@ -25,8 +27,7 @@ export function createProcessRepository(db) {
       return result.affectedRows
     },
     async remove(id) {
-      const [result] = await db.execute('DELETE FROM processes WHERE id = ?', [id])
-      return result.affectedRows > 0
+      return (await deleteProcessWithReport(db, id)).removed
     },
     async list() {
       const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, p.id DESC`)
@@ -76,6 +77,10 @@ export function createProcessRepository(db) {
         }
         if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
         if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
+        if (!editing) {
+          const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+          await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(processJson(rows[0]))])
+        }
         await connection.commit()
       } catch (error) {
         await connection.rollback()

@@ -7,7 +7,7 @@ import {
   machineTypeName,
   tidyMoney,
   toNumber,
-} from '../../js/agreementTemplate'
+} from './agreementTemplate'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
 
