@@ -51,7 +51,7 @@ const DEFAULT_TEMPLATE = [
     title: 'Delivery & Period',
     place: 'card',
     fields: [
-      { id: 'deliveryTo', label: 'Site', type: 'text' },
+      { id: 'deliveryTo', label: 'Site', type: 'text', lines: 3 },
       { id: 'deliveryDate', label: 'Delivery', type: 'date' },
       { id: 'hireFrom', label: 'Hire From', type: 'date' },
       { id: 'hireTo', label: 'Hire To', type: 'date' },

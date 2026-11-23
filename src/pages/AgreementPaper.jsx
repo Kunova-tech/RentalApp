@@ -558,11 +558,13 @@ export default function AgreementPaper({
           </div>
         </header>
 
+        {/* Hirer and Contact side by side; any further card (Delivery & Period) runs the
+            full width, its values shown as small tiles (a wrapping field gets a whole row) */}
         <div className="agr-cards">
-          {sections('card').map((s) => (
-            <section key={s.id} className="agr-box">
+          {sections('card').map((s, i) => (
+            <section key={s.id} className={`agr-box${i >= 2 ? ' agr-box--wide' : ''}`}>
               <h3 className="agr-box__title">{s.title}</h3>
-              {group(s, 'agr-group--card')}
+              {group(s, `agr-group--card${i >= 2 && !customizing ? ' agr-group--tiles' : ''}`)}
             </section>
           ))}
         </div>
@@ -641,14 +643,14 @@ export default function AgreementPaper({
               <p className="agr-terms-hint">{t('agreement.termsHint')}</p>
             </div>
           ) : (
-            <p className="agr-terms">
-              <strong>Terms.</strong>{' '}
-              {terms.map((line, i) => (
-                <span key={i}>
-                  {i + 1}. {line}{' '}
-                </span>
-              ))}
-            </p>
+            <div className="agr-terms">
+              <p className="agr-terms__title">Terms</p>
+              <ol>
+                {terms.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ol>
+            </div>
           )}
 
           <div className="agr-sign">
