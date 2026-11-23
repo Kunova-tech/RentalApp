@@ -329,31 +329,33 @@ function Company({ header, onChange, customizing }) {
     )
   }
 
-  // Navy letterhead band: registration and contact on one line (empty ones left out),
-  // the address on the next
-  const facts = [
-    header.number && `Company No. ${header.number}`,
-    header.sst && `SST No. ${header.sst}`,
-    header.phone && `Tel ${header.phone}`,
-    header.email,
-  ].filter((v) => v?.trim())
+  // Heading band: registration on one line, phone / email on the next, then the
+  // address (empty ones left out). A number never breaks in the middle.
+  const line = (facts) => {
+    const shown = facts.filter((v) => v?.trim())
+    if (!shown.length) return null
+    return (
+      <p className="agr-band__meta">
+        {shown.map((fact, i) => (
+          <span key={fact} className="agr-band__fact">
+            {i > 0 && (
+              <span className="agr-band__sep" aria-hidden="true">
+                |
+              </span>
+            )}
+            {fact}
+          </span>
+        ))}
+      </p>
+    )
+  }
 
   return (
     <div className="agr-band">
       <div className="agr-band__text">
         <p className="agr-band__name">{header.name}</p>
-        <p className="agr-band__meta">
-          {facts.map((fact, i) => (
-            <span key={fact}>
-              {i > 0 && (
-                <span className="agr-band__sep" aria-hidden="true">
-                  |
-                </span>
-              )}
-              {fact}
-            </span>
-          ))}
-        </p>
+        {line([header.number && `Company No. ${header.number}`, header.sst && `SST No. ${header.sst}`])}
+        {line([header.phone && `Tel ${header.phone}`, header.email])}
         {header.address && <p className="agr-band__meta">{header.address}</p>}
       </div>
     </div>
