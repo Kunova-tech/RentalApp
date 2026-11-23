@@ -3,11 +3,13 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
-import { AlertIcon, CartIcon, MachineIcon, WrenchIcon } from '../../components/icons'
+import { AlertIcon, CartIcon, MachineIcon, PlusIcon, WrenchIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { MACHINE_TYPES } from '../../constants/machineTypes'
+import { translations } from '../../i18n/translations'
 import { machineApi } from '../../api/machineApi'
 import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
+import { isCustomType, newCustomType, readCustomTypes, saveCustomTypes } from '../../utils/customMachineTypes'
+import AddMachineType from './AddMachineType'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
@@ -25,6 +27,10 @@ function nextTesNo(machines) {
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState(() => machineValues(machine))
+  // Types added with "+" (kept in this browser for now) and whether that form is open
+  const [customTypes, setCustomTypes] = useState(readCustomTypes)
+  const [addingType, setAddingType] = useState(false)
+  const [typeAdded, setTypeAdded] = useState('')
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
@@ -52,7 +58,48 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
 
   const suggestedTes = reservedTes || nextTesNo(machines)
 
-  const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
+  // An added type isn't known to the server yet, so it can't be saved (said plainly)
+  const problemWith = (name, value) =>
+    name === 'type' && isCustomType(value)
+      ? { key: 'machineError.typeLocal' }
+      : machineProblem(name, value, machines, machine?.id)
+
+  const typeName = (type) => {
+    const custom = customTypes.find((c) => c.id === type)
+    return custom ? custom.en : t(`machine.type.${type}`)
+  }
+
+  // The Type list holds only the types added with "+". A machine that already has
+  // one of the old built-in types keeps it (shown in the list so it isn't lost).
+  const typeOptions = [
+    ...(machine?.type && !isCustomType(machine.type) ? [machine.type] : []),
+    ...customTypes.map((c) => c.id),
+  ]
+
+  // Every name already in the list, in both languages, so none is added twice
+  const typeNames = () => {
+    const names = new Set()
+    for (const type of typeOptions.filter((x) => !isCustomType(x))) {
+      for (const l of ['en', 'zh']) names.add(String(translations[l][`machine.type.${type}`] ?? type).toLowerCase())
+    }
+    for (const c of customTypes) names.add(c.en.toLowerCase())
+    return names
+  }
+
+  // One or more types from the dialog: all join the list, the first is selected
+  const addTypes = (list) => {
+    const added = list.map(({ en }) => newCustomType(en))
+    const next = [...customTypes, ...added]
+    setCustomTypes(next)
+    saveCustomTypes(next)
+    setAddingType(false)
+    const first = added[0]
+    set('type', first.id)
+    setErrors((er) => ({ ...er, type: problemWith('type', first.id) }))
+    const name = first.en
+    setTypeAdded(added.length > 1 ? t('machineType.addedMany', { count: added.length, name }) : t('machineType.added', { name }))
+    document.getElementById('machine-type')?.focus()
+  }
   const hasChanges = machine ? machineChanged(values, machineValues(machine)) : true
 
   const dirty = machine ? hasChanges : FIELD_ORDER.some((k) => k !== 'condition' && values[k].trim()) || values.condition !== EMPTY.condition
@@ -219,11 +266,42 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
               })}
             />
             <FormField {...field('unitNo', { placeholder: t('machineField.unitNo.ph') })} />
-            <FormField {...field('type', { required: true, onBlur: blur('type') })}>
-              <option value="" disabled>{t('machineField.type.ph')}</option>
-              {MACHINE_TYPES.map((type) => <option key={type} value={type}>{t(`machine.type.${type}`)}</option>)}
+            <FormField
+              {...field('type', {
+                required: true,
+                onBlur: blur('type'),
+                action: (
+                  <button
+                    type="button"
+                    className="form-field__action"
+                    aria-label={t('machineType.add')}
+                    title={t('machineType.add')}
+                    aria-expanded={addingType}
+                    disabled={saving}
+                    onClick={() => setAddingType((v) => !v)}
+                  >
+                    <PlusIcon width={20} height={20} />
+                  </button>
+                ),
+              })}
+            >
+              <option value="" disabled>{t(typeOptions.length ? 'machineField.type.ph' : 'machineType.empty')}</option>
+              {typeOptions.map((type) => (
+                <option key={type} value={type}>{typeName(type)}</option>
+              ))}
             </FormField>
             <FormField {...field('brand', { placeholder: t('machineField.brand.ph') })} />
+            {addingType && (
+              <AddMachineType
+                existingNames={typeNames()}
+                onAdd={addTypes}
+                onCancel={() => {
+                  setAddingType(false)
+                  document.getElementById('machine-type')?.focus()
+                }}
+              />
+            )}
+            <p className="visually-hidden" role="status">{typeAdded}</p>
             <FormField {...field('model', { placeholder: t('machineField.model.ph') })} />
             <FormField {...moneyField('frpValue', { optional: true })} />
             <FormField {...moneyField('pricePerMonth', { optional: true })} />

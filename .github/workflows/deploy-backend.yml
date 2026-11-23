@@ -1,0 +1,215 @@
+name: Deploy backend to EC2
+
+# Every push to main that changes server/ tests the API and copies it to the
+# EC2 server, then restarts it. It can also be started by hand from the Actions tab.
+# One-time server setup (folder, .env, service, sudo rule) is in server/README.md.
+'on':
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'src/utils/**' # validation rules shared with the frontend
+      - 'src/constants/machineTypes.js'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write # lets GitHub log in to AWS (same OIDC role as the frontend deploy)
+  contents: read
+
+# Never run two backend deploys at the same time; a newer push waits for the older one.
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-5
+  SECURITY_GROUP_ID: sg-049aabf00794d9373
+  # Each value can be overridden with a repository variable of the same name.
+  EC2_HOST: ${{ vars.EC2_HOST || '56.69.201.67' }}
+  EC2_USER: ${{ vars.EC2_USER || 'rentaldeploy' }}
+  BACKEND_ROOT: ${{ vars.BACKEND_ROOT || '/opt/rental-backend' }} # holds releases/, shared/.env and current
+  BACKEND_SERVICE: ${{ vars.BACKEND_SERVICE || 'rental-backend' }} # systemd service that runs current/
+  BACKEND_PORT: ${{ vars.BACKEND_PORT || '3001' }} # must match PORT in shared/.env
+  KEEP_RELEASES: 5 # older releases are deleted after each deploy
+
+jobs:
+  deploy:
+    name: Test and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check settings
+        env:
+          HAS_KEY: ${{ secrets.EC2_SSH_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "ERROR: repository secret EC2_SSH_KEY is not set"; exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      # mysql2 is plain JavaScript, so packages installed here also run on the server
+      - name: Install packages
+        working-directory: server
+        run: npm ci --omit=dev
+
+      - name: Run backend tests
+        working-directory: server
+        run: npm test
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: RentalApp-GitHub-Backend-Deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The server only accepts SSH from known addresses, so let this
+      # GitHub machine in for the length of the deploy. Closed again below.
+      - name: Open SSH for this runner
+        id: open_ssh
+        run: |
+          set -euo pipefail
+          RUNNER_IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '\r\n')
+          if [[ ! "$RUNNER_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+            echo "ERROR: Invalid Runner IP"; exit 1
+          fi
+          echo "runner_ip=$RUNNER_IP" >> "$GITHUB_OUTPUT"
+          aws ec2 authorize-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${RUNNER_IP}/32,Description=GitHub-Actions-RentalApp-backend}]"
+
+      - name: Set up SSH key
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Wait up to ~30s for the new firewall rule to take effect
+          for i in $(seq 1 10); do
+            if ssh-keyscan -T 5 -H "$EC2_HOST" > ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "ERROR: could not reach $EC2_HOST on port 22"; exit 1
+
+      # Stop before uploading anything if the one-time server setup is missing
+      - name: Check the server is ready
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            bash -s -- "$BACKEND_ROOT" "$BACKEND_SERVICE" <<'REMOTE'
+          set -euo pipefail
+          ROOT=$1 SERVICE=$2 ok=1
+          if ! command -v node >/dev/null; then
+            echo "ERROR: Node.js is not installed on the server"; ok=0
+          elif [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 24 ]; then
+            echo "ERROR: the backend needs Node.js 24 or newer; the server has $(node -v)"; ok=0
+          fi
+          if [ ! -w "$ROOT" ]; then
+            echo "ERROR: $ROOT is missing or not writable by $(whoami)"; ok=0
+          fi
+          if [ ! -f "$ROOT/shared/.env" ]; then
+            echo "ERROR: $ROOT/shared/.env is missing (database and Super Admin settings)"; ok=0
+          fi
+          if ! systemctl cat "$SERVICE" >/dev/null 2>&1; then
+            echo "ERROR: the systemd service $SERVICE does not exist"; ok=0
+          elif ! sudo -n -l systemctl restart "$SERVICE" >/dev/null 2>&1; then
+            echo "ERROR: $(whoami) may not run 'sudo systemctl restart $SERVICE' without a password"; ok=0
+          fi
+          [ "$ok" = 1 ] || { echo "See 'Deploying to EC2' in server/README.md"; exit 1; }
+          echo "Server ready: Node $(node -v), $ROOT"
+          REMOTE
+
+      # Each deploy goes into its own folder under releases/, then the
+      # "current" link is switched to it, so a failed deploy can go back
+      # to the previous release. The backend imports the validation rules it
+      # shares with the frontend (src/utils, src/constants/machineTypes.js),
+      # so a release keeps the repository layout and "current" points at its server/.
+      - name: Upload new release
+        id: upload
+        run: |
+          set -euo pipefail
+          RELEASE="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          RELEASE_DIR="$BACKEND_ROOT/releases/$RELEASE"
+          echo "release_dir=$RELEASE_DIR" >> "$GITHUB_OUTPUT"
+          tar --exclude=server/test --exclude=server/deploy --exclude=server/.env \
+            -czf - server src/utils src/constants/machineTypes.js | ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            "set -euo pipefail; mkdir -p '$RELEASE_DIR'; tar -xzf - -C '$RELEASE_DIR'; ln -sfn '$BACKEND_ROOT/shared/.env' '$RELEASE_DIR/server/.env'"
+          echo "Uploaded $RELEASE_DIR"
+
+      - name: Make the new release live
+        env:
+          RELEASE_DIR: ${{ steps.upload.outputs.release_dir }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            bash -s -- "$BACKEND_ROOT" "$RELEASE_DIR" "$BACKEND_SERVICE" "$BACKEND_PORT" "$KEEP_RELEASES" <<'REMOTE'
+          set -euo pipefail
+          ROOT=$1 RELEASE_DIR=$2 SERVICE=$3 PORT=$4 KEEP=$5
+          cd "$ROOT"
+
+          healthy() {
+            for i in $(seq 1 15); do
+              if node -e "fetch('http://127.0.0.1:$PORT/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          PREVIOUS=$(readlink current || true)
+          ln -sfn "$RELEASE_DIR/server" current.tmp
+          mv -Tf current.tmp current
+
+          if sudo -n systemctl restart "$SERVICE" && healthy; then
+            echo "Live: $(readlink current)"
+          else
+            echo "ERROR: the new release did not pass /api/health. Recent service log:"
+            sudo -n journalctl -u "$SERVICE" -n 30 --no-pager 2>/dev/null || true
+            if [ -n "$PREVIOUS" ]; then
+              ln -sfn "$PREVIOUS" current.tmp
+              mv -Tf current.tmp current
+              sudo -n systemctl restart "$SERVICE"
+              echo "Rolled back to $PREVIOUS"
+            fi
+            exit 1
+          fi
+
+          # Tidy up: keep only the newest deploys
+          ls -1 releases | grep -E '^[0-9]{14}-' | sort | head -n -"$KEEP" | while read -r old; do
+            rm -rf "releases/$old"
+            echo "Removed old release $old"
+          done
+          REMOTE
+
+      - name: Close SSH again
+        if: always() && steps.open_ssh.outputs.runner_ip != ''
+        env:
+          RUNNER_IP: ${{ steps.open_ssh.outputs.runner_ip }}
+        run: |
+          aws ec2 revoke-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --protocol tcp --port 22 \
+            --cidr "${RUNNER_IP}/32"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

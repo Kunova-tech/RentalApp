@@ -1,10 +1,9 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../components/icons'
 import {
   defaultTitle,
   findMachine,
   formatMoney,
-  initialsOf,
   machineTypeName,
   tidyMoney,
   toNumber,
@@ -41,6 +40,42 @@ function PrintValue({ value, type, className = '' }) {
   )
 }
 
+// A text box that wraps and grows with its text, up to `lines` lines (then it scrolls).
+// Enter does nothing, so the value stays one piece of text like the other fields.
+const fitHeight = (el) => {
+  if (!el.offsetParent || !el.clientWidth) return false // hidden (e.g. the other contract's tab)
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+  return true
+}
+
+function WrapInput({ lines, className, ...props }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    fitHeight(ref.current)
+  }, [props.value])
+  // Measure again when it becomes visible or gets wider/narrower (the text rewraps)
+  useEffect(() => {
+    const el = ref.current
+    let width = -1
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== width && fitHeight(el)) width = el.clientWidth
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className={`${className} agr-input--wrap`}
+      style={{ '--lines': lines }}
+      onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+      {...props}
+    />
+  )
+}
+
 // One "Label  value" line. In customize mode: rename the label, drag ⋮⋮, ↑ ↓ and ×.
 function PaperField({ section, field, index, count, value, onChange, customizing, drag, on }) {
   const { t } = useLanguage()
@@ -50,7 +85,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
 
   return (
     <div
-      className={`agr-field${drag.over === field.id ? ' agr-field--drop' : ''}${
+      className={`agr-field${field.lines > 1 ? ' agr-field--wrap' : ''}${drag.over === field.id ? ' agr-field--drop' : ''}${
         drag.moving === field.id ? ' agr-field--moving' : ''
       }`}
       onDragOver={(e) => {
@@ -99,18 +134,29 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           {field.label}
         </label>
       )}
-      <input
-        id={id}
-        aria-label={customizing ? field.label : undefined}
-        className={`agr-input${isMoney ? ' agr-input--money' : ''}`}
-        type={field.type === 'date' ? 'date' : 'text'}
-        inputMode={isMoney || field.type === 'number' ? 'decimal' : undefined}
-        placeholder={isMoney ? '0.00' : undefined}
-        value={value ?? ''}
-        title={field.type === 'text' && value ? value : undefined}
-        onChange={(e) => onChange(field.id, e.target.value)}
-        onBlur={isMoney ? (e) => onChange(field.id, tidyMoney(e.target.value)) : undefined}
-      />
+      {field.lines > 1 ? (
+        <WrapInput
+          id={id}
+          lines={field.lines}
+          aria-label={customizing ? field.label : undefined}
+          className="agr-input"
+          value={value ?? ''}
+          onChange={(e) => onChange(field.id, e.target.value.replace(/\s*\n\s*/g, ' '))}
+        />
+      ) : (
+        <input
+          id={id}
+          aria-label={customizing ? field.label : undefined}
+          className={`agr-input${isMoney ? ' agr-input--money' : ''}`}
+          type={field.type === 'date' ? 'date' : 'text'}
+          inputMode={isMoney || field.type === 'number' ? 'decimal' : undefined}
+          placeholder={isMoney ? '0.00' : undefined}
+          value={value ?? ''}
+          title={field.type === 'text' && value ? value : undefined}
+          onChange={(e) => onChange(field.id, e.target.value)}
+          onBlur={isMoney ? (e) => onChange(field.id, tidyMoney(e.target.value)) : undefined}
+        />
+      )}
       <PrintValue value={value} type={field.type} className={isMoney ? 'agr-print--money' : ''} />
       {customizing && (
         <span className="agr-field__tools">
@@ -283,34 +329,33 @@ function Company({ header, onChange, customizing }) {
     )
   }
 
-  // Navy letterhead band: registration and contact on one line (empty ones left out),
-  // the address on the next
-  const facts = [
-    header.number && `Company No. ${header.number}`,
-    header.sst && `SST No. ${header.sst}`,
-    header.phone && `Tel ${header.phone}`,
-    header.email,
-  ].filter((v) => v?.trim())
+  // Heading band: registration on one line, phone / email on the next, then the
+  // address (empty ones left out). A number never breaks in the middle.
+  const line = (facts) => {
+    const shown = facts.filter((v) => v?.trim())
+    if (!shown.length) return null
+    return (
+      <p className="agr-band__meta">
+        {shown.map((fact, i) => (
+          <span key={fact} className="agr-band__fact">
+            {i > 0 && (
+              <span className="agr-band__sep" aria-hidden="true">
+                |
+              </span>
+            )}
+            {fact}
+          </span>
+        ))}
+      </p>
+    )
+  }
 
   return (
     <div className="agr-band">
-      <span className="agr-logo" aria-hidden="true">
-        {initialsOf(header.name)}
-      </span>
       <div className="agr-band__text">
         <p className="agr-band__name">{header.name}</p>
-        <p className="agr-band__meta">
-          {facts.map((fact, i) => (
-            <span key={fact}>
-              {i > 0 && (
-                <span className="agr-band__sep" aria-hidden="true">
-                  |
-                </span>
-              )}
-              {fact}
-            </span>
-          ))}
-        </p>
+        {line([header.number && `Company No. ${header.number}`, header.sst && `SST No. ${header.sst}`])}
+        {line([header.phone && `Tel ${header.phone}`, header.email])}
         {header.address && <p className="agr-band__meta">{header.address}</p>}
       </div>
     </div>
@@ -515,11 +560,13 @@ export default function AgreementPaper({
           </div>
         </header>
 
+        {/* Hirer and Contact side by side; any further card (Delivery & Period) runs the
+            full width, its values shown as small tiles (a wrapping field gets a whole row) */}
         <div className="agr-cards">
-          {sections('card').map((s) => (
-            <section key={s.id} className="agr-box">
+          {sections('card').map((s, i) => (
+            <section key={s.id} className={`agr-box${i >= 2 ? ' agr-box--wide' : ''}`}>
               <h3 className="agr-box__title">{s.title}</h3>
-              {group(s, 'agr-group--card')}
+              {group(s, `agr-group--card${i >= 2 && !customizing ? ' agr-group--tiles' : ''}`)}
             </section>
           ))}
         </div>
@@ -598,14 +645,14 @@ export default function AgreementPaper({
               <p className="agr-terms-hint">{t('agreement.termsHint')}</p>
             </div>
           ) : (
-            <p className="agr-terms">
-              <strong>Terms.</strong>{' '}
-              {terms.map((line, i) => (
-                <span key={i}>
-                  {i + 1}. {line}{' '}
-                </span>
-              ))}
-            </p>
+            <div className="agr-terms">
+              <p className="agr-terms__title">Terms</p>
+              <ol>
+                {terms.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ol>
+            </div>
           )}
 
           <div className="agr-sign">

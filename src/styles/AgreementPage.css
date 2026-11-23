@@ -1,5 +1,7 @@
-/* Agreement page ("Modern clean" layout): a glass card with a toolbar, and a
-   white A4-like paper that is filled in directly and prints on one A4 page. */
+/* Agreement page ("Soft panels" layout): a glass card with a toolbar, and a
+   white A4-like paper that is filled in directly and printed on A4. The paper
+   uses the app's rounded, light-blue panels so the print looks like it came
+   from the same system. */
 
 .agr-card {
   flex: 1;
@@ -115,15 +117,20 @@
 /* ---------- Paper ---------- */
 
 .agr-paper {
-  --navy: #1f3a8a;
-  --rule: #dbe3f3;
+  --navy: #2856d6; /* main blue: heading band, titles, total */
+  --panel: #f2f5fc; /* light panels */
+  --rule: #e1e7f3;
+  --mute: #63708a;
+  --ink: #1c2333;
   max-width: 880px;
   margin: 0 auto;
-  padding: 38px 42px 32px;
-  border-radius: 6px;
+  padding: 36px 40px 32px;
+  border-radius: 8px;
   background: #fff;
-  color: #111;
-  font-size: 12.5px;
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.45;
   box-shadow:
     0 1px 2px rgba(13, 27, 76, 0.08),
     0 18px 50px rgba(13, 27, 76, 0.12);
@@ -133,35 +140,21 @@
   margin: 0;
 }
 
-/* Heading (navy letterhead): a full-width band with the company, then the title
-   on the left and Agreement No. / Date / A/C No. side by side on the right */
+/* Heading: a rounded blue band with the company on the left and a white panel
+   on the right holding the title and Agreement No. / Date / A/C No. */
 .agr-head {
-  display: block;
-}
-
-.agr-band {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  margin: -38px -42px 0;
-  padding: 24px 42px 22px;
-  border-radius: 6px 6px 0 0;
-  background: linear-gradient(120deg, #2348a8, var(--navy) 60%);
+  gap: 20px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--navy);
   color: #fff;
 }
 
-.agr-logo {
-  flex: none;
-  width: 58px;
-  height: 58px;
-  display: grid;
-  place-items: center;
-  border-radius: 13px;
-  background: #fff;
-  color: var(--navy);
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+.agr-band {
+  min-width: 0;
 }
 
 .agr-band__text {
@@ -169,44 +162,54 @@
 }
 
 .agr-band__name {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 800;
   line-height: 1.2;
-  letter-spacing: 0.01em;
   color: #fff;
   text-wrap: balance;
 }
 
 .agr-paper .agr-band__meta {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.5;
-  color: #d3ddf6;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.agr-paper .agr-band__meta + .agr-band__meta {
+  margin-top: 1px;
+}
+
+.agr-band__fact {
+  display: inline-block;
 }
 
 .agr-band__sep {
   margin: 0 8px;
-  color: #7f95d1;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .agr-doc {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
-  margin-top: 22px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #c7d0e4;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 18px 10px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
 }
 
 .agr-doc__title {
   margin: 0;
-  font-size: 24px;
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: 0.03em;
-  line-height: 1.1;
+  line-height: 1.2;
   color: var(--navy);
+  text-align: right;
   white-space: nowrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
 }
 
 /* ---------- Field groups: "label  value" rows on a shared grid ----------
@@ -238,7 +241,7 @@
 }
 
 .agr-field__label {
-  color: #666;
+  color: var(--mute);
   white-space: nowrap;
 }
 
@@ -252,7 +255,7 @@
   border-radius: 4px;
   background: transparent;
   font: inherit;
-  color: #111;
+  color: var(--ink);
   outline: 0;
   transition:
     background-color 0.15s,
@@ -270,78 +273,157 @@
   box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.12);
 }
 
+/* A field that wraps onto more lines (e.g. the address): the label stays at the top */
+.agr-field--wrap {
+  align-items: start;
+}
+
+.agr-field--wrap .agr-field__label {
+  padding-top: 2px;
+}
+
+.agr-input.agr-input--wrap {
+  --line: 1.45em;
+  display: block;
+  height: auto;
+  max-height: calc(var(--lines, 3) * var(--line) + 6px);
+  padding: 2px 6px;
+  line-height: var(--line);
+  resize: none;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 .agr-input--money {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-/* Agreement No. / Date / A/C No.: side by side, small label above a bold value */
+/* Agreement No. / Date / A/C No.: side by side in columns split by thin lines,
+   each a small label above a bold value, all starting at the same left edge */
 .agr-group--doc {
   display: flex;
-  justify-content: flex-end;
-  gap: 22px;
+  justify-content: flex-start;
+  gap: 0;
 }
 
 .agr-group--doc .agr-field {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   min-height: 0;
+  flex: 1 1 auto;
+  padding: 0 16px;
+  border-left: 1px solid var(--rule);
+  border-radius: 0;
+}
+
+.agr-group--doc .agr-field:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.agr-group--doc .agr-field:last-child {
+  padding-right: 0;
 }
 
 .agr-group--doc .agr-field__label {
-  font-size: 10.5px;
-  color: #5b6680;
+  font-size: 12px;
 }
 
 .agr-group--doc .agr-input {
-  width: 118px;
-  height: 24px;
+  width: 86px;
+  height: 22px;
   padding: 0;
   border-bottom-color: transparent;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
-  color: #111;
-  text-align: right;
+  text-align: left;
 }
 
 .agr-group--doc .agr-input[type='date'] {
-  width: 132px;
+  width: 124px;
 }
 
 .agr-group--doc .agr-input:focus {
   padding: 0 6px;
 }
 
-/* ---------- Info cards: Hirer, Contact, Delivery & Period ---------- */
+/* ---------- Info panels: Hirer + Contact side by side, Delivery & Period below ---------- */
 
 .agr-cards {
   display: grid;
-  /* The Hirer card holds the longest text (name, address), so it gets more room */
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  /* The Hirer panel holds the longest text (name, address), so it gets more room */
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
 .agr-box {
   min-width: 0;
-  padding: 11px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--rule);
-  background: #f3f6fc;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.agr-box--wide {
+  grid-column: 1 / -1;
 }
 
 .agr-box__title {
   margin: 0 0 6px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--navy);
 }
 
+.agr-box .agr-input:hover {
+  background: #fff;
+}
+
+/* Delivery & Period: each value on a small white tile; the Site (a wrapping
+   field) takes a whole row, the dates and terms share the next one */
+.agr-group--tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.agr-group--tiles > .agr-field {
+  grid-column: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  padding: 7px 12px 6px;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.agr-group--tiles > .agr-field--wrap {
+  grid-column: 1 / -1;
+}
+
+.agr-group--tiles .agr-field__label {
+  padding: 0;
+  font-size: 12px;
+}
+
+.agr-group--tiles .agr-input {
+  padding: 0;
+  border-bottom-color: transparent;
+  font-weight: 600;
+}
+
+.agr-group--tiles .agr-input:focus {
+  padding: 0 6px;
+}
+
+.agr-group--tiles .agr-input:hover {
+  background: #f6f9ff;
+}
+
 .agr-group--card {
-  font-size: 11.5px;
+  font-size: 13.5px;
 }
 
 .agr-group--card .agr-field {
@@ -355,7 +437,7 @@
 /* ---------- Items ---------- */
 
 .agr-items-wrap {
-  margin-top: 16px;
+  margin-top: 14px;
   overflow-x: auto;
 }
 
@@ -366,23 +448,26 @@
 }
 
 .agr-items th {
-  padding: 8px;
-  background: var(--navy);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  padding: 9px 10px;
+  background: var(--panel);
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 600;
   text-align: left;
 }
 
-.agr-items td {
-  padding: 8px;
-  border-bottom: 1px solid var(--rule);
-  vertical-align: top;
+.agr-items th:first-child {
+  border-radius: 12px 0 0 12px;
 }
 
-.agr-items tbody tr:nth-child(even) td {
-  background: #f8faff;
+.agr-items th:last-child {
+  border-radius: 0 12px 12px 0;
+}
+
+.agr-items td {
+  padding: 10px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
 }
 
 .agr-items .agr-num {
@@ -429,7 +514,7 @@
   border-radius: 4px;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   color: #555;
   text-align: right;
   text-align-last: right;
@@ -490,7 +575,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: #0f8a6a;
   white-space: nowrap;
@@ -498,7 +583,7 @@
 
 .agr-paper .agr-unit__miss {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: #dc2626;
 }
 
@@ -527,7 +612,7 @@
 
 .agr-paper .agr-desc-meta {
   margin: 2px 0 0 4px;
-  font-size: 11px;
+  font-size: 13px;
   color: #555;
 }
 
@@ -542,7 +627,7 @@
   background: transparent;
   color: var(--text-placeholder);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13.5px;
   cursor: pointer;
 }
 
@@ -555,24 +640,26 @@
 
 .agr-lower {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: 24px;
-  margin-top: 16px;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 14px;
+  margin-top: 14px;
 }
 
-/* Other details in two columns of "label  value" */
+/* Other details: one "label  value" list on a light panel */
+.agr-lower > :first-child {
+  min-width: 0;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.agr-lower > :first-child .agr-input:hover {
+  background: #fff;
+}
+
 .agr-group--info {
-  grid-template-columns: fit-content(40%) minmax(0, 1fr) fit-content(40%) minmax(0, 1fr);
   column-gap: 10px;
-  font-size: 11.5px;
-}
-
-.agr-group--info > .agr-field {
-  grid-column: span 2;
-}
-
-.agr-group--info .agr-field__label {
-  color: #555;
+  font-size: 13.5px;
 }
 
 .agr-sum__row {
@@ -585,7 +672,7 @@
 }
 
 .agr-sum__row > :first-child {
-  color: #333;
+  color: var(--ink);
 }
 
 .agr-sum__value {
@@ -599,12 +686,13 @@
 }
 
 .agr-sum__total {
-  margin-top: 6px;
-  padding: 0 10px;
-  min-height: 36px;
+  margin-top: 8px;
+  padding: 0 14px;
+  min-height: 42px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 12px;
   background: var(--navy);
+  font-size: 15.5px;
 }
 
 .agr-sum__total > span {
@@ -621,33 +709,51 @@
 /* ---------- Terms + signatures ---------- */
 
 .agr-paper .agr-terms {
-  margin-top: 14px;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: #444;
+  margin-top: 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #3b4459;
+}
+
+.agr-paper .agr-terms__title {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.agr-terms ol {
+  margin: 4px 0 0;
+  padding-left: 18px;
   columns: 2;
-  column-gap: 24px;
+  column-gap: 26px;
 }
 
-.agr-terms strong {
-  color: #111;
+.agr-terms li {
+  break-inside: avoid;
 }
 
+/* Signatures: one panel each, with plenty of room to sign and stamp above the line */
 .agr-sign {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 40px;
-  margin-top: 26px;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.agr-sign > div {
+  min-width: 0;
+  padding: 14px 18px 16px;
+  border-radius: 14px;
+  background: var(--panel);
 }
 
 .agr-sign__line {
-  height: 52px;
-  border-bottom: 1.2px solid #111;
+  height: 130px;
+  border-bottom: 1.5px solid var(--ink);
 }
 
 .agr-paper .agr-sign__who {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 700;
 }
 
@@ -665,8 +771,8 @@
   grid-template-columns: subgrid;
   align-items: end;
   min-height: 26px;
-  font-size: 11px;
-  color: #555;
+  font-size: 13px;
+  color: var(--mute);
 }
 
 .agr-sign__input {
@@ -675,21 +781,21 @@
   height: 24px;
   padding: 0 4px;
   border: 0;
-  border-bottom: 1px solid #888;
+  border-bottom: 1px dotted #a8b3ca;
   border-radius: 0;
   background: transparent;
   font: inherit;
-  color: #111;
+  color: var(--ink);
   outline: 0;
 }
 
 .agr-sign__input:hover {
-  background: #f6f9ff;
+  background: #fff;
 }
 
 .agr-sign__input:focus {
   border-bottom-color: var(--primary);
-  background: #f6f9ff;
+  background: #fff;
   box-shadow: 0 2px 0 0 var(--primary);
 }
 
@@ -702,7 +808,7 @@
 
 .agr-paper .agr-edit-title {
   margin: 0 0 4px;
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -738,10 +844,19 @@
 
 /* Customize mode: the band makes way for the editable heading, and the
    Agreement No. / Date / A/C No. fields become normal editable rows */
+.agr-paper--customizing .agr-head {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+
 .agr-paper--customizing .agr-doc {
   display: block;
-  padding-bottom: 0;
-  border-bottom: 0;
+  margin-top: 18px;
+  padding: 0;
+  border-radius: 0;
 }
 
 .agr-paper--customizing .agr-group--doc {
@@ -752,6 +867,8 @@
 .agr-paper--customizing .agr-group--doc .agr-field {
   display: grid;
   align-items: center;
+  border-left: 0;
+  border-radius: 6px;
 }
 
 .agr-paper--customizing .agr-group--doc .agr-input {
@@ -903,7 +1020,7 @@
 
 .agr-paper .agr-terms-hint {
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: #6b7a99;
 }
 
@@ -920,7 +1037,7 @@
   background: transparent;
   color: var(--primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -948,7 +1065,7 @@
   border-radius: 9px;
   background: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-strong);
   outline: 0;
 }
@@ -972,62 +1089,51 @@
   height: 34px;
   padding: 0 12px;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .agr-paper .agr-add-form__error {
   flex-basis: 100%;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: #dc2626;
 }
 
 /* ---------- Smaller screens (screen only: a printed A4 page always uses the full layout) ---------- */
 
 @media screen and (max-width: 1100px) {
-  .agr-cards {
+  /* Narrower paper: the title panel moves under the company name… */
+  .agr-head {
     grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 18px 20px;
+  }
+
+  .agr-doc {
+    justify-self: start;
+  }
+
+  /* …and the date tiles go two by two */
+  .agr-group--tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media screen and (max-width: 900px) {
   .agr-paper {
-    padding: 26px 22px 22px;
+    padding: 22px;
   }
 
-  .agr-band {
-    margin: -26px -22px 0;
-    padding: 20px 22px;
-  }
-
-  .agr-doc {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+  .agr-cards {
+    grid-template-columns: 1fr;
   }
 
   .agr-group--doc {
     flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-
-  .agr-group--doc .agr-field {
-    align-items: flex-start;
-  }
-
-  .agr-group--doc .agr-input {
-    text-align: left;
+    row-gap: 8px;
   }
 
   .agr-lower {
     grid-template-columns: 1fr;
-  }
-
-  .agr-group--info {
-    grid-template-columns: fit-content(50%) minmax(0, 1fr);
-  }
-
-  .agr-group--info > .agr-field {
-    grid-column: 1 / -1;
   }
 }
 
@@ -1055,30 +1161,43 @@
   }
 
   .agr-paper {
-    padding: 20px 14px;
+    padding: 14px;
   }
 
-  .agr-doc__title {
-    font-size: 19px;
-  }
-
-  .agr-band {
-    margin: -20px -14px 0;
-    padding: 18px 14px;
-    gap: 12px;
-  }
-
-  .agr-logo {
-    width: 46px;
-    height: 46px;
-    font-size: 15px;
+  .agr-head {
+    padding: 16px;
+    border-radius: 14px;
   }
 
   .agr-band__name {
     font-size: 16px;
   }
 
-  .agr-paper .agr-terms {
+  .agr-doc {
+    align-self: stretch;
+  }
+
+  /* Phone: the three fields wrap, so no dividing lines */
+  .agr-group--doc {
+    column-gap: 20px;
+  }
+
+  .agr-group--doc .agr-field {
+    padding: 0;
+    border-left: 0;
+  }
+
+  .agr-box,
+  .agr-lower > :first-child,
+  .agr-sign > div {
+    padding: 12px 14px;
+  }
+
+  .agr-group--tiles {
+    grid-template-columns: 1fr;
+  }
+
+  .agr-terms ol {
     columns: 1;
   }
 
@@ -1171,29 +1290,24 @@
      ruled area stretches, so the closing part sits at the bottom of the last page */
   display: flex;
   flex-direction: column;
-  width: 190mm;
+  /* --agr-scale: below 1 when a slightly-too-tall agreement is shrunk onto one page.
+     Width and height are divided by it, so after shrinking it still fills the page. */
+  zoom: var(--agr-scale, 1);
+  width: calc(190mm / var(--agr-scale, 1));
   max-width: none;
   /* Height per page is set when printing starts (262 mm, or 232 mm in Safari,
      which keeps room for its date / page number lines) */
-  min-height: calc(var(--agr-pages, 1) * var(--agr-page-height, 262mm));
+  min-height: calc(var(--agr-pages, 1) * var(--agr-page-height, 262mm) / var(--agr-scale, 1));
   margin: 0;
   padding: 0;
   font-size: 8.8pt;
   color: #000;
 }
 
-.agr-print-layout .agr-band {
-  margin: 0;
-  padding: 3.6mm 5mm;
-  gap: 4mm;
-  border-radius: 2mm;
-}
-
-.agr-print-layout .agr-logo {
-  width: 13mm;
-  height: 13mm;
-  border-radius: 2.6mm;
-  font-size: 12pt;
+.agr-print-layout .agr-head {
+  gap: 5mm;
+  padding: 4mm 5mm;
+  border-radius: 3.2mm;
 }
 
 .agr-print-layout .agr-band__name {
@@ -1201,30 +1315,35 @@
 }
 
 .agr-print-layout .agr-band__meta {
-  margin-top: 0.8mm;
+  margin-top: 0.4mm;
   font-size: 7.6pt;
 }
 
 .agr-print-layout .agr-doc {
-  flex-direction: row;
-  align-items: flex-end;
-  margin-top: 3mm;
-  padding-bottom: 2mm;
+  gap: 1.4mm;
+  padding: 2.2mm 4mm 1.8mm;
+  border-radius: 2.4mm;
 }
 
 .agr-print-layout .agr-doc__title {
-  font-size: 15pt;
+  padding-bottom: 1.4mm;
+  font-size: 11pt;
 }
 
 .agr-print-layout .agr-group--doc {
   flex-wrap: nowrap;
-  justify-content: flex-end;
-  gap: 6mm;
 }
 
 .agr-print-layout .agr-group--doc .agr-field {
-  align-items: flex-end;
-  padding: 0;
+  padding: 0 3.6mm;
+}
+
+.agr-print-layout .agr-group--doc .agr-field:first-child {
+  padding-left: 0;
+}
+
+.agr-print-layout .agr-group--doc .agr-field:last-child {
+  padding-right: 0;
 }
 
 .agr-print-layout .agr-group--doc .agr-field__label {
@@ -1235,22 +1354,43 @@
   padding: 0;
   font-size: 9pt;
   font-weight: 700;
-  text-align: right;
+  white-space: nowrap;
 }
 
 .agr-print-layout .agr-cards {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: 3mm;
   margin-top: 3mm;
   break-inside: avoid;
 }
 
 .agr-print-layout .agr-box {
-  padding: 1.8mm 2.6mm;
+  padding: 2mm 3.4mm;
+  border-radius: 3mm;
 }
 
 .agr-print-layout .agr-box__title {
   margin-bottom: 1mm;
+  font-size: 9pt;
+}
+
+.agr-print-layout .agr-group--tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2mm;
+}
+
+.agr-print-layout .agr-group--tiles > .agr-field {
+  padding: 0.9mm 2.4mm;
+  border-radius: 2mm;
+}
+
+.agr-print-layout .agr-group--tiles .agr-field__label {
+  font-size: 7pt;
+}
+
+.agr-print-layout .agr-group--tiles .agr-print {
+  padding: 0;
+  font-weight: 600;
 }
 
 .agr-print-layout .agr-group--card,
@@ -1285,7 +1425,7 @@
 }
 
 .agr-print-layout .agr-group--info .agr-print {
-  border-bottom: 0.6pt dotted #999;
+  border-bottom: 0.6pt dotted #a8b3ca;
 }
 
 .agr-print-layout .agr-print--money,
@@ -1326,6 +1466,14 @@
   font-size: 7.6pt;
 }
 
+.agr-print-layout .agr-items th:first-child {
+  border-radius: 2.4mm 0 0 2.4mm;
+}
+
+.agr-print-layout .agr-items th:last-child {
+  border-radius: 0 2.4mm 2.4mm 0;
+}
+
 .agr-print-layout .agr-items td {
   padding: 1.3mm 2mm;
 }
@@ -1349,10 +1497,16 @@
 
 .agr-print-layout .agr-lower {
   grid-template-columns: minmax(0, 1fr) 62mm;
-  gap: 6mm;
+  gap: 4mm;
   margin-top: 3mm;
 }
 
+.agr-print-layout .agr-lower > :first-child {
+  padding: 2.4mm 3.6mm;
+  border-radius: 3mm;
+}
+
+/* On paper the other details go two to a row, so the closing part stays short */
 .agr-print-layout .agr-group--info {
   grid-template-columns: fit-content(40%) minmax(0, 1fr) fit-content(40%) minmax(0, 1fr);
 }
@@ -1368,23 +1522,38 @@
 }
 
 .agr-print-layout .agr-sum__total {
-  padding: 2mm 2.5mm;
+  margin-top: 1.6mm;
+  padding: 2mm 3mm;
+  border-radius: 2.4mm;
+  font-size: 9.6pt;
 }
 
 .agr-print-layout .agr-terms {
   margin-top: 3mm;
-  font-size: 7pt;
-  columns: 2;
+  font-size: 7.2pt;
+  line-height: 1.4;
 }
 
+.agr-print-layout .agr-terms ol {
+  margin-top: 0.6mm;
+  padding-left: 4mm;
+  column-gap: 6mm;
+}
+
+/* Signature panels: about 22 mm above each line to sign and stamp */
 .agr-print-layout .agr-sign {
   grid-template-columns: 1fr 1fr;
-  gap: 10mm;
-  margin-top: 4mm;
+  gap: 4mm;
+  margin-top: 3.4mm;
+}
+
+.agr-print-layout .agr-sign > div {
+  padding: 3mm 4mm 3.4mm;
+  border-radius: 3mm;
 }
 
 .agr-print-layout .agr-sign__line {
-  height: 12mm;
+  height: 22mm;
 }
 
 .agr-print-layout .agr-sign__who {
@@ -1408,7 +1577,7 @@
 /* Printed fill-in line: the typed value, or a blank line to write on */
 .agr-print-layout .agr-print--line {
   min-height: 1.4em;
-  border-bottom: 0.6pt solid #777;
+  border-bottom: 0.6pt dotted #8a95ab;
   color: #000;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { accountApi } from '../api/accountApi'
 import { useAuth } from '../contexts/AuthContext'
@@ -7,6 +7,7 @@ import { useTableState } from '../hooks/useTableState'
 import TableCard from '../components/TableCard'
 import DataTable from '../components/DataTable'
 import { Clip } from '../components/TableCells'
+import HoverTip from '../components/HoverTip'
 import { EyeIcon, PencilIcon, TrashIcon, UsersIcon } from '../components/icons'
 import RowActions from '../components/RowActions'
 import Toast from '../components/Toast'
@@ -20,6 +21,14 @@ const SEARCH_FIELDS = ['name', 'username']
 export default function EmployeePage() {
   const { user, setUser } = useAuth()
   const { t, lang } = useLanguage()
+  // Created at: the date in the list, the time when the date is hovered (as on the Customer page)
+  const [dateFormatter, timeFormatter] = useMemo(() => {
+    const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
+    return [
+      new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: '2-digit' }),
+      new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
+    ]
+  }, [lang])
   const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -77,7 +86,11 @@ export default function EmployeePage() {
     { key: 'name', label: t('employee.name'), sortable: true, render: (row) => <Clip text={row.name} /> },
     { key: 'username', label: t('login.username'), sortable: true, render: (row) => <Clip text={row.username} /> },
     { key: 'role', label: t('employee.role'), render: (row) => t(row.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee') },
-    { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => row.createdAt ? new Date(row.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : '-' },
+    { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
+      const date = new Date(row.createdAt)
+      if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
+      return <HoverTip tip={timeFormatter.format(date)}><time dateTime={row.createdAt}>{dateFormatter.format(date)}</time></HoverTip>
+    } },
     { key: 'status', label: t('status.label'), sortable: true, render: (row) => row.role === 'super_admin'
       ? <span className="badge badge--dot badge--green">{t('status.enable')}</span>
       : <StatusToggle value={row.status} label={row.name} disabled={Boolean(statusBusyId) || deleteBusy}

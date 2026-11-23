@@ -23,6 +23,9 @@ const IS_SAFARI =
   typeof navigator !== 'undefined' && /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(navigator.userAgent)
 const PAGE_MM = IS_SAFARI ? 232 : 262
 const PX_PER_MM = 96 / 25.4
+// An agreement only a little too tall for one page is printed slightly smaller
+// (down to this size) instead of starting a nearly empty second page
+const MIN_PRINT_SCALE = 0.85
 // One machine line: Unit No (fills in the machine), description, rate per day/week/month and quantity
 const newItem = (unit = '', extra = {}) => ({
   id: nextItemId++,
@@ -94,20 +97,28 @@ function AgreementDocument({ kind, active, onSwitch }) {
   // When printing starts (Print button or the browser's own print), the paper switches
   // to its A4 layout and is measured. It then fills exactly that many pages, so the
   // closing part (charges, terms, signatures) lands at the bottom of the last page.
+  // If it is only a little too tall for one page, it is shrunk to fit that one page.
   // Only the contract on screen (the active tab) gets ready and prints.
   useEffect(() => {
     if (!active) return
     const before = () => {
+      paperRef.current?.style.removeProperty('--agr-scale') // measure at full size
       flushSync(() => {
         setCustomizing(false)
         setAdding(null)
         setPrintPages(0)
       })
       const heightMm = (paperRef.current?.getBoundingClientRect().height ?? 0) / PX_PER_MM
-      flushSync(() => setPrintPages(Math.max(1, Math.ceil(heightMm / PAGE_MM))))
+      const fit = (PAGE_MM - 1) / heightMm
+      const scale = heightMm > PAGE_MM && fit >= MIN_PRINT_SCALE ? Math.floor(fit * 100) / 100 : 1
+      flushSync(() => setPrintPages(scale < 1 ? 1 : Math.max(1, Math.ceil(heightMm / PAGE_MM))))
       paperRef.current?.style.setProperty('--agr-page-height', `${PAGE_MM}mm`)
+      paperRef.current?.style.setProperty('--agr-scale', String(scale))
     }
-    const after = () => setPrintPages(null)
+    const after = () => {
+      paperRef.current?.style.removeProperty('--agr-scale')
+      setPrintPages(null)
+    }
     window.addEventListener('beforeprint', before)
     window.addEventListener('afterprint', after)
     return () => {

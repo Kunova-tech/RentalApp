@@ -3,6 +3,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import DataTable from '../components/DataTable'
 import FilterPill from '../components/FilterPill'
 import { Clip } from '../components/TableCells'
+import HoverTip from '../components/HoverTip'
 import TableCard from '../components/TableCard'
 import useActionColumn from '../hooks/useActionColumn'
 import Toast from '../components/Toast'
@@ -21,9 +22,14 @@ const FILTER_KEYS = ['state']
 
 export default function CustomerPage() {
   const { t, lang } = useLanguage()
-  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(lang === 'zh' ? 'zh-MY' : 'en-MY', {
-    year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit',
-  }), [lang])
+  // Created at: the date in the list, the time when the date is hovered
+  const [dateFormatter, timeFormatter] = useMemo(() => {
+    const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
+    return [
+      new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: '2-digit' }),
+      new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
+    ]
+  }, [lang])
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -176,23 +182,17 @@ export default function CustomerPage() {
           <span className="customer-cell__avatar" aria-hidden="true">{initials(c.company)}</span>
           <div className="customer-cell__text">
             <div className="customer-cell__name" title={c.company}>{c.company}</div>
-            {c.companyNo && <div className="sub customer-cell__company-number" title={c.companyNo}>{c.companyNo}</div>}
           </div>
         </div>
       ) : <Clip text="" />,
     },
     { key: 'companyLocation', label: t('customer.col.companyAddress'), priority: 'p3', className: 'customer-address-col', render: (c) => <Clip text={c.companyLocation} /> },
-    {
-      key: 'rep', label: t('field.repGroup'), priority: 'p2',
-      render: (c) => <div className="customer-cell__text">
-        <Clip text={c.rep} />
-        {c.repPhone && <div className="sub phone-col">{c.repPhone}</div>}
-      </div>,
-    },
+    { key: 'rep', label: t('field.repGroup'), priority: 'p2', render: (c) => <Clip text={c.rep} /> },
+    { key: 'repPhone', label: t('customer.col.phone'), priority: 'p2', className: 'phone-col', render: (c) => <Clip text={c.repPhone} /> },
     {
       key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', className: 'customer-created-col',
       render: (c) => c.createdAt && !Number.isNaN(Date.parse(c.createdAt))
-        ? <time dateTime={c.createdAt}>{dateFormatter.format(new Date(c.createdAt))}</time>
+        ? <HoverTip tip={timeFormatter.format(new Date(c.createdAt))}><time dateTime={c.createdAt}>{dateFormatter.format(new Date(c.createdAt))}</time></HoverTip>
         : <Clip text="" />,
     },
     /* Customer Details columns

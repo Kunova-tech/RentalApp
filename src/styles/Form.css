@@ -199,6 +199,221 @@
   box-shadow: 0 0 0 4px rgba(31, 107, 255, 0.12);
 }
 
+/* A box joined with a small button on its right into one field, e.g. the Type
+   dropdown + "add a type": one rounded border, a thin line between the two */
+.form-field__with-action {
+  display: flex;
+}
+
+.form-field__with-action > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-field__with-action .form-field__select {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* The focused part draws its ring above the other part's edge */
+.form-field__with-action .form-field__select:focus,
+.form-field__action:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.form-field__action {
+  flex: none;
+  width: 50px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  margin-left: -1.5px; /* share one line with the dropdown */
+  border-radius: 0 13px 13px 0;
+  border: 1.5px solid var(--border);
+  background: #f6f9ff;
+  color: var(--primary);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.form-field__action:hover:not(:disabled) {
+  background: #eaf1ff;
+}
+
+.form-field__action:focus-visible {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(31, 107, 255, 0.12);
+}
+
+.form-field__action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* With an error the whole joined field is outlined in red */
+.form-field--invalid .form-field__action {
+  border-color: #ef4444;
+}
+
+/* "New machine type" dialog: the confirm dialog's box, with the content left-aligned,
+   a blue icon tile beside the title and the buttons at the bottom right */
+.confirm-dialog__box.type-dialog {
+  max-width: 540px;
+  padding: 22px 22px 20px;
+  text-align: left;
+}
+
+.type-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.type-dialog__icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: #e8f0ff;
+  color: var(--primary);
+}
+
+.confirm-dialog__box.type-dialog h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.confirm-dialog__box.type-dialog .type-dialog__head p {
+  max-width: none;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* Rows of English | Chinese name side by side under one pair of column titles;
+   with more than one row, each gets a small remove button on the right */
+.type-dialog__cols,
+.type-dialog__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.type-dialog--many .type-dialog__cols,
+.type-dialog--many .type-dialog__row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+}
+
+.type-dialog__cols {
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.type-dialog__rows {
+  display: grid;
+  gap: 10px;
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  /* room for the focus ring of the boxes */
+  margin: 0 -4px;
+  padding: 4px;
+}
+
+.type-dialog__row {
+  align-items: start;
+}
+
+.type-dialog__cell input {
+  height: 46px;
+}
+
+.type-dialog__remove {
+  width: 36px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-placeholder);
+  cursor: pointer;
+}
+
+.type-dialog__remove:hover {
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+}
+
+.type-dialog__remove:focus-visible,
+.type-dialog__add:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+/* One name per row: a narrower dialog with a single column */
+.confirm-dialog__box.type-dialog--single {
+  max-width: 440px;
+}
+
+.type-dialog--single .type-dialog__cols,
+.type-dialog--single .type-dialog__row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.type-dialog--single.type-dialog--many .type-dialog__cols,
+.type-dialog--single.type-dialog--many .type-dialog__row {
+  grid-template-columns: minmax(0, 1fr) 36px;
+}
+
+/* "+ Add type": a dashed box under the rows that adds another row */
+.type-dialog__add {
+  width: 100%;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  border: 1.5px dashed #9db8ee;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.type-dialog__add:hover:not(:disabled) {
+  background: #f2f6ff;
+}
+
+.type-dialog__add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.confirm-dialog__box.type-dialog .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.confirm-dialog__box.type-dialog .form-actions .btn {
+  padding: 0 16px;
+}
+
 /* Two fields side by side; one column on phones */
 .form-grid--2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
