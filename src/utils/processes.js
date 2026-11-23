@@ -4,6 +4,16 @@ export function validRentalDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+export function rentalPeriodsOverlap(first, second) {
+  return Boolean(first.rentalDate && first.endDate && second.rentalDate && second.endDate) &&
+    first.rentalDate <= second.endDate && second.rentalDate <= first.endDate
+}
+
+export function machineHasRentalConflict(machineId, values, processes, excludeId) {
+  return processes.some((rental) => rental.id !== excludeId && rental.status !== 'disable' &&
+    rental.machineId === machineId && rentalPeriodsOverlap(values, rental))
+}
+
 // Full months run from the rental day to the day before its next anniversary.
 // Clamp anniversaries to month-end without drifting the original rental day.
 // Remaining calendar days use their own month's daily rate; round only once.
@@ -41,9 +51,10 @@ export function processErrors(values) {
   if (!validRentalDate(values.endDate)) errors.endDate = 'process.error.endDate'
   if (!errors.rentalDate && !errors.endDate && values.endDate < values.rentalDate) errors.endDate = 'process.error.dateOrder'
   for (const key of ['rentalTime', 'returnTime']) {
-    if (values[key] !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(values[key])) errors[key] = 'process.error.time'
+    if (values[key] != null && values[key] !== '' &&
+      (typeof values[key] !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(values[key]))) errors[key] = 'process.error.time'
   }
-  if (!errors.endDate && !errors.rentalDate && !errors.rentalTime && !errors.returnTime && values.endDate === values.rentalDate && values.returnTime < values.rentalTime) errors.returnTime = 'process.error.timeOrder'
+  if (!errors.endDate && !errors.rentalDate && !errors.rentalTime && !errors.returnTime && values.rentalTime && values.returnTime && values.endDate === values.rentalDate && values.returnTime < values.rentalTime) errors.returnTime = 'process.error.timeOrder'
   if (!values.machineId) errors.machineId = 'process.error.machine'
   if (values.price !== undefined && values.price !== null && values.price !== '' &&
     ((typeof values.price !== 'string' && typeof values.price !== 'number') || !/^\d{1,10}(\.\d{1,2})?$/.test(String(values.price)))) errors.price = 'process.error.price'

@@ -11,8 +11,8 @@ export function validateProcess(body) {
   const fields = processErrors(body)
   if (Object.keys(fields).length) throw Object.assign(new Error('Please check process details.'), { status: 400, fields })
   return { machineId: machineId(body.machineId), rentalDate: body.rentalDate, endDate: body.endDate,
-    ...(body.rentalTime !== undefined ? { rentalTime: body.rentalTime } : {}),
-    ...(body.returnTime !== undefined ? { returnTime: body.returnTime } : {}),
+    ...(body.rentalTime !== undefined ? { rentalTime: body.rentalTime || null } : {}),
+    ...(body.returnTime !== undefined ? { returnTime: body.returnTime || null } : {}),
     ...(body.price !== undefined ? { price: body.price === '' || body.price === null ? null : String(body.price) } : {}),
     ...(body.customerId !== undefined ? { customerId: body.customerId ? body.customerId.toLowerCase() : null } : {}),
   }

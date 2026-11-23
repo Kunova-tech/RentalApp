@@ -1,3 +1,5 @@
+import { rentalPeriodsOverlap } from '../../../src/utils/processes.js'
+
 const SELECT = `SELECT m.*, p.id AS process_id,
   p.status AS process_status,
   p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
@@ -37,6 +39,16 @@ export function createProcessRepository(db) {
           const [rows] = await connection.execute('SELECT id, customer_id FROM processes WHERE id = ? FOR UPDATE', [id])
           if (!rows[0]) throw Object.assign(new Error('Process not found.'), { status: 404 })
           existingCustomerId = rows[0].customer_id
+        }
+        const [bookings] = await connection.execute(`SELECT id,
+          DATE_FORMAT(rental_date, '%Y-%m-%d') AS rentalDate,
+          DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
+          rental_time AS rentalTime, return_time AS returnTime
+          FROM processes WHERE machine_id = ? AND status = 'enable' AND id <> ?
+          AND rental_date <= ? AND end_date >= ? FOR UPDATE`,
+        [values.machineId, id, values.endDate, values.rentalDate])
+        if (bookings.some((rental) => rentalPeriodsOverlap(values, rental))) {
+          throw Object.assign(new Error('This machine is already rented during the selected period.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
         }
         if (values.customerId) {
           const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])

@@ -6,6 +6,10 @@ export const translations = {
     'process.selectCustomer': 'Select customer',
     'process.price': 'Price',
 
+    'process.error.machineConflict': 'This machine is already rented during the selected period. Please choose another machine or time.',
+
+    'process.machineBooked': 'Booked for selected period',
+
     'process.price.calculation': 'Full months from the rental date use the monthly rent; remaining days use the actual days in each calendar month. Both dates are included. Changing machine or dates recalculates the editable total.',
 
     'process.price.noMonthlyRate': 'Select a machine with a monthly price to calculate the total automatically, or enter a price manually.',
@@ -387,6 +391,10 @@ export const translations = {
     'process.customer': '客户',
     'process.selectCustomer': '选择客户',
     'process.price': '价格',
+
+    'process.error.machineConflict': '该机器在所选时间已被租借，请选择其他机器或时间。',
+
+    'process.machineBooked': '所选时间已被租借',
 
     'process.price.calculation': '从租借日起满一个月按月租收费；剩余天数按当月实际天数计算，包含租借日及归还日。更换机器或日期会重新计算，金额可手动修改。',
 
