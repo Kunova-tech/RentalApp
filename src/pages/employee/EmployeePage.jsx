@@ -87,7 +87,7 @@ export default function EmployeePage() {
   if (user?.role !== 'super_admin') return <Navigate to="/customer" replace />
   const columns = [
     { key: 'name', label: t('employee.name'), sortable: true, render: (row) => <Clip text={row.name} /> },
-    { key: 'username', label: t('login.username'), sortable: true, render: (row) => <Clip text={row.username} /> },
+    { key: 'username', label: t('login.username'), sortable: true, className: 'keep-case', render: (row) => <Clip text={row.username} /> },
     { key: 'role', label: t('employee.role'), render: (row) => t(row.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee') },
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
