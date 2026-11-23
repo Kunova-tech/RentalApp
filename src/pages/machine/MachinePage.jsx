@@ -43,11 +43,14 @@ export default function MachinePage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    machineApi.list(controller.signal)
-      .then((list) => { if (!controller.signal.aborted) setMachines(list) })
-      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      machineApi.list(controller.signal)
+        .then((list) => { if (!controller.signal.aborted) setMachines(list) })
+        .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [reload])
 
   useEffect(() => {

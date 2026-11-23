@@ -28,11 +28,14 @@ export default function ReportPage() {
   const saving = useRef(false)
   useEffect(() => {
     const controller = new AbortController()
-    reportApi.list(controller.signal).then((rows) => {
-      if (!controller.signal.aborted) setReports(rows)
-    }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      reportApi.list(controller.signal).then((rows) => {
+        if (!controller.signal.aborted) setReports(rows)
+      }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [retry])
   const remove = async () => {
     if (!deleting || saving.current) return

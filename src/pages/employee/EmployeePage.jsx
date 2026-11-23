@@ -45,8 +45,11 @@ export default function EmployeePage() {
   useEffect(() => {
     if (user?.role !== 'super_admin') return
     let active = true
-    accountApi.list().then((rows) => { if (active) setEmployees(rows) }).catch((e) => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      accountApi.list().then((rows) => { if (active) setEmployees(rows) }).catch((e) => { if (active) setError(e.message) }).finally(() => { if (active) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); active = false }
   }, [reload, user?.id, user?.role])
   const table = useTableState({ rows: employees, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
   const removeEmployee = async () => {

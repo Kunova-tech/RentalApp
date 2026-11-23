@@ -53,11 +53,14 @@ export default function CustomerPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    customerApi.list(controller.signal)
-      .then((list) => { if (!controller.signal.aborted) setCustomers(list) })
-      .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    // Let StrictMode finish its initial cleanup before starting the request.
+    const timer = setTimeout(() => {
+      customerApi.list(controller.signal)
+        .then((list) => { if (!controller.signal.aborted) setCustomers(list) })
+        .catch(() => { if (!controller.signal.aborted) setLoadError(true) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [reload])
 
   // The "just added" highlight fades after a few seconds
