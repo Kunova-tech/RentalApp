@@ -978,3 +978,18 @@ th[aria-sort='descending'] .sort-btn svg {
     display: none;
   }
 }
+
+/* Table data is shown in capital letters. Email addresses (.email-col) and login
+   usernames (.keep-case) keep the case they were typed in, and so do the
+   status badges and row action buttons, which are controls rather than data. */
+.data-table td {
+  text-transform: uppercase;
+}
+
+.data-table td.email-col,
+.data-table td.keep-case,
+.data-table td.action-col,
+.data-table td .badge,
+.data-table td .row-actions {
+  text-transform: none;
+}
