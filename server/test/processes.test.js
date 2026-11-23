@@ -94,13 +94,15 @@ test('return date migration allows NULL once and preserves existing rows', async
   }
 })
 
-test('rental conflicts compare inclusive dates regardless of time, exclude the edited process and ignore disabled rentals', () => {
+test('unreturned rentals block all dates, exclude the edited process and ignore disabled rentals', () => {
   const existing = { id, machineId: 'M-1001', status: 'enable', rentalDate: '2026-11-19', endDate: '2026-11-20', rentalTime: '09:00', returnTime: '10:00' }
   const selected = { rentalDate: '2026-11-20', endDate: '2026-11-20', rentalTime: '09:30', returnTime: '11:00' }
   assert.equal(machineHasRentalConflict('M-1001', selected, [existing]), true)
   assert.equal(machineHasRentalConflict('M-1002', selected, [existing]), false)
   assert.equal(machineHasRentalConflict('M-1001', selected, [existing], id), false)
   assert.equal(machineHasRentalConflict('M-1001', selected, [{ ...existing, status: 'disable' }]), false)
+  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: '2027-01-01', endDate: '2027-01-02' }, [existing]), true)
+  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: '2026-01-01', endDate: '2026-01-02' }, [existing]), true)
   assert.equal(rentalPeriodsOverlap({ ...selected, rentalTime: '10:00' }, existing), true)
   assert.equal(rentalPeriodsOverlap({ ...selected, rentalTime: '10:01' }, existing), true)
   assert.equal(rentalPeriodsOverlap({ rentalDate: '2026-11-21', endDate: '2026-11-22' }, existing), false)
@@ -132,7 +134,11 @@ test('process times validate ordering and persist with the rental record', async
   const queries = []
   const connection = {
     beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
-    execute: async (sql, params) => { queries.push({ sql, params }); return [[{ id: 1 }]] },
+    execute: async (sql, params) => {
+      queries.push({ sql, params })
+      if (sql.includes('FROM processes WHERE machine_id')) return [[]]
+      return [[{ id: 1 }]]
+    },
   }
   await createProcessRepository({ getConnection: async () => connection }).save(id, validateProcess(values))
   assert.deepEqual(queries.find(({ sql }) => sql.startsWith('UPDATE processes SET rental_time')).params, ['09:30', '17:00', id])
@@ -192,9 +198,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         assert.match(sql, /FOR UPDATE/)
         assert.match(sql, /returned_at IS NULL/)
         assert.equal(params[0], 1)
-        assert.deepEqual(params.slice(2), [endDate, input.rentalDate])
-        assert.match(sql, /end_date IS NULL OR end_date >= \?/)
-        assert.match(sql, /COALESCE\(\?, '9999-12-31'\)/)
+        assert.equal(params.length, 2)
         return [bookings]
       }
       if (sql.startsWith('SELECT id FROM machines')) {

@@ -10,9 +10,9 @@ export function rentalPeriodsOverlap(first, second) {
     (!first.endDate || second.rentalDate <= first.endDate)
 }
 
-export function machineHasRentalConflict(machineId, values, processes, excludeId) {
+export function machineHasRentalConflict(machineId, _values, processes, excludeId) {
   return processes.some((rental) => rental.id !== excludeId && rental.status !== 'disable' && !rental.returnedAt &&
-    rental.machineId === machineId && rentalPeriodsOverlap(values, rental))
+    rental.machineId === machineId)
 }
 
 // Full months run from the rental day to the day before its next anniversary.

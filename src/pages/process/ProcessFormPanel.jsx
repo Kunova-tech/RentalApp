@@ -30,19 +30,38 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const dirty = Object.keys(initial).some((key) => values[key] !== initial[key])
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([machineApi.list(controller.signal), customerApi.list(controller.signal), processApi.list(controller.signal)])
+    const timer = setTimeout(() => {
+      setLoading(true)
+      setLoadError('')
+      Promise.all([machineApi.list(controller.signal), customerApi.list(controller.signal), processApi.list(controller.signal)])
       .then(([machineRows, customerRows, processRows]) => {
-        if (!controller.signal.aborted) { setMachines(machineRows); setCustomers(customerRows.filter((row) => row.status === 'enable')); setRentals(processRows) }
+        if (!controller.signal.aborted) {
+          setMachines(machineRows)
+          setCustomers(customerRows.filter((row) => row.status === 'enable'))
+          setRentals(processRows)
+          setValues((current) => machineHasRentalConflict(current.machineId, current, processRows, process?.id)
+            ? { ...current, machineId: '', price: '' } : current)
+        }
       }).catch(() => { if (!controller.signal.aborted) setLoadError(t('process.error.loadOptions')) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [retry, t])
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [retry, t, values.rentalDate, values.endDate, process?.id])
   const dateErrors = processErrors({ ...values, machineId: 'checking', price: '', customerId: '' })
   const periodReady = !['rentalDate', 'endDate'].some((key) => dateErrors[key])
   const conflicts = (machineId, period = values) => machineHasRentalConflict(machineId, period, rentals, process?.id)
+  const optionConflicts = (machineId) => {
+    const availability = machines.find((row) => row.id === machineId)?.availability
+    return ['rented_out', 'pending'].includes(availability) || machineHasRentalConflict(machineId, values, rentals)
+  }
   const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
   const change = (key) => (event) => {
     const value = event.target.value
+    if (key === 'machineId' && value && optionConflicts(value)) {
+      setFields({ machineId: 'process.error.machineConflict' })
+      return
+    }
+    if (['rentalDate', 'endDate'].includes(key) && value !== values[key]) setLoading(true)
     setValues((current) => {
       const next = { ...current, [key]: value }
       if (['rentalDate', 'endDate'].includes(key) && conflicts(next.machineId, next)) {
@@ -73,7 +92,15 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
     try {
       const saved = process ? await processApi.update(process.id, values) : await processApi.create(values)
       onSaved(saved)
-    } catch (failure) { setError(failure.message); setFields(failure.fields || {}) }
+    } catch (failure) {
+      setError(failure.message)
+      setFields(failure.fields || {})
+      if (failure.status === 409 && failure.fields?.machineId === 'process.error.machineConflict') {
+        setLoading(true)
+        setValues((current) => ({ ...current, machineId: '', price: '' }))
+        setRetry((n) => n + 1)
+      }
+    }
     finally { saving.current = false; setBusy(false) }
   }
   const machine = machines.find((row) => row.id === values.machineId) || (process?.machineId === values.machineId ? process.machine : null)
@@ -97,7 +124,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
         <FormField id="process-machineId" label={t('process.selectMachine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError) || !periodReady} error={fields.machineId ? t(fields.machineId) : ''}>
           <option value="">{t(loading ? 'process.loadingMachines' : 'process.selectMachine')}</option>
           {process && !machines.some((row) => row.id === process.machineId) && <option value={process.machineId} disabled>{process.machine?.unitNo} - {t('process.unavailable')}</option>}
-          {machines.map((row) => <option key={row.id} value={row.id} disabled={conflicts(row.id)}>{row.unitNo} / {row.tesNo} - {row.brand} {row.model}{conflicts(row.id) ? ` - ${t('process.machineBooked')}` : ''}</option>)}
+          {machines.map((row) => <option key={row.id} value={row.id} disabled={optionConflicts(row.id)}>{row.unitNo} / {row.tesNo} - {row.brand} {row.model}{optionConflicts(row.id) ? ` - ${t('process.machineBooked')}` : ''}</option>)}
         </FormField>
         <FormField id="process-customerId" label={t('process.customer')} optional value={values.customerId} onChange={change('customerId')}
           disabled={busy || loading || Boolean(loadError)} error={fields.customerId ? t(fields.customerId) : ''}>

@@ -5,6 +5,7 @@ import test from 'node:test'
 import { createApp } from '../src/app.js'
 import { initializeReportSchema } from '../src/database/reportSchema.js'
 import { createMachineRepository } from '../src/repositories/machineRepository.js'
+import { machineHasRentalConflict } from '../../src/utils/processes.js'
 
 const customerId = '00000000-0000-4000-8000-000000000002'
 const input = { machineId: 'M-1001', customerId, rentalDate: '2026-11-19', endDate: '', price: '200.50', rentalTime: '09:00' }
@@ -70,6 +71,56 @@ test('creating a process records its full original snapshot once, unaffected by 
   db.exec("UPDATE machines SET unit_no = 'CHANGED'; UPDATE customers SET name = 'Changed'")
   assert.equal((await request(`/api/processes/${process.id}`, 'PUT', { ...input, price: '400' })).status, 200)
   assert.deepEqual((await request('/api/reports')).body.data, reports)
+})
+
+test('unreturned machines block creates on all dates and become selectable after confirmation', async (t) => {
+  const { request } = fixture(t)
+  const first = { ...input, endDate: '2026-11-20' }
+  const booking = (await request('/api/processes', 'POST', first)).body.data
+  const selected = { ...input, rentalDate: '2026-11-20', endDate: '2026-11-21', rentalTime: '23:00' }
+  const rentals = (await request('/api/processes')).body.data
+  assert.equal(machineHasRentalConflict('M-1001', selected, rentals), true)
+  assert.equal(machineHasRentalConflict('M-1001', first, rentals, booking.id), false)
+  const rejected = await request('/api/processes', 'POST', selected)
+  assert.equal(rejected.status, 409)
+  assert.equal(rejected.body.fields.machineId, 'process.error.machineConflict')
+  const later = { ...input, rentalDate: '2026-11-21', endDate: '2026-11-22' }
+  assert.equal(machineHasRentalConflict('M-1001', later, rentals), true)
+  assert.equal((await request('/api/processes', 'POST', later)).status, 409)
+  assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 200)
+  const returned = (await request('/api/processes')).body.data
+  assert.equal(machineHasRentalConflict('M-1001', later, returned), false)
+  const second = await request('/api/processes', 'POST', later)
+  assert.equal(second.status, 201)
+  assert.equal((await request(`/api/processes/${second.body.data.id}`, 'PUT', selected)).status, 200)
+  assert.equal((await request('/api/processes')).body.data.length, 2)
+})
+
+test('rentals without a return date mark machines rented and block other creates and edits until returned', async (t) => {
+  const { request, machines } = fixture(t)
+  const earlier = { ...input, rentalDate: '2026-11-01', endDate: '2026-11-02' }
+  const existing = (await request('/api/processes', 'POST', earlier)).body.data
+  await request(`/api/processes/${existing.id}/return`, 'PATCH')
+  const open = { ...input, rentalDate: '2026-12-01', endDate: '' }
+  const created = await request('/api/processes', 'POST', open)
+  assert.equal(created.status, 201)
+  const booking = created.body.data
+  assert.equal((await machines.find(1)).availability, 'rented_out')
+  const rentals = (await request('/api/processes')).body.data
+  for (const selected of [earlier, { ...earlier, rentalDate: '2027-01-01', endDate: '2027-01-02' }]) {
+    assert.equal(machineHasRentalConflict('M-1001', selected, rentals, existing.id), true)
+    assert.equal((await request('/api/processes', 'POST', selected)).status, 409)
+    assert.equal((await request(`/api/processes/${existing.id}`, 'PUT', selected)).status, 409)
+  }
+  assert.equal(machineHasRentalConflict('M-1001', open, rentals, booking.id), false)
+  assert.equal((await request(`/api/processes/${booking.id}`, 'PUT', open)).status, 200)
+  assert.equal(machineHasRentalConflict('M-1001', earlier, [{ ...booking, status: 'disable' }]), false)
+  assert.equal((await request(`/api/processes/${booking.id}`, 'PUT', { ...open, rentalDate: input.rentalDate })).status, 200)
+  assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 200)
+  assert.equal((await machines.find(1)).availability, 'in_stock')
+  const available = (await request('/api/processes')).body.data
+  assert.equal(machineHasRentalConflict('M-1001', earlier, available), false)
+  assert.equal((await request('/api/processes', 'POST', earlier)).status, 201)
 })
 
 test('deleting from reports removes the process while retaining the original report and deletion timestamp', async (t) => {

@@ -5,7 +5,8 @@ const TODAY = 'DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))'
 const SELECT = `SELECT machines.*, CASE
   WHEN machines.is_broken = 1 THEN 'broken'
   WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
-    AND p.status = 'enable' AND p.returned_at IS NULL AND p.rental_date <= ${TODAY}) THEN 'rented_out'
+    AND p.status = 'enable' AND p.returned_at IS NULL
+    AND (p.end_date IS NULL OR p.rental_date <= ${TODAY})) THEN 'rented_out'
   WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
     AND p.status = 'enable' AND p.returned_at IS NULL AND p.rental_date > ${TODAY}) THEN 'pending'
   ELSE 'in_stock' END AS availability FROM machines`

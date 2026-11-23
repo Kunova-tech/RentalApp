@@ -1,4 +1,3 @@
-import { rentalPeriodsOverlap } from '../../../src/utils/processes.js'
 import { processJson } from '../models/processModel.js'
 import { deleteProcessWithReport } from './reportRepository.js'
 
@@ -54,11 +53,9 @@ export function createProcessRepository(db) {
           DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
           rental_time AS rentalTime, return_time AS returnTime
           FROM processes WHERE machine_id = ? AND status = 'enable' AND id <> ?
-          AND returned_at IS NULL
-          AND rental_date <= COALESCE(?, '9999-12-31') AND (end_date IS NULL OR end_date >= ?) FOR UPDATE`,
-        [values.machineId, id, values.endDate, values.rentalDate])
-        if (bookings.some((rental) => rentalPeriodsOverlap(values, rental))) {
-          throw Object.assign(new Error('This machine is already rented during the selected period.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
+          AND returned_at IS NULL FOR UPDATE`, [values.machineId, id])
+        if (bookings.length) {
+          throw Object.assign(new Error('This machine has not been returned yet.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
         }
         if (values.customerId) {
           const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])
