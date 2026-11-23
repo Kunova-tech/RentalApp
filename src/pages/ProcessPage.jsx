@@ -78,7 +78,7 @@ export default function ProcessPage() {
     { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
     { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
     { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={`${row.rentalDate}${row.rentalTime ? `T${row.rentalTime}` : ''}`} title={`${t('process.rentalTime')}: ${row.rentalTime || '—'}`}>{row.rentalDate}</time> },
-    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => <time dateTime={`${row.endDate}${row.returnTime ? `T${row.returnTime}` : ''}`} title={`${t('process.returnTime')}: ${row.returnTime || '—'}`}>{row.endDate}</time> },
+    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => row.endDate ? <time dateTime={`${row.endDate}${row.returnTime ? `T${row.returnTime}` : ''}`} title={`${t('process.returnTime')}: ${row.returnTime || '-'}`}>{row.endDate}</time> : <Clip text="" /> },
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
       if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />

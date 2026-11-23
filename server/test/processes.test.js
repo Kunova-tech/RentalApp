@@ -12,6 +12,49 @@ const input = { machineId: 'M-1001', rentalDate: '2026-11-19', endDate: '2026-11
 const id = '00000000-0000-4000-8000-000000000001'
 const customerId = '00000000-0000-4000-8000-000000000002'
 
+test('return date is optional on create and can be cleared on edit', async () => {
+  for (const endDate of [undefined, null, '']) {
+    assert.equal(validateProcess({ ...input, endDate }).endDate, null)
+    for (const [path, method] of [['', 'POST'], [`/${id}`, 'PUT']]) {
+      const { request } = fixture({ endDate: null })
+      const result = await request(path, method, { ...input, endDate })
+      assert.equal(result.status, method === 'POST' ? 201 : 200)
+      assert.equal(result.body.data.endDate, null)
+    }
+  }
+})
+
+test('open-ended rentals reserve all dates from their start', () => {
+  const open = { rentalDate: '2026-11-19', endDate: null }
+  assert.equal(rentalPeriodsOverlap(open, { rentalDate: '2027-01-01', endDate: '2027-01-02' }), true)
+  assert.equal(rentalPeriodsOverlap({ rentalDate: '2027-01-01', endDate: '' }, open), true)
+  assert.equal(rentalPeriodsOverlap(open, { rentalDate: '2026-11-17', endDate: '2026-11-18' }), false)
+})
+
+test('return date migration allows NULL once and preserves existing rows', async () => {
+  for (const field of ['end_date', 'return_date']) {
+    const columns = ['status', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field, Null: 'YES' }))
+    const dateColumn = { Field: field, Null: 'NO' }
+    columns.push(dateColumn)
+    const alterations = []
+    const db = { async execute(sql) {
+      if (sql.startsWith('SHOW COLUMNS')) return [columns]
+      if (sql.startsWith('ALTER TABLE')) {
+        alterations.push(sql)
+        if (sql.includes('RENAME COLUMN')) dateColumn.Field = 'end_date'
+        if (sql.includes('MODIFY COLUMN')) dateColumn.Null = 'YES'
+      }
+      return [[]]
+    } }
+    await initializeProcessSchema(db)
+    await initializeProcessSchema(db)
+    assert.deepEqual(alterations, [
+      ...(field === 'return_date' ? ['ALTER TABLE processes RENAME COLUMN return_date TO end_date'] : []),
+      'ALTER TABLE processes MODIFY COLUMN end_date DATE NULL',
+    ])
+  }
+})
+
 test('rental conflicts compare inclusive dates regardless of time, exclude the edited process and ignore disabled rentals', () => {
   const existing = { id, machineId: 'M-1001', status: 'enable', rentalDate: '2026-11-19', endDate: '2026-11-20', rentalTime: '09:00', returnTime: '10:00' }
   const selected = { rentalDate: '2026-11-20', endDate: '2026-11-20', rentalTime: '09:30', returnTime: '11:00' }
@@ -78,7 +121,7 @@ test('rental and return times are independently optional and cleared times persi
       [times.rentalTime || null, times.returnTime || null, id])
   }
 })
-function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [] } = {}) {
+function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [], endDate = input.endDate } = {}) {
   let row = { id: 1, process_id: id, rental_date: input.rentalDate, end_date: input.endDate, process_created_at: '2026-11-19T09:00:00.000Z', tes_no: 'TES0001', unit_no: 'UNIT001' }
   if (existingCustomer) row = { ...row, customer_id: customerId, customer_name: 'Chan', customer_company: 'Rental Co', price: '150.50' }
   const events = []
@@ -92,7 +135,9 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         assert.match(sql, /status = 'enable' AND id <> \?/)
         assert.match(sql, /FOR UPDATE/)
         assert.equal(params[0], 1)
-        assert.deepEqual(params.slice(2), [input.endDate, input.rentalDate])
+        assert.deepEqual(params.slice(2), [endDate, input.rentalDate])
+        assert.match(sql, /end_date IS NULL OR end_date >= \?/)
+        assert.match(sql, /COALESCE\(\?, '9999-12-31'\)/)
         return [bookings]
       }
       if (sql.startsWith('SELECT id FROM machines')) {
@@ -116,11 +161,12 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
       if (sql.startsWith('INSERT')) {
         assert.match(params[0], /^[0-9a-f-]{36}$/)
         assert.notEqual(params[0], id)
-        assert.deepEqual(params.slice(1), [1, input.rentalDate, input.endDate])
-        row = { ...row, process_id: params[0] }
+        assert.deepEqual(params.slice(1), [1, input.rentalDate, endDate])
+        row = { ...row, process_id: params[0], end_date: params[3] }
       } else {
         assert.equal(sql, 'UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?')
-        assert.deepEqual(params, [1, input.rentalDate, input.endDate, id])
+        assert.deepEqual(params, [1, input.rentalDate, endDate, id])
+        row = { ...row, end_date: params[2] }
       }
       return [{ affectedRows: 1 }]
     },
@@ -161,7 +207,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
 
 test('process dates validate real calendar days, ordering, required fields and machine IDs', () => {
   assert.deepEqual(validateProcess(input), { machineId: 1, rentalDate: input.rentalDate, endDate: input.endDate })
-  for (const invalid of [null, [], {}, { ...input, rentalDate: '2026-02-29' }, { ...input, endDate: '2026-11-18' }, { ...input, endDate: '' }, { ...input, rentalDate: '2026-13-01' }, { ...input, machineId: '1 OR 1=1' }]) {
+  for (const invalid of [null, [], {}, { ...input, rentalDate: '2026-02-29' }, { ...input, endDate: '2026-11-18' }, { ...input, endDate: 'invalid' }, { ...input, rentalDate: '2026-13-01' }, { ...input, machineId: '1 OR 1=1' }]) {
     assert.throws(() => validateProcess(invalid), { status: 400 })
   }
   assert.doesNotThrow(() => validateProcess({ ...input, rentalDate: '2028-02-29', endDate: '2028-02-29' }))

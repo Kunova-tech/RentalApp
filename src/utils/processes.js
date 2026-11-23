@@ -5,8 +5,9 @@ export function validRentalDate(value) {
 }
 
 export function rentalPeriodsOverlap(first, second) {
-  return Boolean(first.rentalDate && first.endDate && second.rentalDate && second.endDate) &&
-    first.rentalDate <= second.endDate && second.rentalDate <= first.endDate
+  return Boolean(first.rentalDate && second.rentalDate) &&
+    (!second.endDate || first.rentalDate <= second.endDate) &&
+    (!first.endDate || second.rentalDate <= first.endDate)
 }
 
 export function machineHasRentalConflict(machineId, values, processes, excludeId) {
@@ -48,8 +49,8 @@ export function rentalPrice(monthlyPrice, rentalDate, returnDate) {
 export function processErrors(values) {
   const errors = {}
   if (!validRentalDate(values.rentalDate)) errors.rentalDate = 'process.error.rentalDate'
-  if (!validRentalDate(values.endDate)) errors.endDate = 'process.error.endDate'
-  if (!errors.rentalDate && !errors.endDate && values.endDate < values.rentalDate) errors.endDate = 'process.error.dateOrder'
+  if (values.endDate != null && values.endDate !== '' && !validRentalDate(values.endDate)) errors.endDate = 'process.error.endDate'
+  if (values.endDate && !errors.rentalDate && !errors.endDate && values.endDate < values.rentalDate) errors.endDate = 'process.error.dateOrder'
   for (const key of ['rentalTime', 'returnTime']) {
     if (values[key] != null && values[key] !== '' &&
       (typeof values[key] !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(values[key]))) errors[key] = 'process.error.time'

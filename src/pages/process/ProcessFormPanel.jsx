@@ -88,7 +88,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
 
         <div className="form-grid form-grid--2">
           <FormField ref={firstField} id="process-rentalDate" label={t('process.rentalDate')} type="date" required min="1000-01-01" max="9999-12-31" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
-          <FormField id="process-endDate" label={t('process.endDate')} type="date" required min={values.rentalDate || '1000-01-01'} max="9999-12-31" value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
+          <FormField id="process-endDate" label={t('process.endDate')} type="date" optional min={values.rentalDate || '1000-01-01'} max="9999-12-31" value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
         </div>
         <div className="form-grid form-grid--2">
           <FormField id="process-rentalTime" label={t('process.rentalTime')} type="time" optional value={values.rentalTime} onChange={change('rentalTime')} disabled={busy} error={fields.rentalTime ? t(fields.rentalTime) : ''} />

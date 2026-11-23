@@ -5,7 +5,7 @@ export async function initializeProcessSchema(db) {
     customer_id CHAR(36) NULL,
     price DECIMAL(12,2) NULL,
     rental_date DATE NOT NULL,
-    end_date DATE NOT NULL,
+    end_date DATE NULL,
     status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable',
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     CONSTRAINT processes_machine_fk FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE RESTRICT,
@@ -21,12 +21,17 @@ export async function initializeProcessSchema(db) {
   if (!existing.has('status')) await db.execute("ALTER TABLE processes ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")
   if (!existing.has('end_date')) {
     if (existing.has('return_date')) {
-      // Preserve the legacy return dates, including their type and nullability.
+      // Preserve the legacy return dates.
       await db.execute('ALTER TABLE processes RENAME COLUMN return_date TO end_date')
+      if (columns.find((column) => column.Field === 'return_date')?.Null === 'NO') {
+        await db.execute('ALTER TABLE processes MODIFY COLUMN end_date DATE NULL')
+      }
     } else {
       // Older records have no known return date; do not invent one.
       await db.execute('ALTER TABLE processes ADD COLUMN end_date DATE NULL')
     }
+  } else if (columns.find((column) => column.Field === 'end_date')?.Null === 'NO') {
+    await db.execute('ALTER TABLE processes MODIFY COLUMN end_date DATE NULL')
   }
   for (const column of ['rental_time', 'return_time']) {
     if (!existing.has(column)) await db.execute(`ALTER TABLE processes ADD COLUMN ${column} TIME NULL`)

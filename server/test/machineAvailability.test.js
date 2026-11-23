@@ -31,6 +31,8 @@ test('availability reflects inclusive active rentals, future bookings, disabled 
     assert.equal((await repository.find(1)).availability, 'in_stock')
     db.exec("UPDATE processes SET rental_date = '2026-11-20' WHERE machine_id = 2")
     assert.equal((await repository.find(2)).availability, 'rented_out')
+    db.exec("INSERT INTO processes VALUES (7, 6, 'enable', '2026-11-19', NULL)")
+    assert.equal((await repository.find(6)).availability, 'rented_out')
   } finally { db.close() }
 })
 
