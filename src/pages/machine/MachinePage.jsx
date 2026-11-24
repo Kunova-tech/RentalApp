@@ -162,10 +162,6 @@ export default function MachinePage() {
     { key: 'brand', label: t('machine.col.brand'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.brand} /> },
     { key: 'model', label: t('machine.col.model'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.model} /> },
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
-    {
-      key: 'condition', label: t('machine.col.condition'), priority: 'p2',
-      render: (m) => <span className={`badge badge--dot ${m.condition === 'new' ? 'badge--green' : 'badge--blue'}`}>{t(`machine.condition.${m.condition}`)}</span>,
-    },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
       const tone = { in_stock: 'green', rented_out: 'blue', pending: 'grey', broken: 'orange' }[availability] || 'grey'

@@ -13,6 +13,7 @@ test('today uses creation time in Malaysia, including midnight boundaries, regar
   assert.equal(malaysiaDate('invalid'), '')
   assert.deepEqual(todayProcesses([
     process,
+    { ...process, id: 'returned-today', returnedAt: '2026-11-24T01:00:00Z' },
     { ...process, id: 'yesterday', createdAt: '2026-11-23T15:59:59Z' },
     { ...process, id: 'late-today', createdAt: '2026-11-24T15:59:59Z' },
     { ...process, id: 'tomorrow', createdAt: '2026-11-24T16:00:00Z' },
@@ -27,8 +28,8 @@ test('agreement mapping uses real machines, full customer details, manual totals
   assert.equal(draft.values.customer, 'Real company')
   assert.equal(draft.values.hirerRegNo, 'SSM-1')
   assert.equal(draft.values.address, 'Real address')
-  assert.equal(draft.values.pic, 'Real PIC')
-  assert.equal(draft.values.telNo, '0123456789')
+  assert.equal(draft.values.pic, '')
+  assert.equal(draft.values.telNo, '')
   assert.equal(draft.values.hireTo, '')
   assert.equal(draft.values.no, '')
   assert.equal(draft.values.deposit, undefined)
@@ -39,15 +40,29 @@ test('agreement mapping uses real machines, full customer details, manual totals
   assert.deepEqual(draft.machines[0], machine)
 })
 
-test('different hirers, periods and unassigned customers never share an agreement', () => {
+test('same customer machines share one agreement, with mixed period headers left blank', () => {
   const drafts = processAgreementDrafts([
-    process, { ...process, id: 'same' }, { ...process, id: 'other-customer', customerId: 'c2' },
+    process, { ...process, id: 'same', machine: { ...machine, unitNo: 'UNIT-2', model: 'Other model' } },
     { ...process, id: 'other-period', endDate: '2026-12-01' },
-    { ...process, id: 'unassigned1', customerId: null, customer: null },
-    { ...process, id: 'unassigned2', customerId: null, customer: null },
   ])
-  assert.deepEqual(drafts.map((draft) => draft.items.length), [2, 1, 1, 1, 1])
+  assert.equal(drafts.length, 1)
+  assert.equal(drafts[0].items.length, 3)
+  assert.equal(drafts[0].items[0].unit, 'UNIT-1')
+  assert.equal(drafts[0].items[1].unit, 'UNIT-2')
+  assert.equal(drafts[0].machines[1].model, 'Other model')
   assert.equal(drafts[0].values.customer, 'Historical name')
-  assert.equal(drafts[3].values.customer, '')
+  assert.equal(drafts[0].values.hireTo, '')
+  assert.equal(drafts[0].values.pic, '')
+  assert.equal(drafts[0].values.telNo, '')
+  assert.equal(processAgreementDrafts([process])[0].values.customer, 'Historical name')
   assert.deepEqual(processAgreementDrafts([]), [])
+})
+
+test('agreements reject different customer accounts even with matching names', () => {
+  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: 'c2' }]), /same customer\/company/)
+  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: null }]), /same customer\/company/)
+  assert.throws(() => processAgreementDrafts([
+    { ...process, customerId: null }, { ...process, id: 'p2', customerId: null },
+  ]), /same customer\/company/)
+  assert.equal(processAgreementDrafts([{ ...process, customerId: null, customer: null }]).length, 1)
 })

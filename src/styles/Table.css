@@ -1015,6 +1015,8 @@ th[aria-sort='descending'] .sort-btn svg {
 }
 .process-toolbar-actions .btn--primary { margin-left: 0; }
 .process-selection { width: 44px; text-align: center; }
+.process-row-selectable { cursor: pointer; }
+.data-table tbody tr.process-row-selected td { background: rgba(31, 107, 255, 0.1); }
 .process-selection input[type="checkbox"] {
   width: 18px;
   height: 18px;

@@ -14,6 +14,18 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
+import { agreementApi } from '../../api/agreementApi'
+
+function numberRequestId(pageKey, scope, kind) {
+  const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
+  try {
+    const saved = sessionStorage.getItem(key)
+    if (saved) return saved
+    const id = crypto.randomUUID()
+    sessionStorage.setItem(key, id)
+    return id
+  } catch { return crypto.randomUUID() }
+}
 
 let nextItemId = 1
 
@@ -78,9 +90,14 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // Design only: Save shows a message; nothing is stored on a server yet.
 function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr' }) {
   const { t } = useLanguage()
+  const location = useLocation()
+  const [requestId] = useState(() => numberRequestId(location.key, scope, kind))
+  const [numberError, setNumberError] = useState(false)
+  const numberEdited = useRef(false)
+  const [numberRetry, setNumberRetry] = useState(0)
   const [template, setTemplate] = useAgreementTemplate(kind)
   const [header, setHeader] = useAgreementHeader(kind)
-  const [values, setValues] = useState(() => draft ? { ...draft.values } : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES)
+  const [values, setValues] = useState(() => ({ ...(draft ? draft.values : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES), no: '' }))
   const machines = draft?.machines
   const [items, setItems] = useState(() => draft ? draft.items.map((item) => ({ ...item })) : [
     newItem('TES-FD-200-001', { rate: '800.00' }),
@@ -95,6 +112,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
   const paperRef = useRef(null)
   // While printing: how many A4 pages the agreement fills (null = not printing)
   const [printPages, setPrintPages] = useState(null)
+  useEffect(() => {
+    if (!active) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setNumberError(false)
+      agreementApi.reserveNumber(requestId, kind, controller.signal)
+        .then((number) => { if (!controller.signal.aborted && !numberEdited.current) setValues((current) => ({ ...current, no: number })) })
+        .catch(() => { if (!controller.signal.aborted) setNumberError(true) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [active, requestId, kind, numberRetry])
 
   // When printing starts (Print button or the browser's own print), the paper switches
   // to its A4 layout and is measured. It then fills exactly that many pages, so the
@@ -142,7 +170,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
     target?.focus()
   })
 
-  const changeValue = (id, value) => setValues((v) => ({ ...v, [id]: value }))
+  const changeValue = (id, value) => {
+    if (id === 'no') numberEdited.current = true
+    setValues((v) => ({ ...v, [id]: value }))
+  }
 
   // ---------- fields (customize mode) ----------
   const updateSection = (sectionId, change) =>
@@ -280,16 +311,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
           </button>
-          <button type="button" className="btn" onClick={print}>
+          <button type="button" className="btn" onClick={print} disabled={!values.no.trim() || (numberError && !numberEdited.current)}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
-          <button type="button" className="btn btn--primary" onClick={save}>
+          <button type="button" className="btn btn--primary" onClick={save} disabled={!values.no.trim() || (numberError && !numberEdited.current)}>
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.save')}</span>
           </button>
         </div>
 
+        {numberError && !numberEdited.current && <div className="form-summary" role="alert">{t('agreement.numberError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         <div className="agr-scroll">
           <AgreementPaper
             scope={scope}

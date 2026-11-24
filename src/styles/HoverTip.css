@@ -29,6 +29,14 @@
   box-shadow: 0 8px 20px rgba(13, 27, 76, 0.25);
 }
 
+.hover-tip__bubble--multiline {
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  white-space: normal;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
 .hover-tip__bubble svg {
   flex: none;
   color: #8fb4ff;

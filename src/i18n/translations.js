@@ -2,6 +2,7 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'agreement.numberError': 'Unable to generate the agreement number. Please retry.',
     'machine.brokenHint': 'Turn on for a faulty machine. Turn off after repair; availability follows its rental status. Click Save to apply.',
     'process.updatedAt': 'Updated at',
     'employee.error.nameRequired': 'Please enter the employee name.',
@@ -21,6 +22,10 @@ export const translations = {
     'process.todayEmpty': 'No processes added today',
     'process.backToAll': 'All Processes',
     'process.selectAll': 'Select all matching processes',
+
+    'process.clearSelection': 'Clear selection',
+
+    'process.sameCustomerOnly': 'Only processes for the same customer/company can be selected for one agreement. Clear the selection to choose another customer/company.',
     'process.selectRow': 'Select process for {unit}',
     'process.preparingAgreement': 'Preparing…',
     'process.agreementError': 'Unable to load customer details. Please try again.',
@@ -481,6 +486,7 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'agreement.numberError': '无法生成 Agreement 编号，请重试。',
     'machine.brokenHint': '开启标记机器故障。维修后关闭，Availability 会按实际租借状态更新。点击保存后生效。',
     'process.updatedAt': '更新时间',
     'employee.error.nameRequired': '请输入员工姓名。',
@@ -500,6 +506,10 @@ export const translations = {
     'process.todayEmpty': '今天还没有新增的 Process',
     'process.backToAll': '全部 Process',
     'process.selectAll': '全选筛选结果',
+
+    'process.clearSelection': '取消全部选择',
+
+    'process.sameCustomerOnly': '同一份 Agreement 只能选择同一个 Customer／Company 的 Process。清除已选记录后，可选择其他 Customer／Company。',
     'process.selectRow': '选择 {unit} 的 Process',
     'process.preparingAgreement': '准备中…',
     'process.agreementError': '无法加载客户资料，请重试。',

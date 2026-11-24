@@ -411,9 +411,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
             </p>
             {item.process && <div className="agr-desc-meta">
               <div>TES {m.tesNo || '-'} · Engine {m.engineNo || '-'}</div>
-              <div>Rental: {item.process.rentalDate} {item.process.rentalTime} — Return: {item.process.endDate || '-'} {item.process.returnTime}</div>
-              <div>Created: {new Date(item.process.createdAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}</div>
-              <div>{item.process.returnedAt ? `Returned: ${new Date(item.process.returnedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : 'Not returned'}</div>
+              <div>Rental: {item.process.rentalDate} — Return: {item.process.endDate || '-'}</div>
             </div>}
           </>
         ) : (

@@ -16,7 +16,7 @@ import { tableColumnClass } from '../utils/tables'
 // }]
 // End with the Action column from useActionColumn().
 // highlightId: row to flash light blue, e.g. one that was just added.
-export default function DataTable({ columns, rows, sort, onSort, highlightId, className = '', rowClassName }) {
+export default function DataTable({ columns, rows, sort, onSort, highlightId, className = '', rowClassName, onRowClick }) {
 
   return (
     <div className="data-table-wrap">
@@ -24,7 +24,11 @@ export default function DataTable({ columns, rows, sort, onSort, highlightId, cl
         <TableHead columns={columns} sort={sort} onSort={onSort} />
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id} className={[row.id === highlightId && 'is-new', rowClassName?.(row)].filter(Boolean).join(' ') || undefined}>
+            <tr key={row.id} className={[row.id === highlightId && 'is-new', rowClassName?.(row)].filter(Boolean).join(' ') || undefined}
+              onClick={onRowClick ? (event) => {
+                if (event.target.closest('input, button, a, select, textarea, label, [role="button"], [contenteditable="true"]')) return
+                onRowClick(row)
+              } : undefined}>
               {columns.map((col) => (
                 <td key={col.key} className={tableColumnClass(col) || undefined}>
                   {col.render ? col.render(row) : (row[col.key] ?? '') === '' ? <Empty /> : row[col.key]}
