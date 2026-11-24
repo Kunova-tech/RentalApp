@@ -147,6 +147,7 @@
   margin: 0;
 }
 
+
 /* Heading: a rounded blue band with the company on the left and a white panel
    on the right holding the title and Agreement No. / Date / A/C No. */
 .agr-head {
@@ -1349,26 +1350,51 @@
 .agr-print-layout {
   /* Exactly as many pages as the agreement needs (set when printing starts); the
      ruled area stretches, so the closing part sits at the bottom of the last page */
-  display: flex;
-  flex-direction: column;
+  display: block;
   /* --agr-scale: below 1 when a slightly-too-tall agreement is shrunk onto one page.
      Width and height are divided by it, so after shrinking it still fills the page. */
   zoom: var(--agr-scale, 1);
   width: calc(190mm / var(--agr-scale, 1));
   max-width: none;
-  /* Height per page is set when printing starts (262 mm in every browser;
-     in Safari, keep "Print headers and footers" off) */
-  min-height: calc(var(--agr-pages, 1) * var(--agr-page-height, 262mm) / var(--agr-scale, 1));
+  min-height: 0;
   margin: 0;
   padding: 0;
   font-size: 8.8pt;
   color: #000;
 }
 
+/* Sheets: when printing, the agreement is split into A4 sheets (worked out when
+   printing starts; 262 mm in every browser, so in Safari keep "Print headers and
+   footers" off). Each starts with the heading; the last one ends with the closing
+   part at its bottom. */
+.agr-print-layout .agr-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--agr-page-height, 262mm) / var(--agr-scale, 1));
+  break-after: page;
+}
+
+.agr-print-layout .agr-sheet:last-of-type {
+  break-after: auto;
+}
+
+/* On later sheets the item table comes straight under the heading */
+.agr-print-layout .agr-sheet > .agr-head + .agr-items-wrap {
+  margin-top: 0;
+}
+
 .agr-print-layout .agr-head {
+  /* the full layout even when the window is narrow, so what is measured
+     when printing starts is what gets printed */
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 5mm;
+  margin-bottom: 3mm;
   padding: 4mm 5mm;
   border-radius: 3.2mm;
+}
+
+.agr-print-layout .agr-group--tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .agr-print-layout .agr-band {
@@ -1394,6 +1420,7 @@
 }
 
 .agr-print-layout .agr-doc {
+  justify-self: auto;
   gap: 1.4mm;
   padding: 2.2mm 4mm 1.8mm;
   border-radius: 2.4mm;
@@ -1434,7 +1461,7 @@
 .agr-print-layout .agr-cards {
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: 3mm;
-  margin-top: 3mm;
+  margin-top: 0; /* the heading keeps the room above */
   break-inside: avoid;
 }
 
@@ -1525,6 +1552,7 @@
 
 .agr-print-layout .agr-items {
   min-width: 0;
+  table-layout: fixed; /* same columns on every sheet */
 }
 
 .agr-print-layout .agr-items thead {
