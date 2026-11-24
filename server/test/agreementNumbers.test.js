@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { createApp } from '../src/app.js'
+import { createAgreementRepository } from '../src/repositories/agreementRepository.js'
+import { initializeAgreementSchema } from '../src/database/agreementSchema.js'
+
+function fixture(t) {
+  const sqlite = new DatabaseSync(':memory:')
+  // Match the MySQL JSON containment used to find a process inside saved item snapshots.
+  sqlite.function('JSON_CONTAINS', (source, candidate, path) => {
+    assert.equal(path, '$.items')
+    const processId = JSON.parse(candidate)[0].process.id
+    return Number(JSON.parse(source).items.some((item) => item.process?.id === processId))
+  })
+  t.after(() => sqlite.close())
+  sqlite.exec(`CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL, snapshot TEXT NOT NULL,
+      created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number));`)
+  let queue = Promise.resolve()
+  const db = {
+    async execute(sql, params = []) {
+      const statement = sqlite.prepare(sql)
+      return [sql.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
+    },
+    async getConnection() {
+    let unlock
+    let lockName
+    return {
+      async beginTransaction() { sqlite.exec('BEGIN') },
+      async execute(sql, params = []) {
+        assert.doesNotMatch(sql, /\bSHA1\s*\(/i)
+        if (sql === 'SELECT DATABASE() AS database_name') return [[{ database_name: 'rentalapp' }]]
+        if (sql.includes('GET_LOCK(')) {
+          assert.equal(params.length, 1)
+          assert.match(params[0], /^rentalapp\.agreement\.[a-f0-9]{40}$/)
+          assert.ok(Buffer.byteLength(params[0]) <= 64)
+          lockName = params[0]
+          const previous = queue
+          queue = new Promise((resolve) => { unlock = resolve })
+          await previous
+          return [[{ acquired: 1 }]]
+        }
+        if (sql.includes('RELEASE_LOCK(')) {
+          assert.deepEqual(params, [lockName])
+          unlock?.()
+          unlock = null
+          return [[{ released: 1 }]]
+        }
+        const query = sql.replaceAll(' FOR UPDATE', '')
+        const statement = sqlite.prepare(query)
+        return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
+      },
+      async commit() { sqlite.exec('COMMIT') },
+      async rollback() { sqlite.exec('ROLLBACK') },
+      release() { unlock?.() },
+    }
+  } }
+  return { sqlite, db, repository: createAgreementRepository(db) }
+}
+
+const autoSnapshot = { values: { no: '00001' }, items: [] }
+
+test('a busy save lock rejects before starting a transaction or changing agreements', async () => {
+  let released = false
+  const repository = createAgreementRepository({ async getConnection() {
+    return {
+      async execute(sql) {
+        if (sql === 'SELECT DATABASE() AS database_name') return [[{ database_name: 'rentalapp' }]]
+        assert.match(sql, /GET_LOCK/)
+        return [[{ acquired: 0 }]]
+      },
+      async beginTransaction() { assert.fail('Must acquire lock first') },
+      async rollback() { assert.fail('No transaction was started') },
+      release() { released = true },
+    }
+  } })
+  await assert.rejects(repository.save(randomUUID(), 'rental', autoSnapshot, 'employee', true), { status: 503 })
+  assert.equal(released, true)
+})
+
+test('a failed lock release destroys the connection without undoing a successful save', async (t) => {
+  const { db, repository } = fixture(t)
+  const original = db.getConnection.bind(db)
+  let destroyed = false
+  db.getConnection = async () => {
+    const connection = await original()
+    const execute = connection.execute.bind(connection)
+    connection.execute = async (sql, params) => {
+      if (sql.includes('RELEASE_LOCK')) throw new Error('Connection failed')
+      return execute(sql, params)
+    }
+    const release = connection.release.bind(connection)
+    connection.destroy = () => { destroyed = true; release() }
+    return connection
+  }
+  const saved = await repository.save(randomUUID(), 'rental', autoSnapshot, 'employee', true)
+  assert.equal(destroyed, true)
+  assert.equal((await repository.get(saved.id)).number, '00001')
+})
+
+test('Add uses saved numbers only without helper tables or consuming previews', async (t) => {
+  const { repository, sqlite } = fixture(t)
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await repository.nextNumber(), '00001')
+    assert.equal(await repository.reserveNumber(randomUUID(), 'rental'), '00001')
+  }
+  const id = randomUUID()
+  assert.equal((await repository.save(id, 'rental', autoSnapshot, 'employee', true)).number, '00001')
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await repository.get(id)).number, '00001')
+    assert.equal(await repository.nextNumber(), '00002')
+  }
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN ('agreement_counter', 'agreement_numbers')").get().count, 0)
+})
+
+test('concurrent saves use consecutive numbers and repeated saves keep the original number', async (t) => {
+  const { repository, sqlite, db } = fixture(t)
+  const saved = await Promise.all(Array.from({ length: 20 }, () => repository.save(randomUUID(), 'rental', autoSnapshot, 'employee', true)))
+  assert.deepEqual(saved.map((row) => row.number), Array.from({ length: 20 }, (_, index) => String(index + 1).padStart(5, '0')))
+  const id = randomUUID()
+  const retries = await Promise.all(Array.from({ length: 10 }, () => repository.save(id, 'return', autoSnapshot, 'employee', true)))
+  assert.deepEqual([...new Set(retries.map((row) => row.number))], ['00021'])
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 21)
+  assert.equal(await createAgreementRepository(db).nextNumber(), '00022')
+  await assert.rejects(repository.save(id, 'rental', autoSnapshot, 'employee', true), { status: 409 })
+})
+
+test('failed saves consume no numbers and manual numeric numbers determine the next Add', async (t) => {
+  const { repository, sqlite } = fixture(t)
+  const id = randomUUID()
+  sqlite.exec("CREATE TRIGGER fail_save BEFORE INSERT ON agreements BEGIN SELECT RAISE(ABORT, 'failure'); END")
+  await assert.rejects(repository.save(id, 'rental', autoSnapshot, 'employee', true))
+  assert.equal(await repository.nextNumber(), '00001')
+  sqlite.exec('DROP TRIGGER fail_save')
+  await repository.save(id, 'rental', { values: { no: '00050' } }, 'employee')
+  assert.equal(await repository.nextNumber(), '00051')
+  await repository.save(randomUUID(), 'return', { values: { no: 'CUSTOM-99' } }, 'employee')
+  assert.equal(await repository.nextNumber(), '00051')
+  assert.equal((await repository.save(randomUUID(), 'rental', autoSnapshot, 'employee', true)).number, '00051')
+  assert.equal(await repository.nextNumber(), '00052')
+})
+
+test('number endpoint requires login, validates requests and returns formatted numbers', async (t) => {
+  const { db } = fixture(t)
+  let loggedIn = true
+  const app = createApp(db, { authenticate: async () => {
+    if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
+    return { id: 'employee' }
+  } })
+  const request = (body, method = 'POST') => new Promise((resolve) => {
+    const req = Readable.from([Buffer.from(JSON.stringify(body))])
+    Object.assign(req, { url: '/api/agreements/number', method, headers: { 'content-type': 'application/json' } })
+    let status
+    app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
+  })
+  for (const body of [null, {}, { requestId: 'invalid', kind: 'rental' }, { requestId: randomUUID(), kind: 'other' }]) {
+    assert.equal((await request(body)).status, 400)
+  }
+  const input = { requestId: randomUUID(), kind: 'rental' }
+  assert.deepEqual(await request(input, 'GET'), { status: 200, body: { data: { number: '00001' } } })
+  assert.deepEqual(await request(input, 'GET'), { status: 200, body: { data: { number: '00001' } } })
+  assert.deepEqual(await request(input), { status: 200, body: { data: { number: '00001' } } })
+  assert.equal((await request(input)).body.data.number, '00001')
+  assert.deepEqual(await request(input, 'GET'), { status: 200, body: { data: { number: '00001' } } })
+  assert.equal((await request(input, 'DELETE')).status, 405)
+  loggedIn = false
+  assert.equal((await request(input)).status, 401)
+  assert.equal((await request(input, 'GET')).status, 401)
+})
+
+test('agreement schema retains saved documents and removes obsolete helper tables on restart', async () => {
+  const queries = []
+  await initializeAgreementSchema({ async execute(sql) { queries.push(sql); return [[]] } })
+  assert.match(queries[0], /CREATE TABLE IF NOT EXISTS agreements/)
+  assert.deepEqual(queries.slice(1), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+})
+
+test('saved agreements round-trip all fields and snapshots; repeat saves update one record', async (t) => {
+  const { repository, db, sqlite } = fixture(t)
+  const id = randomUUID()
+  const snapshot = {
+    version: 1,
+    values: { no: 'CUSTOM-001', customer: '客户公司', pic: 'Jane', telNo: '0123456789',
+      deposit: '1,500.00', signHirerName: '签名人', 'custom-note': 'Custom value' },
+    header: { name: 'Owner', title: 'Rental Agreement', terms: 'Original terms' },
+    template: [{ id: 'hirer', fields: [{ id: 'custom-note', label: 'Custom Label', type: 'text' }] }],
+    items: [{ id: 'line-1', unit: 'UNIT-1', rate: '800', qty: '2', per: 'month', process: { id: 'process-1' } }],
+    machines: [{ id: 'machine-1', unitNo: 'UNIT-1', serialNo: 'SN-1', frpValue: 5000 }],
+    totals: { rental: 1600, total: 3100 },
+  }
+  assert.equal(await repository.get(id), null)
+  await repository.reserveNumber(id, 'rental')
+  await repository.save(id, 'rental', snapshot, 'employee-1')
+  assert.deepEqual((await createAgreementRepository(db).get(id)).snapshot, snapshot)
+  snapshot.values.pic = 'Updated PIC'
+  await repository.save(id, 'rental', snapshot, 'employee-2')
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
+  assert.equal((await repository.get(id)).snapshot.values.pic, 'Updated PIC')
+  assert.deepEqual({ ...sqlite.prepare('SELECT created_by, updated_by FROM agreements').get() },
+    { created_by: 'employee-1', updated_by: 'employee-2' })
+  await assert.rejects(repository.save(id, 'return', snapshot, 'employee-1'), { status: 409 })
+  sqlite.exec("CREATE TRIGGER fail_save BEFORE UPDATE ON agreements BEGIN SELECT RAISE(ABORT, 'failure'); END")
+  await assert.rejects(repository.save(id, 'rental', { ...snapshot, values: { no: 'FAILED' } }, 'employee-3'))
+  assert.equal((await repository.get(id)).snapshot.values.no, 'CUSTOM-001')
+})
+
+test('agreement save and load endpoints authenticate, validate and accept full documents above 16 KB', async (t) => {
+  const { db } = fixture(t)
+  let loggedIn = true
+  const app = createApp(db, { authenticate: async () => {
+    if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
+    return { id: 'employee-1' }
+  } })
+  const request = (path, method, body) => new Promise((resolve) => {
+    const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
+    Object.assign(req, { url: path, method, headers: { 'content-type': 'application/json' } })
+    let status
+    app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
+  })
+  const id = randomUUID()
+  const path = `/api/agreements/${id}`
+  const snapshot = { values: { no: '00001', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{}], machines: [] }
+  assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
+  for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
+    { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {
+    assert.equal((await request(path, 'PUT', body)).status, 400)
+  }
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 200)
+  assert.deepEqual((await request(path, 'GET')).body.data.snapshot, snapshot)
+  const nextPath = `/api/agreements/${randomUUID()}`
+  const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })
+  assert.equal(saved.status, 200)
+  assert.equal(saved.body.data.number, '00002')
+  assert.equal((await request(nextPath, 'GET')).body.data.snapshot.values.no, '00002')
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).body.data.number, '00002')
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: 'invalid' })).status, 400)
+  assert.deepEqual((await request('/api/agreements/process-links', 'GET')).body.data, [])
+  assert.equal((await request('/api/agreements/process-links', 'POST', {})).status, 405)
+  assert.equal((await request(path, 'POST', {})).status, 405)
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, huge: 'x'.repeat(1024 * 1024) } })).status, 413)
+  loggedIn = false
+  assert.equal((await request('/api/agreements/process-links', 'GET')).status, 401)
+  assert.equal((await request(path, 'GET')).status, 401)
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 401)
+})
+
+test('process agreement links include every saved rental and return, follow updates and exclude unrelated processes', async (t) => {
+  const { db, repository } = fixture(t)
+  const processId = randomUUID()
+  const otherId = randomUUID()
+  const snapshot = (number, processIds) => ({ values: { no: number }, header: {}, template: [], machines: [],
+    items: processIds.map((id) => ({ id, process: { id }, unit: 'UNIT' })) })
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  const unrelatedId = randomUUID()
+  // Reservations alone never appear as agreements.
+  await repository.reserveNumber(randomUUID(), 'rental')
+  assert.deepEqual(await repository.forProcess(processId), [])
+  for (const [id, kind, number, ids] of [
+    [rentalId, 'rental', 'MANUAL-123', [processId, otherId]],
+    [returnId, 'return', '00002', [processId]],
+    [unrelatedId, 'rental', '00003', [randomUUID()]],
+  ]) {
+    await repository.reserveNumber(id, kind)
+    await repository.save(id, kind, snapshot(number, ids), 'employee-1')
+  }
+  const linked = await createAgreementRepository(db).forProcess(processId)
+  assert.deepEqual(new Set(linked.map((row) => row.id)), new Set([rentalId, returnId]))
+  assert.equal(linked.find((row) => row.id === rentalId).number, 'MANUAL-123')
+  assert.deepEqual((await repository.forProcess(otherId)).map((row) => row.id), [rentalId])
+  await repository.save(rentalId, 'rental', snapshot('RENAMED', [otherId]), 'employee-1')
+  assert.deepEqual((await repository.forProcess(processId)).map((row) => row.id), [returnId])
+  assert.equal((await repository.forProcess(otherId))[0].number, 'RENAMED')
+  const links = await repository.processLinks()
+  assert.deepEqual(links.filter((row) => row.processId === processId), [
+    { processId, id: returnId, kind: 'return', number: '00002' },
+  ])
+  assert.deepEqual(links.filter((row) => row.processId === otherId), [
+    { processId: otherId, id: rentalId, kind: 'rental', number: 'RENAMED' },
+  ])
+})
+
+test('process agreement endpoint validates IDs and requires authentication', async (t) => {
+  const { db } = fixture(t)
+  let loggedIn = true
+  const app = createApp(db, { authenticate: async () => {
+    if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
+    return { id: 'employee-1' }
+  } })
+  const request = (id, method = 'GET') => new Promise((resolve) => {
+    const req = Readable.from([])
+    Object.assign(req, { url: `/api/processes/${id}/agreements`, method, headers: {} })
+    let status
+    app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
+  })
+  assert.deepEqual(await request(randomUUID()), { status: 200, body: { data: [] } })
+  assert.equal((await request('invalid')).status, 400)
+  assert.equal((await request(randomUUID(), 'POST')).status, 405)
+  loggedIn = false
+  assert.equal((await request(randomUUID())).status, 401)
+})

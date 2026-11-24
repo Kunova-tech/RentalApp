@@ -113,8 +113,7 @@ export default function TableCard({
         <span className="data-toolbar__count" role="status" aria-live="polite">
           {count(table.list.length)}
         </span>
-        {addButton}
-        {toolbarActions}
+        {toolbarActions ? <div className="data-toolbar__actions">{toolbarActions}{addButton}</div> : addButton}
       </div>
 
       {body}

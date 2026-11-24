@@ -3,7 +3,7 @@ export function json(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
-export async function readJson(req) {
+export async function readJson(req, maxBytes = 16 * 1024) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw Object.assign(new Error('Content-Type must be application/json.'), { status: 415 })
   }
@@ -12,7 +12,7 @@ export async function readJson(req) {
   let oversized = false
   for await (const chunk of req) {
     length += chunk.length
-    if (length > 16 * 1024) oversized = true
+    if (length > maxBytes) oversized = true
     if (!oversized) chunks.push(chunk)
   }
   if (oversized) throw Object.assign(new Error('Request body is too large.'), { status: 413 })

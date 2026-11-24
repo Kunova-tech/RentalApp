@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { agreementApi } from '../../api/agreementApi'
 import SidePanel from '../../components/SidePanel'
 import { DetailRow, DetailSection } from '../../components/DetailList'
 import { PencilIcon, RefreshIcon } from '../../components/icons'
@@ -12,6 +14,18 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   const [process, setProcess] = useState(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [agreements, setAgreements] = useState(null)
+  const [agreementError, setAgreementError] = useState('')
+  const [agreementRetry, setAgreementRetry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      agreementApi.forProcess(id, controller.signal)
+        .then((rows) => { if (!controller.signal.aborted) setAgreements(rows) })
+        .catch(() => { if (!controller.signal.aborted) setAgreementError(t('agreement.loadError')) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [id, agreementRetry, t])
   useEffect(() => {
     let active = true
     processApi.get(id).then((row) => { if (active) setProcess(row) }).catch((e) => { if (active) setError(e.message) })
@@ -25,12 +39,18 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />
         <DetailRow label={t('process.price')} value={process.price == null ? '' : process.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })} />
         <DetailRow label={t('process.rentalDate')} value={process.rentalDate} />
-        <DetailRow label={t('process.rentalTime')} value={process.rentalTime} />
         <DetailRow label={t('process.endDate')} value={process.endDate} />
-        <DetailRow label={t('process.returnTime')} value={process.returnTime} />
         <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
         {process.returnedAt && <DetailRow label={t('process.returnedAt')} value={new Date(process.returnedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />}
         <DetailRow label={t('customer.col.createdAt')} value={new Date(process.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />
+        <DetailRow label={t('process.updatedAt')} value={process.updatedAt ? new Date(process.updatedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : ''} />
+      </DetailSection>
+      <DetailSection icon={RefreshIcon} title={t('nav.agreement')}>
+        {agreementError ? <div role="alert"><p>{agreementError}</p><button type="button" className="btn" onClick={() => { setAgreementError(''); setAgreementRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>
+          : !agreements ? <p role="status">{t('process.loading')}</p>
+          : !agreements.length ? <p>{t('process.noAgreements')}</p>
+          : agreements.map((agreement) => <DetailRow key={agreement.id} label={t(`agreement.tab.${agreement.kind}`)}
+            value={<Link to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: id }}>{agreement.number}</Link>} />)}
       </DetailSection>
       <MachineSummary machine={process.machine} />
     </>}

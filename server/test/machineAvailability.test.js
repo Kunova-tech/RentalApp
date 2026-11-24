@@ -10,7 +10,7 @@ test('availability stays rented after the expected date until return confirmatio
   const db = new DatabaseSync(':memory:')
   try {
     db.exec(`CREATE TABLE machines (id INTEGER PRIMARY KEY, is_broken INTEGER DEFAULT 0, deleted_at TEXT);
-      CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL);
+      CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL, updated_at TEXT);
       INSERT INTO machines (id) VALUES (1), (2), (3), (4), (5), (6);
       INSERT INTO processes (id, machine_id, status, rental_date, end_date) VALUES
         (1, 1, 'enable', '2026-11-20', '2026-12-19'),

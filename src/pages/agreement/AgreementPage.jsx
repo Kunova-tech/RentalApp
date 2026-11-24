@@ -8,14 +8,26 @@ import {
   DEMO_VALUES,
   defaultTitle,
   findMachine,
+  toNumber,
   useAgreementHeader,
   useAgreementTemplate,
 } from './agreementTemplate'
+import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
+import { agreementApi } from '../../api/agreementApi'
 
-let nextItemId = 1
+function numberRequestId(pageKey, scope, kind) {
+  const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
+  try {
+    const saved = sessionStorage.getItem(key)
+    if (saved) return saved
+    const id = crypto.randomUUID()
+    sessionStorage.setItem(key, id)
+    return id
+  } catch { return crypto.randomUUID() }
+}
 
 // Height the paper fills per printed page: a little under A4's printable 277 mm
 // (297 mm minus margins), the same in every browser so the closing part reaches
@@ -28,7 +40,7 @@ const PX_PER_MM = 96 / 25.4
 const MIN_PRINT_SCALE = 0.85
 // One machine line: Unit No (fills in the machine), description, rate per day/week/month and quantity
 const newItem = (unit = '', extra = {}) => ({
-  id: nextItemId++,
+  id: crypto.randomUUID(),
   unit,
   title: '',
   rate: '',
@@ -74,17 +86,31 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // while the company heading is shared. "Customize Fields" lets the user add, delete and
 // move fields; that layout is remembered for new agreements. Typing a Unit No in an item
 // fills in the machine's model, serial no and full replacement value.
-// Design only: Save shows a message; nothing is stored on a server yet.
-function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr' }) {
+function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreement, scope = 'agr' }) {
   const { t } = useLanguage()
-  const [template, setTemplate] = useAgreementTemplate(kind)
-  const [header, setHeader] = useAgreementHeader(kind)
-  const [values, setValues] = useState(() => draft ? { ...draft.values } : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES)
-  const machines = draft?.machines
-  const [items, setItems] = useState(() => draft ? draft.items.map((item) => ({ ...item })) : [
+  const location = useLocation()
+  const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(location.key, scope, kind))
+  const [numberError, setNumberError] = useState(false)
+  const [hasEditedNumber, setHasEditedNumber] = useState(false)
+  const numberEdited = useRef(false)
+  const numberResolved = useRef(false)
+  const [numberRetry, setNumberRetry] = useState(0)
+  const [editableTemplate, setTemplate] = useAgreementTemplate(kind)
+  const [editableHeader, setHeader] = useAgreementHeader(kind)
+  const template = savedAgreement?.snapshot.template ?? editableTemplate
+  const header = savedAgreement?.snapshot.header ?? editableHeader
+  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...(draft ? draft.values : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES), no: '' }))
+  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? DEMO_MACHINES)
+  const [loading, setLoading] = useState(!savedAgreement)
+  const [ready, setReady] = useState(Boolean(savedAgreement))
+  const loaded = useRef(false)
+  const savingRef = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
     newItem('TES-FD-200-001', { rate: '800.00' }),
     newItem('TES-G45-001', { rate: '650.00' }),
-  ])
+  ]))
   const [customizing, setCustomizing] = useState(false)
   const [adding, setAdding] = useState(null) // group showing the "Add field" form
   const [drag, setDrag] = useState({ section: null, moving: null, over: null })
@@ -95,6 +121,44 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
   // While printing: null = not printing, 'measure' = one flow being measured,
   // then a list of pages, each the item lines (indexes) printed on it
   const [printPlan, setPrintPlan] = useState(null)
+  useEffect(() => {
+    if (!active || savedAgreement) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      setNumberError(false)
+      try {
+        if (!loaded.current) {
+          const saved = await agreementApi.get(requestId, controller.signal)
+          if (controller.signal.aborted) return
+          if (saved) {
+            const snapshot = saved.snapshot
+            setValues(snapshot.values)
+            setItems(snapshot.items)
+            setMachines(snapshot.machines)
+            setTemplate(snapshot.template)
+            Object.entries(snapshot.header).forEach(([key, value]) => setHeader(key, value))
+            numberEdited.current = true
+            setHasEditedNumber(true)
+            numberResolved.current = true
+          }
+          loaded.current = true
+          setReady(true)
+        }
+        if (!numberResolved.current) {
+          // Previewing a document must never consume a number.
+          const number = await agreementApi.nextNumber(controller.signal)
+          if (controller.signal.aborted) return
+          if (!numberEdited.current) setValues((current) => ({ ...current, no: number }))
+          numberResolved.current = true
+        }
+      } catch {
+        if (!controller.signal.aborted) setNumberError(true)
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [active, requestId, kind, numberRetry, setTemplate, setHeader, savedAgreement])
 
   // When printing starts (Print button or the browser's own print), the paper switches
   // to its A4 layout and is measured, then split into A4 sheets. Every sheet starts
@@ -187,7 +251,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
     target?.focus()
   })
 
-  const changeValue = (id, value) => setValues((v) => ({ ...v, [id]: value }))
+  const changeValue = (id, value) => {
+    if (id === 'no') {
+      numberEdited.current = true
+      setHasEditedNumber(true)
+    }
+    setValues((v) => ({ ...v, [id]: value }))
+  }
 
   // ---------- fields (customize mode) ----------
   const updateSection = (sectionId, change) =>
@@ -275,15 +345,33 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
     if (neighbour) focusNext.current = `unit-${neighbour.id}`
   }
 
-  const save = () => {
-    // Design only: the description falls back to the machine's own name
+  const save = async () => {
+    if (savingRef.current || !loaded.current) return
+    savingRef.current = true
+    setSaving(true)
+    setSaveError('')
+    setToast('')
     const described = items.map((it) => {
       const m = findMachine(it.unit, machines)
       return m && !it.title ? { ...it, title: defaultTitle(m) } : it
     })
-    setItems(described)
-    setUndo(null)
-    setToast(t('agreement.saved', { no: values.no || '—' }))
+    try {
+      const rental = described.reduce((sum, item) => sum + toNumber(item.rate) * toNumber(item.qty), 0)
+      const saved = await agreementApi.save(requestId, kind, {
+        version: 1, values: { ...values, no: values.no.trim() }, items: described,
+        header, template, machines,
+        totals: { rental, total: rental + toNumber(values.mobDemob) + toNumber(values.deposit) + toNumber(values.sst) },
+      }, !numberEdited.current)
+      setValues((current) => ({ ...current, no: saved.number }))
+      setItems(described)
+      setUndo(null)
+      setToast(t('agreement.saved', { no: saved.number }))
+    } catch (error) {
+      setSaveError(error.message || t('agreement.saveError'))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   // The page gets ready for printing in the "beforeprint" step above
@@ -299,12 +387,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
       <section
         id={`${scope}-panel-${kind}`}
         className="agr-card"
-        role="tabpanel"
-        aria-labelledby={`${scope}-tab-${kind}-${kind}`}
+        role={savedAgreement ? 'region' : 'tabpanel'}
+        aria-label={savedAgreement ? `${t(`agreement.tab.${kind}`)} ${values.no}` : undefined}
+        aria-labelledby={savedAgreement ? undefined : `${scope}-tab-${kind}-${kind}`}
         hidden={!active}
       >
         <div className="agr-toolbar">
-          <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />
+          {savedAgreement ? <strong>{t(`agreement.tab.${kind}`)} {values.no}</strong> : <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />}
           {customizing && (
             <p className="agr-toolbar__hint" role="status">
               <SlidersIcon width={16} height={16} />
@@ -316,7 +405,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
             <ChevronLeftIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.back')}</span>
           </button>
-          <button
+          {!savedAgreement && <button
             type="button"
             className={`btn${customizing ? ' btn--on' : ''}`}
             aria-pressed={customizing}
@@ -324,18 +413,21 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
           >
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
-          </button>
-          <button type="button" className="btn" onClick={print}>
+          </button>}
+          <button type="button" className="btn" onClick={print} disabled={loading || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
-          <button type="button" className="btn btn--primary" onClick={save}>
+          {!savedAgreement && <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
             <CheckIcon width={18} height={18} />
-            <span className="btn__label">{t('agreement.save')}</span>
-          </button>
+            <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
+          </button>}
         </div>
 
+        {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
+        {saveError && <div className="form-summary" role="alert">{saveError}</div>}
         <div className="agr-scroll">
+          <fieldset disabled={Boolean(savedAgreement) || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <AgreementPaper
             scope={scope}
             machines={machines}
@@ -367,6 +459,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
               dragEnd: () => setDrag({ section: null, moving: null, over: null }),
             }}
           />
+          </fieldset>
         </div>
       </section>
 
@@ -381,7 +474,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr
 
 // The Agreement page: a switch between the Rental Agreement and the Return Agreement.
 // Both stay open underneath, so what was typed in one is still there after switching.
-export default function AgreementPage() {
+function NewAgreementPage() {
   const { state } = useLocation()
   const navigate = useNavigate()
   const { t } = useLanguage()
@@ -416,4 +509,38 @@ export default function AgreementPage() {
       active={currentDraft === index && tab === kind} onSwitch={onSwitch} onBack={goBack} />))}
   </>
   return KINDS.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind} onSwitch={onSwitch} onBack={goBack} />)
+}
+
+function SavedAgreementPage({ id }) {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { t } = useLanguage()
+  const [agreement, setAgreement] = useState(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const onBack = () => navigate('/process', { state: { viewingProcessId: state?.fromProcessId } })
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      agreementApi.get(id, controller.signal)
+        .then((row) => {
+          if (controller.signal.aborted) return
+          if (row) setAgreement(row)
+          else setError(t('agreement.notFound'))
+        })
+        .catch(() => { if (!controller.signal.aborted) setError(t('agreement.loadError')) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [id, retry, t])
+  if (!agreement) return <section className="agr-card">
+    <div className="agr-toolbar"><button type="button" className="btn" onClick={onBack}>{t('agreement.back')}</button></div>
+    {error ? <div className="form-summary" role="alert">{error} <button type="button" className="btn" onClick={() => { setError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div> : <p role="status">{t('process.loading')}</p>}
+  </section>
+  return <AgreementDocument key={agreement.id} kind={agreement.kind} active savedAgreement={agreement} onBack={onBack} />
+}
+
+export default function AgreementPage() {
+  const { search } = useLocation()
+  const id = new URLSearchParams(search).get('id')
+  return id ? <SavedAgreementPage key={id} id={id} /> : <NewAgreementPage />
 }

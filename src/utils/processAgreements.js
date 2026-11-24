@@ -10,29 +10,35 @@ export function malaysiaDate(value = new Date()) {
 
 export function todayProcesses(processes, now = new Date()) {
   const today = malaysiaDate(now)
-  return processes.filter((process) => malaysiaDate(process.createdAt) === today)
+  return processes.filter((process) => !process.returnedAt && malaysiaDate(process.createdAt) === today)
 }
 
-// One hirer and rental period per agreement. Unassigned customers stay separate.
+export function sameAgreementCustomer(first, row) {
+  return first.id === row.id || Boolean(first.customerId && first.customerId === row.customerId)
+}
+
+// All selected processes become machine lines in a single agreement.
+// Only shared customer and period values can fill the document-level fields.
 export function processAgreementDrafts(processes, customers = [], now = new Date()) {
-  const groups = new Map()
-  for (const process of processes) {
-    const key = JSON.stringify([process.customerId || process.id, process.rentalDate, process.endDate])
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(process)
+  if (!processes.length) return []
+  if (!processes.every((row) => sameAgreementCustomer(processes[0], row))) {
+    throw new Error('Agreement processes must belong to the same customer/company.')
   }
-  return [...groups.entries()].map(([id, rows]) => {
+  const rows = processes
     const first = rows[0]
-    const customer = customers.find((row) => row.id === first.customerId) || first.customer || {}
-    return {
-      id,
-      label: [customer.company || customer.name, first.rentalDate, first.endDate].filter(Boolean).join(' / '),
+    const sameCustomer = rows.every((row) => row.customerId === first.customerId)
+    const customer = sameCustomer ? customers.find((row) => row.id === first.customerId) || first.customer || {} : {}
+    const rentalDate = rows.every((row) => row.rentalDate === first.rentalDate) ? first.rentalDate : ''
+    const endDate = rows.every((row) => row.endDate === first.endDate) ? first.endDate || '' : ''
+    return [{
+      id: JSON.stringify(rows.map((row) => row.id)),
+      label: rows.map((row) => row.machine.unitNo).join(' / '),
       values: {
         no: '', date: malaysiaDate(now), acNo: '',
         customer: customer.company || customer.name || '', hirerRegNo: customer.companyNo || '',
         address: customer.companyLocation || customer.location || '',
-        pic: customer.rep || customer.name || '', telNo: customer.repPhone || customer.phone || '',
-        deliveryDate: first.rentalDate, hireFrom: first.rentalDate, hireTo: first.endDate || '',
+        pic: '', telNo: '',
+        deliveryDate: rentalDate, hireFrom: rentalDate, hireTo: endDate,
         signOwnerTitle: 'Authorised Signatory',
       },
       machines: rows.map((row) => row.machine),
@@ -41,6 +47,5 @@ export function processAgreementDrafts(processes, customers = [], now = new Date
         rate: row.price == null ? '' : String(row.price), per: 'rental', qty: '1',
         process: row,
       })),
-    }
-  })
+    }]
 }

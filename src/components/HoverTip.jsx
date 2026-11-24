@@ -7,13 +7,14 @@ import '../styles/HoverTip.css'
 // e.g. the time behind a date in a table.
 // The bubble is drawn on top of the page so table edges never cut it off.
 // Screen readers get the tip as part of the text instead.
-export default function HoverTip({ tip, icon = 'clock', children }) {
+export default function HoverTip({ tip, icon = 'clock', multiline = false, children }) {
   const ref = useRef(null)
   const [pos, setPos] = useState(null)
 
   const show = () => {
     const r = ref.current.getBoundingClientRect()
-    setPos({ x: r.left + r.width / 2, y: r.top })
+    const x = r.left + r.width / 2
+    setPos({ x: multiline ? Math.max(156, Math.min(window.innerWidth - 156, x)) : x, y: r.top })
   }
   const hide = () => setPos(null)
 
@@ -32,13 +33,14 @@ export default function HoverTip({ tip, icon = 'clock', children }) {
 
   return (
     <>
-      <span ref={ref} className="hover-tip" onMouseEnter={show} onMouseLeave={hide}>
+      <span ref={ref} className="hover-tip" onMouseEnter={show} onMouseLeave={hide}
+        onFocus={show} onBlur={hide} onKeyDown={(event) => { if (event.key === 'Escape') hide() }}>
         {children}
         <span className="visually-hidden">{`, ${tip}`}</span>
       </span>
       {pos &&
         createPortal(
-          <span className="hover-tip__bubble" aria-hidden="true" style={{ left: pos.x, top: pos.y }}>
+          <span className={`hover-tip__bubble${multiline ? ' hover-tip__bubble--multiline' : ''}`} aria-hidden="true" style={{ left: pos.x, top: pos.y }}>
             {icon === 'clock' && <ClockIcon width={14} height={14} />}
             {tip}
           </span>,

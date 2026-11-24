@@ -38,8 +38,9 @@ export function createMachineRepository(db) {
       const [result] = await db.execute(`INSERT INTO machines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values)
       return result.insertId
     },
-    async update(id, values) {
-      const [result] = await db.execute(`UPDATE machines SET ${Object.values(MACHINE_COLUMNS).map((column) => `${column} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL`, [...values, id])
+    async update(id, values, broken) {
+      const columns = [...Object.values(MACHINE_COLUMNS), ...(broken === undefined ? [] : ['is_broken'])]
+      const [result] = await db.execute(`UPDATE machines SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL`, [...values, ...(broken === undefined ? [] : [broken]), id])
       return result.affectedRows
     },
     async changeCondition(id, condition) {

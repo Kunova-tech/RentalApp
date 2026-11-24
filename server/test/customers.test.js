@@ -176,7 +176,7 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
     if (sql === "SHOW TABLES LIKE 'machine_options'") return [[{ table: 'machine_options' }]]
     if (sql === 'SHOW COLUMNS FROM machine_options') return [[{ Field: 'kind' }, { Field: 'name' }]]
     if (sql === "SHOW COLUMNS FROM employees LIKE 'status'") return [[{ Field: 'status' }]]
-    if (sql === 'SHOW COLUMNS FROM processes') return [['status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+    if (sql === 'SHOW COLUMNS FROM processes') return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
     if (sql.startsWith('ALTER TABLE')) {
       for (const match of sql.matchAll(/ADD COLUMN (\w+)/g)) columns.push(match[1])
     }
@@ -186,7 +186,8 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
   await openDatabase({}, () => pool)
   assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 1)
   assert.ok(columns.includes('company_no') && columns.includes('deleted_at') && columns.includes('status'))
-  assert.ok(queries.every((sql) => !/DROP|TRUNCATE/.test(sql)))
+  const retiredAgreementTables = new Set(['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+  assert.ok(queries.every((sql) => !/DROP|TRUNCATE/.test(sql) || retiredAgreementTables.has(sql)))
 })
 
 test('customer status can be disabled and re-enabled, and survives listing and editing', async (t) => {
