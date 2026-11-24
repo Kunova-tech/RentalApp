@@ -1,4 +1,37 @@
 export const agreementApi = {
+  async processLinks(signal) {
+    const response = await fetch('/api/agreements/process-links', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load agreements.')
+    return result.data
+  },
+  async nextNumber(signal) {
+    const response = await fetch('/api/agreements/number', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to generate agreement number.')
+    return result.data.number
+  },
+  async forProcess(id, signal) {
+    const response = await fetch(`/api/processes/${id}/agreements`, { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load agreements.')
+    return result.data
+  },
+  async get(id, signal) {
+    const response = await fetch(`/api/agreements/${id}`, { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load agreement.')
+    return result.data
+  },
+  async save(id, kind, snapshot, autoNumber = false) {
+    const response = await fetch(`/api/agreements/${id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, snapshot, autoNumber }),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to save agreement.')
+    return result.data
+  },
   async reserveNumber(requestId, kind, signal) {
     const response = await fetch('/api/agreements/number', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

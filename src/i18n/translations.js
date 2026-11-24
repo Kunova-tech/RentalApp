@@ -2,6 +2,10 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'process.noAgreements': 'No saved agreements linked to this process.',
+    'agreement.notFound': 'Agreement not found.',
+    'agreement.saveError': 'Unable to save agreement. Please retry.',
+    'agreement.loadError': 'Unable to load agreement. Please retry.',
     'agreement.numberError': 'Unable to generate the agreement number. Please retry.',
     'machine.brokenHint': 'Turn on for a faulty machine. Turn off after repair; availability follows its rental status. Click Save to apply.',
     'process.updatedAt': 'Updated at',
@@ -486,6 +490,10 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'process.noAgreements': '此 Process 尚未关联已保存的协议。',
+    'agreement.notFound': '找不到这份协议。',
+    'agreement.saveError': '无法保存协议，请重试。',
+    'agreement.loadError': '无法加载协议，请重试。',
     'agreement.numberError': '无法生成 Agreement 编号，请重试。',
     'machine.brokenHint': '开启标记机器故障。维修后关闭，Availability 会按实际租借状态更新。点击保存后生效。',
     'process.updatedAt': '更新时间',

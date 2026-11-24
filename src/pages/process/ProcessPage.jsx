@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { agreementApi } from '../../api/agreementApi'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
@@ -22,12 +23,14 @@ export default function ProcessPage() {
   const { state } = useLocation()
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
+  const [agreementLinks, setAgreementLinks] = useState([])
+  const [agreementLinksError, setAgreementLinksError] = useState(false)
   const [showToday, setShowToday] = useState(Boolean(state?.showToday))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [form, setForm] = useState(null)
-  const [viewing, setViewing] = useState(null)
+  const [viewing, setViewing] = useState(state?.viewingProcessId ?? null)
   const [toast, setToast] = useState('')
   const [deleting, setDeleting] = useState(null)
   const [deletingBusy, setDeletingBusy] = useState(false)
@@ -94,6 +97,12 @@ export default function ProcessPage() {
     const controller = new AbortController()
     // StrictMode cleans up its initial development effect before this request starts.
     const timer = setTimeout(() => {
+      if (import.meta.env.DEV) {
+        setAgreementLinksError(false)
+        agreementApi.processLinks(controller.signal)
+          .then((links) => { if (!controller.signal.aborted) setAgreementLinks(links) })
+          .catch(() => { if (!controller.signal.aborted) setAgreementLinksError(true) })
+      }
       processApi.list(controller.signal)
         .then((rows) => { if (!controller.signal.aborted) setProcesses(rows) })
         .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
@@ -107,6 +116,14 @@ export default function ProcessPage() {
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
     { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
+    ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
+      if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
+      const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)
+      return linked.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px' }}>
+        {linked.map((agreement) => <Link key={agreement.id} to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: row.id }}
+          title={`${t(`agreement.tab.${agreement.kind}`)} · ${agreement.id}`} onClick={(event) => event.stopPropagation()}>{agreement.number}</Link>)}
+      </div> : <Clip text="" />
+    } }] : []),
     { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
     { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={row.rentalDate}>{row.rentalDate}</time> },
     { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => row.endDate ? <time dateTime={row.endDate}>{row.endDate}</time> : <Clip text="" /> },

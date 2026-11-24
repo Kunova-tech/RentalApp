@@ -1,25 +1,111 @@
+import { createHash } from 'node:crypto'
+
+async function nextSavedNumber(db) {
+  const [rows] = await db.execute('SELECT number FROM agreements')
+  let last = 0n
+  for (const row of rows) {
+    if (/^\d+$/.test(row.number) && BigInt(row.number) > last) last = BigInt(row.number)
+  }
+  return String(last + 1n).padStart(5, '0')
+}
+
 export function createAgreementRepository(db) {
   return {
-    async reserveNumber(requestId, kind) {
+    async processLinks() {
+      const [rows] = await db.execute('SELECT id, kind, number, snapshot FROM agreements ORDER BY created_at DESC, id')
+      return rows.flatMap((row) => {
+        const snapshot = typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot
+        const processIds = [...new Set(snapshot.items.map((item) => item.process?.id).filter(Boolean))]
+        return processIds.map((processId) => ({ processId, id: row.id, kind: row.kind, number: row.number }))
+      })
+    },
+    async nextNumber() {
+      return nextSavedNumber(db)
+    },
+    async forProcess(processId) {
+      const [rows] = await db.execute(`SELECT id, kind, number FROM agreements
+        WHERE JSON_CONTAINS(snapshot, ?, '$.items') ORDER BY created_at DESC, id`,
+      [JSON.stringify([{ process: { id: processId } }])])
+      return rows
+    },
+    async get(id) {
+      const [rows] = await db.execute('SELECT id, kind, number, snapshot, created_at, updated_at FROM agreements WHERE id = ?', [id])
+      if (!rows[0]) return null
+      const row = rows[0]
+      return { id: row.id, kind: row.kind, number: row.number,
+        snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
+        createdAt: row.created_at, updatedAt: row.updated_at }
+    },
+    async save(id, kind, snapshot, userId, autoNumber = false) {
       const connection = await db.getConnection()
+      let locked = false
+      let lockName
+      let inTransaction = false
+      let stage = 'read-database-name'
+      let reusable = true
       try {
+        // A connection-level, database-scoped lock also works when agreements is empty.
+        const [databases] = await connection.execute('SELECT DATABASE() AS database_name')
+        if (!databases[0]?.database_name) throw new Error('No database selected for agreement saving.')
+        // Hash in Node: some MySQL installations do not provide SHA1().
+        lockName = `rentalapp.agreement.${createHash('sha256').update(databases[0].database_name).digest('hex').slice(0, 40)}`
+        stage = 'acquire-lock'
+        const [locks] = await connection.execute('SELECT GET_LOCK(?, 10) AS acquired', [lockName])
+        if (locks[0]?.acquired !== 1) throw Object.assign(new Error('Agreement saving is busy. Please retry.'), { status: 503 })
+        locked = true
+        stage = 'begin-transaction'
         await connection.beginTransaction()
-        // Serialize allocation and retries under one database lock.
-        const [counters] = await connection.execute('SELECT next_number FROM agreement_counter WHERE id = 1 FOR UPDATE')
-        const [existing] = await connection.execute('SELECT number, kind FROM agreement_numbers WHERE request_id = ?', [requestId])
-        if (existing[0] && existing[0].kind !== kind) throw Object.assign(new Error('Agreement type does not match the reserved number.'), { status: 409 })
-        let number = existing[0]?.number
-        if (number == null) {
-          number = counters[0].next_number
-          await connection.execute('INSERT INTO agreement_numbers (request_id, number, kind) VALUES (?, ?, ?)', [requestId, number, kind])
-          await connection.execute('UPDATE agreement_counter SET next_number = next_number + 1 WHERE id = 1')
+        inTransaction = true
+        stage = 'read-agreement'
+        const [existing] = await connection.execute('SELECT id, kind, number FROM agreements WHERE id = ?', [id])
+        if (existing[0] && existing[0].kind !== kind) {
+          throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
         }
+        stage = 'calculate-number'
+        const number = autoNumber ? existing[0]?.number ?? await nextSavedNumber(connection) : snapshot.values.no
+        const savedSnapshot = { ...snapshot, values: { ...snapshot.values, no: number } }
+        stage = existing[0] ? 'update-agreement' : 'insert-agreement'
+        if (existing[0]) {
+          await connection.execute('UPDATE agreements SET number = ?, snapshot = ?, updated_by = ? WHERE id = ?',
+            [number, JSON.stringify(savedSnapshot), userId, id])
+        } else {
+          await connection.execute('INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)',
+            [id, kind, number, JSON.stringify(savedSnapshot), userId, userId])
+        }
+        stage = 'commit'
         await connection.commit()
-        return String(number).padStart(5, '0')
+        inTransaction = false
+        return { id, kind, number }
       } catch (error) {
-        await connection.rollback()
+        if (inTransaction) {
+          try { await connection.rollback() }
+          catch { reusable = false }
+        }
+        if (error.code === 'ER_DUP_ENTRY') throw Object.assign(new Error('This agreement number is already in use.'), { status: 409 })
+        if (!error.status) {
+          console.error('Agreement save failed:', { stage, code: error.code, detail: error.sqlMessage || error.message })
+          if (process.env.NODE_ENV !== 'production') {
+            throw Object.assign(new Error(`Agreement save failed (${error.code || 'UNKNOWN'}; ${stage}). ${error.sqlMessage || error.message}`), { status: 500 })
+          }
+        }
         throw error
-      } finally { connection.release() }
+      } finally {
+        if (locked) {
+          try {
+            const [locks] = await connection.execute('SELECT RELEASE_LOCK(?) AS released', [lockName])
+            reusable = reusable && locks[0]?.released === 1
+          } catch { reusable = false }
+        }
+        // Never put a connection holding a named lock back into the pool.
+        if (reusable) connection.release()
+        else connection.destroy()
+      }
+    },
+    async reserveNumber(requestId, kind) {
+      // Compatibility for older clients: previews no longer reserve or consume numbers.
+      const [rows] = await db.execute('SELECT number, kind FROM agreements WHERE id = ?', [requestId])
+      if (rows[0] && rows[0].kind !== kind) throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
+      return rows[0]?.number ?? nextSavedNumber(db)
     },
   }
 }

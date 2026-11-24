@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import { translations } from '../../i18n/translations'
 
@@ -109,7 +109,7 @@ function readTemplate(kind) {
 // [template, setTemplate] for one contract: every change is remembered straight away
 export function useAgreementTemplate(kind = 'rental') {
   const [template, setTemplateState] = useState(() => readTemplate(kind))
-  const setTemplate = (update) =>
+  const setTemplate = useCallback((update) =>
     setTemplateState((current) => {
       const next = typeof update === 'function' ? update(current) : update
       try {
@@ -118,7 +118,7 @@ export function useAgreementTemplate(kind = 'rental') {
         // Storage can be blocked; the layout just won't be remembered
       }
       return next
-    })
+    }), [kind])
   return [template, setTemplate]
 }
 
@@ -222,13 +222,13 @@ function saveHeaders() {
 export function useAgreementHeader(kind = 'rental') {
   const snapshot = useSyncExternalStore(subscribe, () => headers)
   const header = useMemo(() => ({ ...snapshot.company, ...snapshot.docs[kind] }), [snapshot, kind])
-  const setHeader = (key, value) => {
+  const setHeader = useCallback((key, value) => {
     headers = COMPANY_KEYS.includes(key)
       ? { ...headers, company: { ...headers.company, [key]: value } }
       : { ...headers, docs: { ...headers.docs, [kind]: { ...headers.docs[kind], [key]: value } } }
     saveHeaders()
     listeners.forEach((listener) => listener())
-  }
+  }, [kind])
   return [header, setHeader]
 }
 

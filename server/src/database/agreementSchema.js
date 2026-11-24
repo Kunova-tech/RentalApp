@@ -1,13 +1,15 @@
 export async function initializeAgreementSchema(db) {
-  await db.execute(`CREATE TABLE IF NOT EXISTS agreement_counter (
-    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
-    next_number BIGINT UNSIGNED NOT NULL
-  ) ENGINE=InnoDB`)
-  await db.execute('INSERT IGNORE INTO agreement_counter (id, next_number) VALUES (1, 1)')
-  await db.execute(`CREATE TABLE IF NOT EXISTS agreement_numbers (
-    request_id CHAR(36) NOT NULL PRIMARY KEY,
-    number BIGINT UNSIGNED NOT NULL UNIQUE,
+  await db.execute(`CREATE TABLE IF NOT EXISTS agreements (
+    id CHAR(36) NOT NULL PRIMARY KEY,
     kind ENUM('rental', 'return') NOT NULL,
-    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    number VARCHAR(120) NOT NULL,
+    snapshot JSON NOT NULL,
+    created_by VARCHAR(120) NOT NULL,
+    updated_by VARCHAR(120) NOT NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY agreements_kind_number (kind, number)
   ) ENGINE=InnoDB`)
+  await db.execute('DROP TABLE IF EXISTS agreement_numbers')
+  await db.execute('DROP TABLE IF EXISTS agreement_counter')
 }
