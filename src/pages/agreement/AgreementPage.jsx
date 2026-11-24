@@ -17,11 +17,10 @@ import AgreementPaper from './AgreementPaper'
 let nextItemId = 1
 
 // Height the paper fills per printed page: a little under A4's printable 277 mm
-// (297 mm minus margins). Safari keeps less room when it prints its date / page
-// number lines, so it gets a lower height; otherwise its last part spills over.
-const IS_SAFARI =
-  typeof navigator !== 'undefined' && /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(navigator.userAgent)
-const PAGE_MM = IS_SAFARI ? 232 : 262
+// (297 mm minus margins), the same in every browser so the closing part reaches
+// the bottom of the sheet. In Safari, "Print headers and footers" should stay off:
+// its date / page number lines take room and would push the last part onto a new page.
+const PAGE_MM = 262
 const PX_PER_MM = 96 / 25.4
 // An agreement only a little too tall for one page is printed slightly smaller
 // (down to this size) instead of starting a nearly empty second page

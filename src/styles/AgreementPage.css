@@ -1355,8 +1355,8 @@
   zoom: var(--agr-scale, 1);
   width: calc(190mm / var(--agr-scale, 1));
   max-width: none;
-  /* Height per page is set when printing starts (262 mm, or 232 mm in Safari,
-     which keeps room for its date / page number lines) */
+  /* Height per page is set when printing starts (262 mm in every browser;
+     in Safari, keep "Print headers and footers" off) */
   min-height: calc(var(--agr-pages, 1) * var(--agr-page-height, 262mm) / var(--agr-scale, 1));
   margin: 0;
   padding: 0;
@@ -1560,7 +1560,8 @@
   display: block;
   flex: 1;
   min-height: 0;
-  background: repeating-linear-gradient(to bottom, transparent 0 9.4mm, var(--rule, #e3e9f5) 9.4mm 9.7mm);
+  /* Solid colours only: Safari saves a "transparent" gradient stop as black in a PDF */
+  background: repeating-linear-gradient(to bottom, #fff 0 9.4mm, #eedad5 9.4mm 9.7mm);
 }
 
 /* Closing part: never split; moves as one block to the next page when it doesn't fit */
