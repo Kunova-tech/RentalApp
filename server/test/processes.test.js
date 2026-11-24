@@ -6,11 +6,26 @@ import { validateProcess } from '../src/validators/processValidator.js'
 import { initializeProcessSchema } from '../src/database/processSchema.js'
 import { createProcessRepository } from '../src/repositories/processRepository.js'
 import { processJson } from '../src/models/processModel.js'
-import { machineHasRentalConflict, rentalPeriodsOverlap } from '../../src/utils/processes.js'
+import { machineHasRentalConflict, processErrors, rentalDateFromInput, rentalDateInput, rentalPeriodsOverlap } from '../../src/utils/processes.js'
 
 const input = { machineId: 'M-1001', rentalDate: '2026-11-19', endDate: '2026-11-20' }
 const id = '00000000-0000-4000-8000-000000000001'
 const customerId = '00000000-0000-4000-8000-000000000002'
+
+test('YYYYMMDD input preserves calendar validation and sends ISO dates to the API', () => {
+  for (const [typed, iso] of [['20261123', '2026-11-23'], ['20280229', '2028-02-29']]) {
+    assert.equal(rentalDateFromInput(typed), iso)
+    assert.equal(rentalDateInput(iso), typed)
+    assert.equal(validateProcess({ ...input, rentalDate: rentalDateFromInput(typed), endDate: '' }).rentalDate, iso)
+  }
+  for (const typed of ['20260229', '20261301', '00000101', '202611']) {
+    assert.equal(processErrors({ ...input, rentalDate: rentalDateFromInput(typed) }).rentalDate, 'process.error.rentalDate')
+  }
+  assert.equal(rentalDateFromInput(''), '')
+  assert.equal(rentalDateFromInput('2026a123'), null)
+  assert.equal(rentalDateFromInput('202611234'), null)
+  assert.equal(processErrors({ ...input, rentalDate: '2026-11-23', endDate: rentalDateFromInput('20261122') }).endDate, 'process.error.dateOrder')
+})
 
 test('return confirmation sets the actual return date and timestamp and survives reads and repeated clicks', async () => {
   const { request } = fixture()

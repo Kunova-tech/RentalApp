@@ -8,8 +8,9 @@ import { machineApi } from '../../api/machineApi'
 import { customerApi } from '../../api/customerApi'
 import { displayNameOf } from '../../utils/customers'
 import { processApi } from '../../api/processApi'
-import { machineHasRentalConflict, processErrors, rentalPrice } from '../../utils/processes'
+import { machineHasRentalConflict, processErrors } from '../../utils/processes'
 import MachineSummary from './MachineSummary'
+import ProcessDateField from './ProcessDateField'
 
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const { t } = useLanguage()
@@ -40,7 +41,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
           setCustomers(customerRows.filter((row) => row.status === 'enable'))
           setRentals(processRows)
           setValues((current) => machineHasRentalConflict(current.machineId, current, processRows, process?.id)
-            ? { ...current, machineId: '', price: '' } : current)
+            ? { ...current, machineId: '' } : current)
         }
       }).catch(() => { if (!controller.signal.aborted) setLoadError(t('process.error.loadOptions')) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
@@ -66,11 +67,6 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
       const next = { ...current, [key]: value }
       if (['rentalDate', 'endDate'].includes(key) && conflicts(next.machineId, next)) {
         next.machineId = ''
-        next.price = ''
-      }
-      if (['machineId', 'rentalDate', 'endDate'].includes(key)) {
-        const selected = machines.find((row) => row.id === next.machineId) || (process?.machineId === next.machineId ? process.machine : null)
-        next.price = rentalPrice(selected?.pricePerMonth, next.rentalDate, next.endDate) ?? ''
       }
       return next
     })
@@ -97,7 +93,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
       setFields(failure.fields || {})
       if (failure.status === 409 && failure.fields?.machineId === 'process.error.machineConflict') {
         setLoading(true)
-        setValues((current) => ({ ...current, machineId: '', price: '' }))
+        setValues((current) => ({ ...current, machineId: '' }))
         setRetry((n) => n + 1)
       }
     }
@@ -114,8 +110,8 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
         {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="btn" onClick={() => { setLoading(true); setLoadError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>}
 
         <div className="form-grid form-grid--2">
-          <FormField ref={firstField} id="process-rentalDate" label={t('process.rentalDate')} type="date" required min="1000-01-01" max="9999-12-31" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
-          <FormField id="process-endDate" label={t('process.endDate')} type="date" optional min={values.rentalDate || '1000-01-01'} max="9999-12-31" value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
+          <ProcessDateField ref={firstField} id="process-rentalDate" label={t('process.rentalDate')} required min="1000-01-01" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
+          <ProcessDateField id="process-endDate" label={t('process.endDate')} optional min={values.rentalDate || '1000-01-01'} value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
         </div>
         <div className="form-grid form-grid--2">
           <FormField id="process-rentalTime" label={t('process.rentalTime')} type="time" optional value={values.rentalTime} onChange={change('rentalTime')} disabled={busy} error={fields.rentalTime ? t(fields.rentalTime) : ''} />
@@ -134,7 +130,6 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
           {customers.map((row) => <option key={row.id} value={row.id}>{displayNameOf(row)}{row.companyNo ? ` / ${row.companyNo}` : ''}</option>)}
         </FormField>
         <FormField id="process-price" label={t('process.price')} optional prefix="RM" type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01"
-          hint={t(machine?.pricePerMonth == null ? 'process.price.noMonthlyRate' : 'process.price.calculation')}
           placeholder="0.00" value={values.price} onChange={change('price')} disabled={busy} error={fields.price ? t(fields.price) : ''} />
       </section>
       <MachineSummary machine={machine} />

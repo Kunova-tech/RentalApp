@@ -3,7 +3,6 @@ import { MACHINE_FIELDS, MACHINE_MONEY } from '../../../src/utils/machines.js'
 export const MACHINE_COLUMNS = {
   supplier: 'supplier', condition: 'machine_condition', cost: 'cost', type: 'machine_type', brand: 'brand',
   model: 'model', frpValue: 'frp_value', tesNo: 'tes_no', unitNo: 'unit_no', engineNo: 'engine_no', serialNo: 'serial_no',
-  pricePerMonth: 'price_per_month',
 }
 
 export function machineJson(row) {

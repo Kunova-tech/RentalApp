@@ -9,7 +9,6 @@ export async function initializeMachineSchema(db) {
       brand VARCHAR(120) NOT NULL,
       model VARCHAR(120) NOT NULL,
       frp_value DECIMAL(12,2) NULL,
-      price_per_month DECIMAL(12,2) NULL,
       is_broken BOOLEAN NOT NULL DEFAULT FALSE,
       tes_no VARCHAR(80) NOT NULL,
       unit_no VARCHAR(120) NOT NULL,
@@ -25,9 +24,6 @@ export async function initializeMachineSchema(db) {
   const [columns] = await db.execute('SHOW COLUMNS FROM machines')
   if (!columns.some((column) => column.Field === 'is_broken')) {
     await db.execute('ALTER TABLE machines ADD COLUMN is_broken BOOLEAN NOT NULL DEFAULT FALSE')
-  }
-  if (!columns.some((column) => column.Field === 'price_per_month')) {
-    await db.execute('ALTER TABLE machines ADD COLUMN price_per_month DECIMAL(12,2) NULL')
   }
   if (!columns.some((column) => column.Field === 'status')) {
     await db.execute("ALTER TABLE machines ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")

@@ -1,4 +1,5 @@
-import { SortHeader } from './TableCells'
+import TableHead from './TableHead'
+import { tableColumnClass } from '../utils/tables'
 
 // The one table used on every list page, so all tables look the same:
 // same header and row height, same padding, zebra rows and sort arrows.
@@ -16,37 +17,16 @@ import { SortHeader } from './TableCells'
 // End with the Action column from useActionColumn().
 // highlightId: row to flash light blue, e.g. one that was just added.
 export default function DataTable({ columns, rows, sort, onSort, highlightId, className = '', rowClassName }) {
-  const classesOf = (col) =>
-    [col.align === 'right' && 'num', col.priority && `col-${col.priority}`, col.className].filter(Boolean).join(' ')
 
   return (
     <div className="data-table-wrap">
       <table className={`data-table ${className}`}>
-        <thead>
-          <tr>
-            {columns.map((col) =>
-              col.sortable ? (
-                <SortHeader
-                  key={col.key}
-                  col={col.sortKey ?? col.key}
-                  label={col.label}
-                  sort={sort}
-                  onSort={onSort}
-                  className={classesOf(col)}
-                />
-              ) : (
-                <th key={col.key} className={classesOf(col) || undefined}>
-                  {col.label}
-                </th>
-              ),
-            )}
-          </tr>
-        </thead>
+        <TableHead columns={columns} sort={sort} onSort={onSort} />
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className={[row.id === highlightId && 'is-new', rowClassName?.(row)].filter(Boolean).join(' ') || undefined}>
               {columns.map((col) => (
-                <td key={col.key} className={classesOf(col) || undefined}>
+                <td key={col.key} className={tableColumnClass(col) || undefined}>
                   {col.render ? col.render(row) : (row[col.key] ?? '') === '' ? <Empty /> : row[col.key]}
                 </td>
               ))}
