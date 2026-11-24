@@ -10,6 +10,7 @@ import {
 } from './agreementTemplate'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
+import companyLogo from '../../assets/hw-logo.png'
 
 // The agreement in the "Modern clean" layout, filled in directly on the page.
 // Words printed on the agreement stay in English (it is printed for the hirer);
@@ -352,6 +353,9 @@ function Company({ header, onChange, customizing }) {
 
   return (
     <div className="agr-band">
+      <span className="agr-logo">
+        <img src={companyLogo} alt="" />
+      </span>
       <div className="agr-band__text">
         <p className="agr-band__name">{header.name}</p>
         {line([header.number && `Company No. ${header.number}`, header.sst && `SST No. ${header.sst}`])}
