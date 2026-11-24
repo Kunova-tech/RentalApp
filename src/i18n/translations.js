@@ -2,6 +2,16 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'agreement.back': 'Back',
+    'process.today': "Today's Processes",
+    'process.todayCount': '{count} added today · {selected} selected',
+    'process.todayEmpty': 'No processes added today',
+    'process.backToAll': 'All Processes',
+    'process.selectAll': 'Select all matching processes',
+    'process.selectRow': 'Select process for {unit}',
+    'process.preparingAgreement': 'Preparing…',
+    'process.agreementError': 'Unable to load customer details. Please try again.',
+    'agreement.fromProcesses': '{count} agreement(s) from selected processes',
     'report.eyebrow': 'Rental records',
     'report.title': 'Rental Activity Report',
     'report.description': 'Review original rental records and their value. Deleted processes remain here for reference.',
@@ -458,6 +468,16 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'agreement.back': '返回',
+    'process.today': '今天新增的 Process',
+    'process.todayCount': '今天新增 {count} 条 · 已选择 {selected} 条',
+    'process.todayEmpty': '今天还没有新增的 Process',
+    'process.backToAll': '全部 Process',
+    'process.selectAll': '全选筛选结果',
+    'process.selectRow': '选择 {unit} 的 Process',
+    'process.preparingAgreement': '准备中…',
+    'process.agreementError': '无法加载客户资料，请重试。',
+    'agreement.fromProcesses': '所选 Process 生成了 {count} 份 Agreement',
     'report.eyebrow': '租借记录',
     'report.title': '租借记录报表',
     'report.description': '查看原始租借记录与金额。已删除的 Process 仍保留在此供查阅。',

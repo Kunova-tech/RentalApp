@@ -12,19 +12,24 @@ const input = { machineId: 'M-1001', rentalDate: '2026-11-19', endDate: '2026-11
 const id = '00000000-0000-4000-8000-000000000001'
 const customerId = '00000000-0000-4000-8000-000000000002'
 
-test('YYYYMMDD input preserves calendar validation and sends ISO dates to the API', () => {
-  for (const [typed, iso] of [['20261123', '2026-11-23'], ['20280229', '2028-02-29']]) {
+test('YYYY-MM-DD input preserves hyphens and calendar validation through the API', () => {
+  for (const [typed, iso] of [['2026-11-23', '2026-11-23'], ['2028-02-29', '2028-02-29']]) {
     assert.equal(rentalDateFromInput(typed), iso)
-    assert.equal(rentalDateInput(iso), typed)
+    assert.equal(rentalDateInput(iso), iso)
     assert.equal(validateProcess({ ...input, rentalDate: rentalDateFromInput(typed), endDate: '' }).rentalDate, iso)
   }
-  for (const typed of ['20260229', '20261301', '00000101', '202611']) {
+  for (const typed of ['2026-02-29', '2026-13-01', '0000-01-01', '2026-11']) {
     assert.equal(processErrors({ ...input, rentalDate: rentalDateFromInput(typed) }).rentalDate, 'process.error.rentalDate')
   }
   assert.equal(rentalDateFromInput(''), '')
   assert.equal(rentalDateFromInput('2026a123'), null)
+  assert.equal(rentalDateFromInput('20261123'), null)
+  assert.equal(rentalDateFromInput('23-11-2026'), null)
+  for (const partial of ['2026', '2026-', '2026-1', '2026-11-', '2026-11-2']) {
+    assert.equal(rentalDateFromInput(partial), partial)
+  }
   assert.equal(rentalDateFromInput('202611234'), null)
-  assert.equal(processErrors({ ...input, rentalDate: '2026-11-23', endDate: rentalDateFromInput('20261122') }).endDate, 'process.error.dateOrder')
+  assert.equal(processErrors({ ...input, rentalDate: '2026-11-23', endDate: rentalDateFromInput('2026-11-22') }).endDate, 'process.error.dateOrder')
 })
 
 test('return confirmation sets the actual return date and timestamp and survives reads and repeated clicks', async () => {

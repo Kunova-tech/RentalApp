@@ -1301,6 +1301,7 @@
   .app__scrim,
   .app__topbar,
   .agr-toolbar,
+  .agr-batch-picker,
   .agr-card[hidden],
   .toast {
     display: none !important;
@@ -1668,4 +1669,20 @@
 .agr-print-layout .agr-edit-title,
 .agr-print-layout .agr-terms-edit {
   display: none !important;
+}
+
+.agr-batch-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.agr-batch-picker select {
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface, white);
+  color: var(--text);
 }

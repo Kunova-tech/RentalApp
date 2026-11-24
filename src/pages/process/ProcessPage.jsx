@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
@@ -14,11 +15,14 @@ import { processApi } from '../../api/processApi'
 import ProcessFormPanel from './ProcessFormPanel'
 import ProcessDetailsPanel from './ProcessDetailsPanel'
 import { displayNameOf } from '../../utils/customers'
+import TodayProcesses from './TodayProcesses'
 
 const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
+  const { state } = useLocation()
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
+  const [showToday, setShowToday] = useState(Boolean(state?.showToday))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -130,9 +134,13 @@ export default function ProcessPage() {
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
     ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
   ]
+  if (showToday) return <TodayProcesses rows={rows} columns={columns} initialSelected={state?.selectedProcessIds}
+    loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
+    onBack={() => setShowToday(false)} />
   return <>
     <TableCard table={table} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={t('process.add')} onAdd={() => setForm({})}
+      toolbarActions={<button type="button" className="btn" onClick={() => setShowToday(true)} disabled={loading || Boolean(error)}>{t('process.today')}</button>}
       empty={{ icon: RefreshIcon, title: t('process.empty'), text: t('process.emptyText') }} filterEmpty={{ title: t('process.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} />
     </TableCard>

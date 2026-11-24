@@ -59,7 +59,7 @@ export default function ReportPage() {
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['recordState'], initialSort: { key: 'createdAt', dir: -1 } })
   const dateTime = (value) => value ? new Date(value).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : ''
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
-  const dateLabel = (value) => value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : t('report.openEnded')
+  const dateLabel = (value) => value || t('report.openEnded')
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
   const columns = [
     { key: 'createdAt', label: t('report.recordedOn'), sortable: true, render: (row) => row.createdAt

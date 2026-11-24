@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
-import { CheckIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
+import { CheckIcon, ChevronLeftIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
   DEMO_RETURN_VALUES,
   DEMO_VALUES,
@@ -41,7 +42,7 @@ const KINDS = ['rental', 'return']
 
 // "Rental Agreement | Return Agreement" switch at the top left of the toolbar.
 // Arrow keys move between the two, like other tab lists.
-function AgreementTabs({ kind, onSwitch }) {
+function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
   const { t } = useLanguage()
   const onKeyDown = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -53,12 +54,12 @@ function AgreementTabs({ kind, onSwitch }) {
       {KINDS.map((k) => (
         <button
           key={k}
-          id={`agr-tab-${kind}-${k}`}
+          id={`${scope}-tab-${kind}-${k}`}
           type="button"
           role="tab"
           className="agr-tabs__tab"
           aria-selected={k === kind}
-          aria-controls={`agr-panel-${k}`}
+          aria-controls={`${scope}-panel-${k}`}
           tabIndex={k === kind ? 0 : -1}
           onClick={() => k !== kind && onSwitch(k)}
         >
@@ -75,12 +76,13 @@ function AgreementTabs({ kind, onSwitch }) {
 // move fields; that layout is remembered for new agreements. Typing a Unit No in an item
 // fills in the machine's model, serial no and full replacement value.
 // Design only: Save shows a message; nothing is stored on a server yet.
-function AgreementDocument({ kind, active, onSwitch }) {
+function AgreementDocument({ kind, active, onSwitch, onBack, draft, scope = 'agr' }) {
   const { t } = useLanguage()
   const [template, setTemplate] = useAgreementTemplate(kind)
   const [header, setHeader] = useAgreementHeader(kind)
-  const [values, setValues] = useState(kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES)
-  const [items, setItems] = useState(() => [
+  const [values, setValues] = useState(() => draft ? { ...draft.values } : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES)
+  const machines = draft?.machines
+  const [items, setItems] = useState(() => draft ? draft.items.map((item) => ({ ...item })) : [
     newItem('TES-FD-200-001', { rate: '800.00' }),
     newItem('TES-G45-001', { rate: '650.00' }),
   ])
@@ -208,8 +210,8 @@ function AgreementDocument({ kind, active, onSwitch }) {
       list.map((it) => {
         if (it.id !== id) return it
         // A different machine starts again from its own description
-        if (key === 'unit' && findMachine(value)?.unitNo !== findMachine(it.unit)?.unitNo) {
-          return { ...it, unit: value, title: '' }
+        if (key === 'unit' && findMachine(value, machines)?.unitNo !== findMachine(it.unit, machines)?.unitNo) {
+          return { ...it, unit: value, title: '', process: undefined }
         }
         return { ...it, [key]: value }
       }),
@@ -231,7 +233,7 @@ function AgreementDocument({ kind, active, onSwitch }) {
   const save = () => {
     // Design only: the description falls back to the machine's own name
     const described = items.map((it) => {
-      const m = findMachine(it.unit)
+      const m = findMachine(it.unit, machines)
       return m && !it.title ? { ...it, title: defaultTitle(m) } : it
     })
     setItems(described)
@@ -250,14 +252,14 @@ function AgreementDocument({ kind, active, onSwitch }) {
   return (
     <>
       <section
-        id={`agr-panel-${kind}`}
+        id={`${scope}-panel-${kind}`}
         className="agr-card"
         role="tabpanel"
-        aria-labelledby={`agr-tab-${kind}-${kind}`}
+        aria-labelledby={`${scope}-tab-${kind}-${kind}`}
         hidden={!active}
       >
         <div className="agr-toolbar">
-          <AgreementTabs kind={kind} onSwitch={onSwitch} />
+          <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />
           {customizing && (
             <p className="agr-toolbar__hint" role="status">
               <SlidersIcon width={16} height={16} />
@@ -265,6 +267,10 @@ function AgreementDocument({ kind, active, onSwitch }) {
             </p>
           )}
           <span className="agr-toolbar__spacer" />
+          <button type="button" className="btn" onClick={onBack}>
+            <ChevronLeftIcon width={18} height={18} />
+            <span className="btn__label">{t('agreement.back')}</span>
+          </button>
           <button
             type="button"
             className={`btn${customizing ? ' btn--on' : ''}`}
@@ -286,6 +292,8 @@ function AgreementDocument({ kind, active, onSwitch }) {
 
         <div className="agr-scroll">
           <AgreementPaper
+            scope={scope}
+            machines={machines}
             kind={kind}
             paperRef={paperRef}
             printPages={printPages}
@@ -329,19 +337,38 @@ function AgreementDocument({ kind, active, onSwitch }) {
 // The Agreement page: a switch between the Rental Agreement and the Return Agreement.
 // Both stay open underneath, so what was typed in one is still there after switching.
 export default function AgreementPage() {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { t } = useLanguage()
+  const drafts = state?.processAgreementDrafts
+  const goBack = () => navigate('/process', { state: drafts?.length ? {
+    showToday: true, selectedProcessIds: drafts.flatMap((draft) => draft.items.map((item) => item.id)),
+  } : null })
+  const [currentDraft, setCurrentDraft] = useState(0)
   const [tab, setTab] = useState('rental')
   const switched = useRef(false)
 
   // After switching, the focus moves to the chosen tab in the contract now on screen
   useEffect(() => {
     if (!switched.current) return
-    document.getElementById(`agr-tab-${tab}-${tab}`)?.focus()
-  }, [tab])
+    document.getElementById(`${drafts ? `agr-batch-${currentDraft}` : 'agr'}-tab-${tab}-${tab}`)?.focus()
+  }, [tab, currentDraft, drafts])
 
   const onSwitch = (kind) => {
     switched.current = true
     setTab(kind)
   }
 
-  return KINDS.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind} onSwitch={onSwitch} />)
+  if (drafts?.length) return <>
+    <div className="agr-batch-picker">
+      <label htmlFor="agreement-batch">{t('agreement.fromProcesses', { count: drafts.length })}</label>
+      <select id="agreement-batch" value={currentDraft} onChange={(event) => setCurrentDraft(Number(event.target.value))}>
+        {drafts.map((draft, index) => <option key={draft.id} value={index}>{index + 1}. {draft.label || t('nav.agreement')}</option>)}
+      </select>
+    </div>
+    {drafts.flatMap((draft, index) => KINDS.map((kind) => <AgreementDocument
+      key={`${draft.id}-${kind}`} scope={`agr-batch-${index}`} draft={draft} kind={kind}
+      active={currentDraft === index && tab === kind} onSwitch={onSwitch} onBack={goBack} />))}
+  </>
+  return KINDS.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind} onSwitch={onSwitch} onBack={goBack} />)
 }

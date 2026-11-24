@@ -4,12 +4,11 @@ export function validRentalDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
-export const rentalDateInput = (value = '') => value.replaceAll('-', '')
+export const rentalDateInput = (value = '') => value ?? ''
 
 export function rentalDateFromInput(value) {
-  const digits = value.replaceAll('-', '').trim()
-  if (!/^\d{0,8}$/.test(digits)) return null
-  return digits.length === 8 ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}` : digits
+  const date = value.trim()
+  return /^\d{0,4}(-\d{0,2}(-\d{0,2})?)?$/.test(date) ? date : null
 }
 
 export function rentalPeriodsOverlap(first, second) {
