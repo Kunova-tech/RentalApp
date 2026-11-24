@@ -16,3 +16,129 @@
   text-decoration-line: line-through;
   text-decoration-color: currentColor;
 }
+
+/* Day picker: Today / Yesterday / This week, then the chosen day (click for a calendar) */
+.report-period-switch {
+  display: inline-flex;
+  height: 46px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.report-period-switch button {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.report-period-switch button:hover { color: var(--primary); }
+
+.report-period-switch button.is-on {
+  background: #eef4ff;
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px rgba(31, 107, 255, 0.3);
+}
+
+.report-period-switch button:focus-visible,
+.report-date-pick:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.report-date-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: rgba(255, 255, 255, 0.88);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.report-date-pick svg { flex: none; color: var(--text-placeholder); }
+.report-date-pick:hover,
+.report-date-pick:hover svg,
+.report-date-pick.is-on,
+.report-date-pick.is-on svg { color: var(--primary); }
+.report-date-pick:hover { border-color: rgba(31, 107, 255, 0.35); }
+.report-date-pick.is-on { border-color: rgba(31, 107, 255, 0.45); background: #eef4ff; }
+
+/* The real date input covers the pill, invisible, so a click opens the calendar */
+.report-date-pick input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.report-date-pick input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* Key figures for the period, above the table */
+.report-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+.report-figure {
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: rgba(244, 247, 253, 0.9);
+  border: 1px solid var(--border);
+}
+
+.report-figure dt { font-size: 13px; color: var(--text-muted); }
+
+.report-figure dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-date { white-space: nowrap; }
+.report-deleted-note { text-decoration: none; }
+
+@media (max-width: 900px) {
+  .report-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Phones: the day picker gets its own row and the figures shrink to fit */
+@media (max-width: 640px) {
+  .report-page .data-toolbar .filter-group { flex-wrap: wrap; }
+  .report-date-pick { flex: 1 1 auto; min-width: 0; }
+  .report-date-pick span { overflow: hidden; text-overflow: ellipsis; }
+  .report-period-switch { flex: 1 1 100%; }
+  .report-period-switch button { flex: 1; padding: 0 8px; }
+  .report-figures { gap: 10px; }
+  .report-figure { padding: 12px 14px; }
+  .report-figure dd { font-size: 19px; }
+}

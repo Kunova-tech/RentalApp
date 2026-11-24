@@ -17,6 +17,7 @@ import '../styles/Table.css'
 // addLabel / onAdd: the main button on the right
 // empty:       { icon, title, text } when there are no rows at all
 // filterEmpty: { title, text } when the filters hide every row
+// summary:     optional key figures shown above the table (only when there are rows)
 // children:    the <DataTable>
 export default function TableCard({
   table,
@@ -29,6 +30,7 @@ export default function TableCard({
   toolbarActions,
   empty,
   filterEmpty,
+  summary,
   children,
   loading = false,
   loadingText,
@@ -80,6 +82,7 @@ export default function TableCard({
   } else {
     body = (
       <>
+        {summary}
         {children}
         <TableFooter
           from={table.from}
