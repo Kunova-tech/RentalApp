@@ -117,11 +117,18 @@
 /* ---------- Paper ---------- */
 
 .agr-paper {
-  --navy: #2856d6; /* main blue: heading band, titles, total */
-  --panel: #f2f5fc; /* light panels */
-  --rule: #e1e7f3;
-  --mute: #63708a;
-  --ink: #1c2333;
+  /* "Maroon": colours taken from the HW logo */
+  --navy: #7d0f0b; /* main colour: heading band, total */
+  --title: #8e1a0c; /* card and table titles */
+  --panel: #faf3f1; /* light panels */
+  --rule: #eedad5;
+  --mute: #7a6461;
+  --ink: #2a1514;
+  --soft: #fdf6f4; /* hover and unit-box background */
+  --dash: #dcaaa2; /* dashed borders */
+  --line: #cdb9b4; /* dotted lines to write on */
+  --focus: rgba(125, 15, 11, 0.14);
+  --primary: #9a1d10; /* focus rings and buttons on the paper */
   max-width: 880px;
   margin: 0 auto;
   padding: 36px 40px 32px;
@@ -153,16 +160,66 @@
   color: #fff;
 }
 
+/* The logo sits beside the company name; the company details run underneath
+   both, starting at the logo's left edge. (.agr-band__text lets its lines join
+   this grid directly.)
+   The band's font size is the company name's size, and the logo is two lines of
+   the name tall, so the two always match. The name keeps to two lines. */
 .agr-band {
+  font-size: 24px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 16px;
   min-width: 0;
 }
 
 .agr-band__text {
-  min-width: 0;
+  display: contents;
 }
 
 .agr-band__name {
-  font-size: 19px;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  max-width: 22em;
+}
+
+.agr-band .agr-band__meta {
+  grid-column: 1 / -1;
+}
+
+/* A little more room between the logo row and the details */
+.agr-paper .agr-band__name + .agr-band__meta {
+  margin-top: 10px;
+}
+
+.agr-band .agr-logo {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+/* The company logo on a white tile, left of the company name */
+.agr-logo {
+  flex: none;
+  width: 2.4em;
+  height: 2.4em;
+  padding: 0.16em;
+  border-radius: 0.5em;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.agr-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+
+.agr-band__name {
+  font-size: 1em;
   font-weight: 800;
   line-height: 1.2;
   color: #fff;
@@ -205,7 +262,7 @@
   font-size: 16px;
   font-weight: 800;
   line-height: 1.2;
-  color: var(--navy);
+  color: var(--title);
   text-align: right;
   white-space: nowrap;
   padding-bottom: 8px;
@@ -251,7 +308,7 @@
   height: 26px;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-bottom: 1px dotted #c3cbd9;
+  border-bottom: 1px dotted var(--line, #c3cbd9);
   border-radius: 4px;
   background: transparent;
   font: inherit;
@@ -264,13 +321,13 @@
 }
 
 .agr-input:hover {
-  background: #f6f9ff;
+  background: var(--soft, #f6f9ff);
 }
 
 .agr-input:focus {
   border-color: var(--primary);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.12);
+  box-shadow: 0 0 0 3px var(--focus, rgba(31, 107, 255, 0.12));
 }
 
 /* A field that wraps onto more lines (e.g. the address): the label stays at the top */
@@ -374,7 +431,7 @@
   margin: 0 0 6px;
   font-size: 14px;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--title);
 }
 
 .agr-box .agr-input:hover {
@@ -419,7 +476,7 @@
 }
 
 .agr-group--tiles .agr-input:hover {
-  background: #f6f9ff;
+  background: var(--soft, #f6f9ff);
 }
 
 .agr-group--card {
@@ -522,7 +579,7 @@
 }
 
 .agr-per:hover {
-  background: #f0f4fc;
+  background: var(--soft, #f0f4fc);
 }
 
 .agr-per:focus {
@@ -532,7 +589,7 @@
 
 .agr-items__add td {
   padding: 8px;
-  border-bottom: 1px dashed #b9c9ea;
+  border-bottom: 1px dashed var(--dash, #b9c9ea);
   text-align: center;
 }
 
@@ -556,9 +613,9 @@
   min-width: 0;
   height: 30px;
   padding: 0 9px;
-  border: 1.5px dashed #9db8ee;
+  border: 1.5px dashed var(--dash, #9db8ee);
   border-radius: 7px;
-  background: #f6f9ff;
+  background: var(--soft, #f6f9ff);
   font: inherit;
   color: #111;
   outline: 0;
@@ -568,7 +625,7 @@
   border-style: solid;
   border-color: var(--primary);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.12);
+  box-shadow: 0 0 0 3px var(--focus, rgba(31, 107, 255, 0.12));
 }
 
 .agr-unit__found {
@@ -602,7 +659,7 @@
 }
 
 .agr-desc:hover {
-  background: #f0f4fc;
+  background: var(--soft, #f0f4fc);
 }
 
 .agr-desc:focus {
@@ -668,7 +725,7 @@
   align-items: center;
   gap: 8px;
   min-height: 30px;
-  border-bottom: 1px solid #e2e8f4;
+  border-bottom: 1px solid var(--rule, #e2e8f4);
 }
 
 .agr-sum__row > :first-child {
@@ -781,7 +838,7 @@
   height: 24px;
   padding: 0 4px;
   border: 0;
-  border-bottom: 1px dotted #a8b3ca;
+  border-bottom: 1px dotted var(--line, #a8b3ca);
   border-radius: 0;
   background: transparent;
   font: inherit;
@@ -812,7 +869,7 @@
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #6b7a99;
+  color: var(--mute, #6b7a99);
   text-align: left;
 }
 
@@ -833,8 +890,8 @@
 .agr-paper--customizing .agr-field {
   margin: 4px 0;
   padding: 3px 98px 3px 30px;
-  outline: 1.5px dashed #c6d6f5;
-  background: #fbfcff;
+  outline: 1.5px dashed var(--dash, #c6d6f5);
+  background: var(--soft, #fbfcff);
 }
 
 .agr-paper--customizing .agr-field:hover,
@@ -920,7 +977,7 @@
 }
 
 .agr-tool:hover:not(:disabled) {
-  background: rgba(31, 107, 255, 0.08);
+  background: var(--focus, rgba(31, 107, 255, 0.08));
   color: var(--primary);
 }
 
@@ -947,7 +1004,7 @@
   min-width: 0;
   height: 28px;
   padding: 0 6px;
-  border: 1px solid #c6d6f5;
+  border: 1px solid var(--dash, #c6d6f5);
   border-radius: 6px;
   background: #fff;
   font: inherit;
@@ -957,13 +1014,13 @@
 }
 
 .agr-label-input:hover {
-  border-color: #9db8ee;
+  border-color: var(--dash, #9db8ee);
 }
 
 .agr-label-input:focus,
 .agr-head-input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.12);
+  box-shadow: 0 0 0 3px var(--focus, rgba(31, 107, 255, 0.12));
 }
 
 /* Company heading, title and terms become text boxes */
@@ -984,9 +1041,9 @@
   min-width: 0;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid #c6d6f5;
+  border: 1px solid var(--dash, #c6d6f5);
   border-radius: 7px;
-  background: #fbfcff;
+  background: var(--soft, #fbfcff);
   font: inherit;
   color: #111;
   outline: 0;
@@ -1021,7 +1078,7 @@
 .agr-paper .agr-terms-hint {
   margin-top: 4px;
   font-size: 13.5px;
-  color: #6b7a99;
+  color: var(--mute, #6b7a99);
 }
 
 /* "+ Add field" / "+ Add item" */
@@ -1032,7 +1089,7 @@
   height: 32px;
   margin-top: 6px;
   padding: 0 12px;
-  border: 1.5px dashed #9db8ee;
+  border: 1.5px dashed var(--dash, #9db8ee);
   border-radius: 9px;
   background: transparent;
   color: var(--primary);
@@ -1043,7 +1100,7 @@
 }
 
 .agr-add:hover {
-  background: #f2f6ff;
+  background: var(--soft, #f2f6ff);
 }
 
 .agr-add-form {
@@ -1054,7 +1111,7 @@
   margin-top: 8px;
   padding: 10px;
   border-radius: 12px;
-  background: #f2f6ff;
+  background: var(--soft, #f2f6ff);
 }
 
 .agr-add-form__name,
@@ -1078,7 +1135,7 @@
 .agr-add-form__name:focus,
 .agr-add-form select:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(31, 107, 255, 0.12);
+  box-shadow: 0 0 0 3px var(--focus, rgba(31, 107, 255, 0.12));
 }
 
 .agr-add-form__name[aria-invalid='true'] {
@@ -1169,8 +1226,8 @@
     border-radius: 14px;
   }
 
-  .agr-band__name {
-    font-size: 16px;
+  .agr-band {
+    font-size: 19px;
   }
 
   .agr-doc {
@@ -1310,13 +1367,22 @@
   border-radius: 3.2mm;
 }
 
-.agr-print-layout .agr-band__name {
-  font-size: 14pt;
+.agr-print-layout .agr-band {
+  column-gap: 4mm;
+  font-size: 16.5pt;
+}
+
+.agr-print-layout .agr-logo {
+  box-shadow: none;
 }
 
 .agr-print-layout .agr-band__meta {
   margin-top: 0.4mm;
   font-size: 7.6pt;
+}
+
+.agr-print-layout .agr-band__name + .agr-band__meta {
+  margin-top: 2mm;
 }
 
 .agr-print-layout .agr-doc {
@@ -1425,7 +1491,7 @@
 }
 
 .agr-print-layout .agr-group--info .agr-print {
-  border-bottom: 0.6pt dotted #a8b3ca;
+  border-bottom: 0.6pt dotted var(--line, #a8b3ca);
 }
 
 .agr-print-layout .agr-print--money,
@@ -1487,7 +1553,7 @@
   display: block;
   flex: 1;
   min-height: 0;
-  background: repeating-linear-gradient(to bottom, transparent 0 9.4mm, #e3e9f5 9.4mm 9.7mm);
+  background: repeating-linear-gradient(to bottom, transparent 0 9.4mm, var(--rule, #e3e9f5) 9.4mm 9.7mm);
 }
 
 /* Closing part: never split; moves as one block to the next page when it doesn't fit */
@@ -1577,7 +1643,7 @@
 /* Printed fill-in line: the typed value, or a blank line to write on */
 .agr-print-layout .agr-print--line {
   min-height: 1.4em;
-  border-bottom: 0.6pt dotted #8a95ab;
+  border-bottom: 0.6pt dotted var(--line, #8a95ab);
   color: #000;
 }
 

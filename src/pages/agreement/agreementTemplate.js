@@ -21,7 +21,6 @@ const DEFAULT_TEMPLATE = [
     fields: [
       { id: 'no', label: 'Agreement No.', type: 'text' },
       { id: 'date', label: 'Date', type: 'date' },
-      { id: 'acNo', label: 'A/C No.', type: 'text' },
     ],
   },
   {
@@ -82,14 +81,20 @@ const TEMPLATE_KEYS = {
 }
 
 // A layout saved before a built-in field could wrap (e.g. the address) gets the
-// built-in number of lines; anything the user changed is kept
+// built-in number of lines, and loses removed built-in fields; anything else the
+// user changed is kept
 const DEFAULT_LINES = Object.fromEntries(
   DEFAULT_TEMPLATE.flatMap((s) => s.fields).filter((f) => f.lines).map((f) => [f.id, f.lines]),
 )
+// Built-in fields that were taken off the agreement, also from layouts saved before
+const REMOVED_FIELDS = new Set(['acNo'])
+
 const withLines = (template) =>
   template.map((s) => ({
     ...s,
-    fields: s.fields.map((f) => (f.lines || !DEFAULT_LINES[f.id] ? f : { ...f, lines: DEFAULT_LINES[f.id] })),
+    fields: s.fields
+      .filter((f) => !REMOVED_FIELDS.has(f.id))
+      .map((f) => (f.lines || !DEFAULT_LINES[f.id] ? f : { ...f, lines: DEFAULT_LINES[f.id] })),
   }))
 
 function readTemplate(kind) {
@@ -121,7 +126,6 @@ export function useAgreementTemplate(kind = 'rental') {
 export const DEMO_VALUES = {
   no: 'RA-00005',
   date: '2024-06-07',
-  acNo: '00010',
   customer: 'ST Machinery Trading Sdn Bhd',
   hirerRegNo: '201901012345 (1312345-A)',
   address: 'No.6, Jalan Eko Perniagaan 1/11, Taman Eko Perniagaan, 81100 Johor Bahru, Johor',
