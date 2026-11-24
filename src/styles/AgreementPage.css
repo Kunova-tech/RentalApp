@@ -226,11 +226,14 @@
   text-wrap: balance;
 }
 
+/* Company details: solid white and a little heavy, so they stay easy to read
+   on the dark band, also once printed */
 .agr-paper .agr-band__meta {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 500;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.86);
+  color: #fff;
 }
 
 .agr-paper .agr-band__meta + .agr-band__meta {
@@ -243,7 +246,7 @@
 
 .agr-band__sep {
   margin: 0 8px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .agr-doc {
@@ -1376,9 +1379,13 @@
   box-shadow: none;
 }
 
+/* Printers spread ink into thin white letters, so in print the details are
+   bigger and bolder */
 .agr-print-layout .agr-band__meta {
-  margin-top: 0.4mm;
-  font-size: 7.6pt;
+  margin-top: 0.6mm;
+  font-size: 9pt;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .agr-print-layout .agr-band__name + .agr-band__meta {
