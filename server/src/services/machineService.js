@@ -35,7 +35,8 @@ export function createMachineService(repository) {
       return get(id, false)
     },
     async update(id, body) {
-      if (!await repository.update(id, validateMachine(body))) throw notFound()
+      if (body?.broken !== undefined && typeof body.broken !== 'boolean') throw Object.assign(new Error('Broken must be true or false.'), { status: 400 })
+      if (!await repository.update(id, validateMachine(body), body.broken)) throw notFound()
       return get(id)
     },
     async changeCondition(id, body) {

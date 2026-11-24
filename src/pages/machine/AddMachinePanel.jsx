@@ -28,6 +28,8 @@ function nextTesNo(machines) {
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState(() => machineValues(machine))
+  const initialBroken = machine?.broken ?? machine?.availability === 'broken'
+  const [broken, setBroken] = useState(initialBroken)
   const [legacyTypes] = useState(readCustomTypes)
   const [options, setOptions] = useState([])
   const [addingOption, setAddingOption] = useState('')
@@ -98,7 +100,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     setOptionAdded(t('machineOption.added', { name: first }))
     document.getElementById(`machine-${kind}`)?.focus()
   }
-  const hasChanges = machine ? machineChanged(values, machineValues(machine)) : true
+  const hasChanges = machine ? machineChanged(values, machineValues(machine)) || broken !== initialBroken : true
 
   const dirty = machine ? hasChanges : FIELD_ORDER.some((k) => k !== 'condition' && values[k].trim()) || values.condition !== EMPTY.condition
   const errorKeys = FIELD_ORDER.filter((k) => errors[k])
@@ -106,6 +108,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const reset = () => {
     setAddingOption('')
     setValues(EMPTY)
+    setBroken(initialBroken)
     setErrors({})
     setSaveError(false)
     setShowSummary(false)
@@ -155,7 +158,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     setSaving(true)
     setSaveError(false)
     try {
-      await onSaved(machinePayload(values))
+      await onSaved({ ...machinePayload(values), ...(machine ? { broken } : {}) })
       if (!machine) reset()
     } catch (error) {
       setSaveError(true)
@@ -295,6 +298,15 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             <FormField {...field('engineNo', { optional: true, placeholder: t('machineField.engineNo.ph') })} />
             <FormField {...field('serialNo', { optional: true, placeholder: t('machineField.serialNo.ph') })} />
           </div>
+          {machine && <div className="machine-broken-field">
+            <div>
+              <span id="machine-broken-label">{t('machine.availability.broken')}</span>
+              <p id="machine-broken-hint" className="form-section__note">{t('machine.brokenHint')}</p>
+            </div>
+            <button type="button" role="switch" aria-checked={broken} aria-labelledby="machine-broken-label"
+              aria-describedby="machine-broken-hint" className="machine-broken-switch" disabled={saving}
+              onClick={() => setBroken((current) => !current)}><span /></button>
+          </div>}
         </section>
 
         <section className="form-section" aria-labelledby="section-purchase">

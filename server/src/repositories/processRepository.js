@@ -7,7 +7,7 @@ const SELECT = `SELECT m.*, p.id AS process_id,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
   p.rental_time, p.return_time, p.returned_at,
-  p.created_at AS process_created_at
+  p.created_at AS process_created_at, p.updated_at AS process_updated_at
   FROM processes p JOIN machines m ON m.id = p.machine_id
   LEFT JOIN customers c ON c.id = p.customer_id`
 
@@ -16,13 +16,14 @@ export function createProcessRepository(db) {
     async confirmReturn(id) {
       const [result] = await db.execute(`UPDATE processes SET
         end_date = CASE WHEN returned_at IS NULL THEN DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR)) ELSE end_date END,
-        returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3))
+        returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3)),
+        updated_at = CURRENT_TIMESTAMP(3)
         WHERE id = ? AND status = 'enable'
         AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))`, [id])
       return result.affectedRows
     },
     async changeStatus(id, status) {
-      const [result] = await db.execute('UPDATE processes SET status = ? WHERE id = ?', [status, id])
+      const [result] = await db.execute('UPDATE processes SET status = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [status, id])
       return result.affectedRows
     },
     async remove(id, user) {
@@ -67,13 +68,14 @@ export function createProcessRepository(db) {
         if (editing) {
           await connection.execute('UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?', [values.machineId, values.rentalDate, values.endDate, id])
         } else {
-          await connection.execute('INSERT INTO processes (id, machine_id, rental_date, end_date) VALUES (?, ?, ?, ?)', [id, values.machineId, values.rentalDate, values.endDate])
+          await connection.execute('INSERT INTO processes (id, machine_id, rental_date, end_date, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(3))', [id, values.machineId, values.rentalDate, values.endDate])
         }
         if (values.rentalTime !== undefined || values.returnTime !== undefined) {
           await connection.execute('UPDATE processes SET rental_time = ?, return_time = ? WHERE id = ?', [values.rentalTime ?? null, values.returnTime ?? null, id])
         }
         if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
         if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
+        if (editing) await connection.execute('UPDATE processes SET updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [id])
         if (!editing) {
           const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
           await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(processJson(rows[0]))])

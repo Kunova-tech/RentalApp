@@ -998,6 +998,14 @@ th[aria-sort='descending'] .sort-btn svg {
   text-transform: uppercase;
 }
 
+.data-toolbar__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+}
+.data-toolbar__actions .btn--primary { margin-left: 0; }
 .process-toolbar-actions {
   display: flex;
   align-items: center;

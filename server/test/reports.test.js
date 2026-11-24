@@ -20,7 +20,7 @@ function fixture(t, authenticated = true) {
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
-      status TEXT DEFAULT 'enable', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+      status TEXT DEFAULT 'enable', created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE process_reports (id TEXT PRIMARY KEY, snapshot TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, deleted_by TEXT);
     INSERT INTO machines (id, tes_no, unit_no, brand, model) VALUES (1, 'TES0001', 'UNIT001', 'Brand', 'Model');
   `)
@@ -215,4 +215,27 @@ test('legacy deleted reports keep an unknown deleting account on repeated delete
   assert.equal(removed.status, 200)
   assert.equal(removed.body.data.deletedBy, null)
   assert.equal(removed.body.data.deletedAt, '2026-11-23 10:00:00')
+})
+
+test('process update timestamps persist on edit, return and status changes while reports retain original snapshots', async (t) => {
+  const { db, request } = fixture(t)
+  const created = (await request('/api/processes', 'POST', input)).body.data
+  assert.ok(created.updatedAt)
+  const original = (await request('/api/reports')).body.data[0]
+  const resetTimestamp = () => db.prepare("UPDATE processes SET updated_at = '2000-01-01 00:00:00' WHERE id = ?").run(created.id)
+  for (const [path, method, body] of [
+    [`/api/processes/${created.id}`, 'PUT', { ...input, price: '500', updatedAt: 'forged' }],
+    [`/api/processes/${created.id}/status`, 'PATCH', { status: 'disable' }],
+    [`/api/processes/${created.id}/status`, 'PATCH', { status: 'enable' }],
+    [`/api/processes/${created.id}/return`, 'PATCH', {}],
+  ]) {
+    resetTimestamp()
+    const result = await request(path, method, body)
+    assert.equal(result.status, 200)
+    assert.notEqual(result.body.data.updatedAt, '2000-01-01 00:00:00')
+    assert.notEqual(result.body.data.updatedAt, 'forged')
+    assert.equal(result.body.data.createdAt, created.createdAt)
+    assert.equal((await request(`/api/processes/${created.id}`)).body.data.updatedAt, result.body.data.updatedAt)
+  }
+  assert.deepEqual((await request('/api/reports')).body.data[0], original)
 })

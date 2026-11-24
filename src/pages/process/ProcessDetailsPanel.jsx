@@ -25,12 +25,11 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />
         <DetailRow label={t('process.price')} value={process.price == null ? '' : process.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })} />
         <DetailRow label={t('process.rentalDate')} value={process.rentalDate} />
-        <DetailRow label={t('process.rentalTime')} value={process.rentalTime} />
         <DetailRow label={t('process.endDate')} value={process.endDate} />
-        <DetailRow label={t('process.returnTime')} value={process.returnTime} />
         <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
         {process.returnedAt && <DetailRow label={t('process.returnedAt')} value={new Date(process.returnedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />}
         <DetailRow label={t('customer.col.createdAt')} value={new Date(process.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />
+        <DetailRow label={t('process.updatedAt')} value={process.updatedAt ? new Date(process.updatedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : ''} />
       </DetailSection>
       <MachineSummary machine={process.machine} />
     </>}

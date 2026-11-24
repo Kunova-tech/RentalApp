@@ -16,5 +16,6 @@ export function processJson(row) {
     rentalTime: row.rental_time?.slice(0, 5) ?? '',
     returnTime: row.return_time?.slice(0, 5) ?? '',
     createdAt: row.process_created_at instanceof Date ? row.process_created_at.toISOString() : row.process_created_at,
+    updatedAt: row.process_updated_at instanceof Date ? row.process_updated_at.toISOString() : row.process_updated_at ?? null,
   }
 }
