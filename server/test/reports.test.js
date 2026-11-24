@@ -8,9 +8,11 @@ import { createMachineRepository } from '../src/repositories/machineRepository.j
 import { machineHasRentalConflict } from '../../src/utils/processes.js'
 
 const customerId = '00000000-0000-4000-8000-000000000002'
+const deletingAccount = { id: '00000000-0000-4000-8000-000000000003', username: 'staff', name: 'Staff Member' }
 const input = { machineId: 'M-1001', customerId, rentalDate: '2026-11-19', endDate: '', price: '200.50', rentalTime: '09:00' }
 
 function fixture(t, authenticated = true) {
+  let actor = deletingAccount
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec(`
@@ -19,7 +21,7 @@ function fixture(t, authenticated = true) {
     CREATE TABLE processes (id TEXT PRIMARY KEY, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
       status TEXT DEFAULT 'enable', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-    CREATE TABLE process_reports (id TEXT PRIMARY KEY, snapshot TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT);
+    CREATE TABLE process_reports (id TEXT PRIMARY KEY, snapshot TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, deleted_by TEXT);
     INSERT INTO machines (id, tes_no, unit_no, brand, model) VALUES (1, 'TES0001', 'UNIT001', 'Brand', 'Model');
   `)
   db.prepare('INSERT INTO customers (id, name, company) VALUES (?, ?, ?)').run(customerId, 'Chan', 'Rental Co')
@@ -43,7 +45,7 @@ function fixture(t, authenticated = true) {
   }
   const app = createApp({ execute, getConnection: async () => connection }, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { role: 'employee' }
+    return { ...actor, role: 'employee' }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
@@ -51,7 +53,7 @@ function fixture(t, authenticated = true) {
     let status
     app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
   })
-  return { db, request, machines: createMachineRepository({ execute }) }
+  return { db, request, machines: createMachineRepository({ execute }), setActor(user) { actor = user } }
 }
 
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
@@ -68,6 +70,7 @@ test('creating a process records its full original snapshot once, unaffected by 
   assert.equal(reports[0].rentalTime, '09:00')
   assert.equal(reports[0].endDate, null)
   assert.equal(reports[0].deletedAt, null)
+  assert.equal(reports[0].deletedBy, null)
   db.exec("UPDATE machines SET unit_no = 'CHANGED'; UPDATE customers SET name = 'Changed'")
   assert.equal((await request(`/api/processes/${process.id}`, 'PUT', { ...input, price: '400' })).status, 200)
   assert.deepEqual((await request('/api/reports')).body.data, reports)
@@ -123,18 +126,21 @@ test('rentals without a return date mark machines rented and block other creates
   assert.equal((await request('/api/processes', 'POST', earlier)).status, 201)
 })
 
-test('deleting from reports removes the process while retaining the original report and deletion timestamp', async (t) => {
-  const { request, machines } = fixture(t)
+test('deleting from reports records the authenticated account and preserves the first deletion audit', async (t) => {
+  const { request, machines, setActor } = fixture(t)
   const process = (await request('/api/processes', 'POST', input)).body.data
   assert.equal((await machines.find(1)).availability, 'rented_out')
-  const removed = await request(`/api/reports/${process.id}`, 'DELETE')
+  const removed = await request(`/api/reports/${process.id}`, 'DELETE', { deletedBy: { username: 'forged-account' } })
   assert.equal(removed.status, 200)
   assert.ok(removed.body.data.deletedAt)
+  assert.deepEqual(removed.body.data.deletedBy, { id: deletingAccount.id, name: deletingAccount.name })
+  assert.equal(removed.body.data.deletedBy.username, undefined)
   assert.equal(removed.body.data.machine.unitNo, 'UNIT001')
   assert.equal((await request(`/api/processes/${process.id}`)).status, 404)
   assert.deepEqual((await request('/api/processes')).body.data, [])
   assert.equal((await machines.find(1)).availability, 'in_stock')
   assert.deepEqual((await request('/api/reports')).body.data, [removed.body.data])
+  setActor({ ...deletingAccount, username: 'another-account', name: 'Another Staff' })
   assert.deepEqual((await request(`/api/reports/${process.id}`, 'DELETE')).body.data, removed.body.data)
 })
 
@@ -145,6 +151,7 @@ test('deleting a process directly also preserves and marks its report', async (t
   const reports = (await request('/api/reports')).body.data
   assert.equal(reports.length, 1)
   assert.ok(reports[0].deletedAt)
+  assert.deepEqual(reports[0].deletedBy, { id: deletingAccount.id, name: deletingAccount.name })
 })
 
 test('a report creation failure rolls back the new process as well', async (t) => {
@@ -164,6 +171,7 @@ test('a report deletion-marking failure rolls back process deletion', async (t) 
   assert.equal((await request(`/api/reports/${process.id}`, 'DELETE')).status, 500)
   assert.equal((await request(`/api/processes/${process.id}`)).status, 200)
   assert.equal((await request('/api/reports')).body.data[0].deletedAt, null)
+  assert.equal((await request('/api/reports')).body.data[0].deletedBy, null)
 })
 
 test('reports require authentication and reject malformed IDs, missing records and unsupported methods', async (t) => {
@@ -178,10 +186,33 @@ test('reports require authentication and reject malformed IDs, missing records a
 })
 
 test('report schema is additive and has no cascading dependency on processes', async () => {
-  let query
-  await initializeReportSchema({ async execute(sql) { query = sql; return [[]] } })
+  const queries = []
+  const columns = []
+  const db = { async execute(sql) {
+    queries.push(sql)
+    if (sql.startsWith('SHOW COLUMNS')) return [columns]
+    if (sql.startsWith('ALTER TABLE')) columns.push({ Field: 'deleted_by' })
+    return [[]]
+  } }
+  await initializeReportSchema(db)
+  const query = queries[0]
   assert.match(query, /CREATE TABLE IF NOT EXISTS process_reports/)
   assert.match(query, /snapshot JSON NOT NULL/)
   assert.match(query, /deleted_at TIMESTAMP\(3\) NULL DEFAULT NULL/)
   assert.doesNotMatch(query, /FOREIGN KEY|ON DELETE/)
+  assert.match(query, /deleted_by JSON NULL/)
+  assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 1)
+  await initializeReportSchema(db)
+  assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 1)
+})
+
+test('legacy deleted reports keep an unknown deleting account on repeated deletes', async (t) => {
+  const { db, request } = fixture(t)
+  const process = (await request('/api/processes', 'POST', input)).body.data
+  db.prepare('DELETE FROM processes WHERE id = ?').run(process.id)
+  db.prepare("UPDATE process_reports SET deleted_at = '2026-11-23 10:00:00' WHERE id = ?").run(process.id)
+  const removed = await request(`/api/reports/${process.id}`, 'DELETE')
+  assert.equal(removed.status, 200)
+  assert.equal(removed.body.data.deletedBy, null)
+  assert.equal(removed.body.data.deletedAt, '2026-11-23 10:00:00')
 })

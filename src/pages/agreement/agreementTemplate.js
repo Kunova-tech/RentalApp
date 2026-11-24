@@ -254,8 +254,8 @@ export const tidyMoney = (value) => {
 }
 
 // The machine with this Unit No (ignores capitals and spaces around it)
-export const findMachine = (unit) =>
-  DEMO_MACHINES.find((m) => m.unitNo.toLowerCase() === String(unit).trim().toLowerCase())
+export const findMachine = (unit, machines = DEMO_MACHINES) =>
+  machines.find((m) => m.unitNo.toLowerCase() === String(unit).trim().toLowerCase())
 
 // Default description: brand + type, e.g. "Denyo Genset" (can be changed per agreement)
 export const defaultTitle = (m) => `${m.brand} ${machineTypeName(m.type)}`

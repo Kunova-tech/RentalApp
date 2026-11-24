@@ -21,6 +21,7 @@ const PERIODS = ['day', 'week', 'month']
 // Both contracts (rental and return) are on the page at once, one hidden, so every
 // element id starts with the contract's own prefix (e.g. "agr-return-no")
 const IdPrefix = createContext('agr')
+const Machines = createContext(DEMO_MACHINES)
 
 // Text boxes only print the part that fits, so every value is also written out
 // as plain text that is shown only when printing (and can wrap onto more lines).
@@ -369,7 +370,7 @@ function Company({ header, onChange, customizing }) {
 // One machine line: type the Unit No and the machine's details appear
 function ItemRow({ item, index, canRemove, onItem, onRemove }) {
   const { t } = useLanguage()
-  const m = findMachine(item.unit)
+  const m = findMachine(item.unit, useContext(Machines))
   const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
   const pre = useContext(IdPrefix)
   const missId = `${pre}-unit-miss-${item.id}`
@@ -408,6 +409,12 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
             <p className="agr-desc-meta">
               Model {m.model} · Serial {m.serialNo || '—'} · Unit {m.unitNo}
             </p>
+            {item.process && <div className="agr-desc-meta">
+              <div>TES {m.tesNo || '-'} · Engine {m.engineNo || '-'}</div>
+              <div>Rental: {item.process.rentalDate} {item.process.rentalTime} — Return: {item.process.endDate || '-'} {item.process.returnTime}</div>
+              <div>Created: {new Date(item.process.createdAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}</div>
+              <div>{item.process.returnedAt ? `Returned: ${new Date(item.process.returnedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })}` : 'Not returned'}</div>
+            </div>}
           </>
         ) : (
           item.unit && (
@@ -443,7 +450,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
           value={item.per}
           onChange={(e) => onItem(item.id, 'per', e.target.value)}
         >
-          {PERIODS.map((p) => (
+          {(item.per === 'rental' ? ['rental', ...PERIODS] : PERIODS).map((p) => (
             <option key={p} value={p}>
               / {p}
             </option>
@@ -461,12 +468,14 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
         />
         <PrintValue value={item.qty} />
       </td>
-      <td className="agr-num agr-items__amount">{amount ? formatMoney(amount) : ''}</td>
+      <td className="agr-num agr-items__amount">{item.rate !== '' ? formatMoney(amount) : ''}</td>
     </tr>
   )
 }
 
 export default function AgreementPaper({
+  scope = 'agr',
+  machines = DEMO_MACHINES,
   kind = 'rental',
   paperRef,
   printPages,
@@ -485,7 +494,7 @@ export default function AgreementPaper({
   on,
 }) {
   const { t } = useLanguage()
-  const pre = `agr-${kind}`
+  const pre = `${scope}-${kind}`
   const sections = (place) => template.filter((s) => s.place === place)
   const group = (section, className) => (
     <FieldGroup
@@ -539,6 +548,7 @@ export default function AgreementPaper({
 
   return (
     <IdPrefix.Provider value={pre}>
+      <Machines.Provider value={machines}>
       <article
         ref={paperRef}
         className={`agr-paper${customizing ? ' agr-paper--customizing' : ''}${printPages !== null ? ' agr-print-layout' : ''}`}
@@ -682,13 +692,14 @@ export default function AgreementPaper({
         </div>
 
         <datalist id={`${pre}-units`}>
-          {DEMO_MACHINES.map((m) => (
+          {[...new Map(machines.map((m) => [m.unitNo, m])).values()].map((m) => (
             <option key={m.unitNo} value={m.unitNo}>
               {`${m.brand} ${m.model} · ${machineTypeName(m.type)}`}
             </option>
           ))}
         </datalist>
       </article>
+      </Machines.Provider>
     </IdPrefix.Provider>
   )
 }

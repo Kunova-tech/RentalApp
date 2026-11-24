@@ -997,3 +997,19 @@ th[aria-sort='descending'] .sort-btn svg {
 .data-table td .badge-toggle {
   text-transform: uppercase;
 }
+
+.process-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+}
+.process-toolbar-actions .btn--primary { margin-left: 0; }
+.process-selection { width: 44px; text-align: center; }
+.process-selection input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}

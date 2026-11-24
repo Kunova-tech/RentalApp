@@ -2,6 +2,18 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'report.deletedBy': 'Deleted By',
+    'login.checkingSession': 'Checking your sign-in…',
+    'agreement.back': 'Back',
+    'process.today': "Today's Processes",
+    'process.todayCount': '{count} added today · {selected} selected',
+    'process.todayEmpty': 'No processes added today',
+    'process.backToAll': 'All Processes',
+    'process.selectAll': 'Select all matching processes',
+    'process.selectRow': 'Select process for {unit}',
+    'process.preparingAgreement': 'Preparing…',
+    'process.agreementError': 'Unable to load customer details. Please try again.',
+    'agreement.fromProcesses': '{count} agreement(s) from selected processes',
     'report.eyebrow': 'Rental records',
     'report.title': 'Rental Activity Report',
     'report.description': 'Review original rental records and their value. Deleted processes remain here for reference.',
@@ -47,9 +59,7 @@ export const translations = {
 
     'process.machineBooked': 'Not returned',
 
-    'process.price.calculation': 'Full months from the rental date use the monthly rent; remaining days use the actual days in each calendar month. Both dates are included. Changing machine or dates recalculates the editable total.',
 
-    'process.price.noMonthlyRate': 'Select a machine with a monthly price to calculate the total automatically, or enter a price manually.',
     'process.error.price': 'Enter a price from 0 to 9,999,999,999.99 with up to 2 decimal places.',
     'process.error.customer': 'Please select an enabled customer.',
     'process.error.loadOptions': 'Unable to load machines or customers. Please try again.',
@@ -254,7 +264,6 @@ export const translations = {
 
     "machine.availability.auto": "Automatic (repaired)",
 
-    'machine.col.pricePerMonth': 'Price per Month (RM)',
     'machine.col.tesNo': 'TES No',
     'machine.col.unitNo': 'Unit No',
     'machine.condition.new': 'New',
@@ -285,7 +294,6 @@ export const translations = {
     'machineField.condition': 'Condition',
     'machineField.cost': 'Cost',
 
-    'machineField.pricePerMonth': 'Price per Month',
     'machineField.type': 'Type',
     'machineField.type.ph': 'Select type',
     'machineField.brand': 'Brand',
@@ -462,6 +470,18 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'report.deletedBy': '删除人',
+    'login.checkingSession': '正在检查登录状态…',
+    'agreement.back': '返回',
+    'process.today': '今天新增的 Process',
+    'process.todayCount': '今天新增 {count} 条 · 已选择 {selected} 条',
+    'process.todayEmpty': '今天还没有新增的 Process',
+    'process.backToAll': '全部 Process',
+    'process.selectAll': '全选筛选结果',
+    'process.selectRow': '选择 {unit} 的 Process',
+    'process.preparingAgreement': '准备中…',
+    'process.agreementError': '无法加载客户资料，请重试。',
+    'agreement.fromProcesses': '所选 Process 生成了 {count} 份 Agreement',
     'report.eyebrow': '租借记录',
     'report.title': '租借记录报表',
     'report.description': '查看原始租借记录与金额。已删除的 Process 仍保留在此供查阅。',
@@ -507,9 +527,7 @@ export const translations = {
 
     'process.machineBooked': '尚未归还',
 
-    'process.price.calculation': '从租借日起满一个月按月租收费；剩余天数按当月实际天数计算，包含租借日及归还日。更换机器或日期会重新计算，金额可手动修改。',
 
-    'process.price.noMonthlyRate': '选择已设置每月租金的机器即可自动计算，也可手动填写价格。',
     'process.error.price': '请输入 0 至 9,999,999,999.99 的价格，最多两位小数。',
     'process.error.customer': '请选择已启用的客户。',
     'process.error.loadOptions': '无法加载机器或客户，请重试。',
@@ -714,7 +732,6 @@ export const translations = {
 
     "machine.availability.auto": "自动判断（已修复）",
 
-    'machine.col.pricePerMonth': '每月租金 (RM)',
     'machine.col.tesNo': 'TES 编号',
     'machine.col.unitNo': '机器编号',
     'machine.condition.new': '全新',
@@ -745,7 +762,6 @@ export const translations = {
     'machineField.condition': '状况',
     'machineField.cost': '成本',
 
-    'machineField.pricePerMonth': '每月租金',
     'machineField.type': '类型',
     'machineField.type.ph': '选择类型',
     'machineField.brand': '品牌',

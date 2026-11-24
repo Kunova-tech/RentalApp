@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { accountApi } from '../../api/accountApi'
 import { useAuth } from '../../contexts/AuthContext'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import AuroraBackground from '../../components/AuroraBackground'
 import LanguageSwitch from '../../components/LanguageSwitch'
 import {
@@ -34,7 +34,7 @@ export default function Login() {
   const [remember, setRemember] = useState(true)
 
   const navigate = useNavigate()
-  const { setUser } = useAuth()
+  const { user, loading, setUser } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
@@ -52,6 +52,9 @@ export default function Login() {
     } catch (failure) { setError(failure.message) }
     finally { submitting.current = false; setBusy(false) }
   }
+
+  if (loading) return <div className="login" role="status">{t('login.checkingSession')}</div>
+  if (user) return <Navigate to="/customer" replace />
 
   return (
     <div className="login">

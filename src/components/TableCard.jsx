@@ -26,6 +26,7 @@ export default function TableCard({
   count,
   addLabel,
   onAdd,
+  toolbarActions,
   empty,
   filterEmpty,
   children,
@@ -113,6 +114,7 @@ export default function TableCard({
           {count(table.list.length)}
         </span>
         {addButton}
+        {toolbarActions}
       </div>
 
       {body}

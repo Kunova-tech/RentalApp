@@ -21,8 +21,8 @@ export function createProcessService(repository) {
       if (!await repository.changeStatus(id, validateStatus(body))) throw Object.assign(new Error('Process not found.'), { status: 404 })
       return get(id)
     },
-    async remove(id) {
-      if (!await repository.remove(id)) throw Object.assign(new Error('Process not found.'), { status: 404 })
+    async remove(id, user) {
+      if (!await repository.remove(id, user)) throw Object.assign(new Error('Process not found.'), { status: 404 })
       return { id }
     },
     async list() { return (await repository.list()).map(processJson) },
