@@ -14,7 +14,7 @@ import { displayNameOf } from '../../utils/customers'
 import { reportApi } from '../../api/reportApi'
 import '../../styles/ReportPage.css'
 
-const SEARCH_FIELDS = ['unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate']
+const SEARCH_FIELDS = ['unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'deletedByLabel']
 
 export default function ReportPage() {
   const { t, lang } = useLanguage()
@@ -55,6 +55,7 @@ export default function ReportPage() {
     machineLabel: [row.machine?.brand, row.machine?.model].filter(Boolean).join(' '),
     customerLabel: row.customer ? displayNameOf(row.customer) : '', customerName: row.customer?.name ?? '',
     recordState: row.deletedAt ? 'deleted' : 'active',
+    deletedByLabel: row.deletedBy?.name || '',
   }))
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['recordState'], initialSort: { key: 'createdAt', dir: -1 } })
   const dateTime = (value) => value ? new Date(value).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : ''
@@ -78,6 +79,8 @@ export default function ReportPage() {
     { key: 'recordState', label: t('report.recordStatus'), sortable: true, render: (row) => <span className={`badge badge--dot ${row.deletedAt ? 'badge--grey report-state--deleted' : 'badge--green'}`} title={row.deletedAt ? dateTime(row.deletedAt) : undefined}>
       {t(row.deletedAt ? 'report.recordDeleted' : 'report.recordActive')}
     </span> },
+    { key: 'deletedByLabel', label: t('report.deletedBy'), sortable: true, render: (row) => row.deletedByLabel
+      ? <span className="report-deleted-by" title={row.deletedBy?.name || row.deletedByLabel}>{row.deletedByLabel}</span> : <Clip text="" /> },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt ? null : <RowActions label={row.unitNo} actions={[
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } } },
     ]} /> },

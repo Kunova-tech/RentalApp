@@ -25,8 +25,8 @@ export function createProcessRepository(db) {
       const [result] = await db.execute('UPDATE processes SET status = ? WHERE id = ?', [status, id])
       return result.affectedRows
     },
-    async remove(id) {
-      return (await deleteProcessWithReport(db, id)).removed
+    async remove(id, user) {
+      return (await deleteProcessWithReport(db, id, false, user)).removed
     },
     async list() {
       const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, p.id DESC`)

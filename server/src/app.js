@@ -39,7 +39,7 @@ export function createApp(db, { authenticate } = {}) {
       const path = new URL(req.url, 'http://localhost').pathname
       if (req.method === 'GET' && path === '/api/health') return await health(req, res)
       if (await accountRoutes(req, res, path)) return
-      await requireUser(req)
+      req.user = await requireUser(req)
       if (await machineOptionRoutes(req, res, path)) return
       if (await customerRoutes(req, res, path)) return
       if (await machineRoutes(req, res, path)) return

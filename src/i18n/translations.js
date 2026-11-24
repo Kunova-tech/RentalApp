@@ -2,6 +2,7 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'report.deletedBy': 'Deleted By',
     'login.checkingSession': 'Checking your sign-in…',
     'agreement.back': 'Back',
     'process.today': "Today's Processes",
@@ -469,6 +470,7 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'report.deletedBy': '删除人',
     'login.checkingSession': '正在检查登录状态…',
     'agreement.back': '返回',
     'process.today': '今天新增的 Process',
