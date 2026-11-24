@@ -2,6 +2,7 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'login.checkingSession': 'Checking your sign-in…',
     'agreement.back': 'Back',
     'process.today': "Today's Processes",
     'process.todayCount': '{count} added today · {selected} selected',
@@ -468,6 +469,7 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'login.checkingSession': '正在检查登录状态…',
     'agreement.back': '返回',
     'process.today': '今天新增的 Process',
     'process.todayCount': '今天新增 {count} 条 · 已选择 {selected} 条',

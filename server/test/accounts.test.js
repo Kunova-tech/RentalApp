@@ -73,6 +73,7 @@ test('login issues an HttpOnly session and logout revokes its stored hash', asyn
     if (sql.startsWith('SELECT * FROM employees WHERE username')) return [[{ ...employee, role: 'super_admin', password_hash: hash }]]
     if (sql.startsWith('INSERT INTO employee_sessions')) { storedHash = params[0]; return [{ affectedRows: 1 }] }
     if (sql.startsWith('DELETE FROM employee_sessions WHERE token_hash')) { assert.equal(params[0], storedHash); loggedOut = true }
+    if (sql.includes('FROM employee_sessions s JOIN employees')) return [loggedOut ? [] : [employee]]
     return [[]]
   } })
   const result = await request('/api/auth/login', 'POST', { username: 'superadmin', password: 'test-password', remember: true }, '')
@@ -81,8 +82,10 @@ test('login issues an HttpOnly session and logout revokes its stored hash', asyn
   const session = result.headers['Set-Cookie'].split(';')[0]
   assert.notEqual(session.split('=')[1], storedHash)
   assert.equal(result.body.data.password_hash, undefined)
+  assert.equal((await request('/api/auth/me', 'GET', undefined, session)).body.data.id, employee.id)
   assert.equal((await request('/api/auth/logout', 'POST', {}, session)).status, 200)
   assert.ok(loggedOut)
+  assert.equal((await request('/api/auth/me', 'GET', undefined, session)).status, 401)
   assert.equal((await request('/api/auth/login', 'POST', { username: 'superadmin', password: 'wrong' }, '')).status, 401)
 })
 

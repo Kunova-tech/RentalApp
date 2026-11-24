@@ -72,9 +72,9 @@ export default function ReportPage() {
     { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
     { key: 'rentalDate', label: t('report.rentalPeriod'), sortable: true, render: (row) => <div className="report-cell">
       <span className="report-period"><span title={row.rentalTime || undefined}>{dateLabel(row.rentalDate)}</span><ArrowRightIcon width={14} height={14} /><span title={row.returnTime || undefined}>{dateLabel(row.endDate)}</span></span>
-      <span className="sub">{t('report.originalBooking')}</span>
+      {/* <span className="sub">{t('report.originalBooking')}</span> */}
     </div> },
-    { key: 'price', label: t('report.rentalAmount'), sortable: true, align: 'right', render: (row) => <span className="report-amount">{row.price == null ? '—' : money(row.price)}</span> },
+    { key: 'price', label: t('report.rentalAmount'), sortable: true, align: 'right', render: (row) => row.price == null ? <Clip text="" /> : <span className="report-amount">{money(row.price)}</span> },
     { key: 'recordState', label: t('report.recordStatus'), sortable: true, render: (row) => <span className={`badge badge--dot ${row.deletedAt ? 'badge--grey report-state--deleted' : 'badge--green'}`} title={row.deletedAt ? dateTime(row.deletedAt) : undefined}>
       {t(row.deletedAt ? 'report.recordDeleted' : 'report.recordActive')}
     </span> },

@@ -9,3 +9,10 @@
 .report-row--deleted .sub,
 .report-row--deleted .report-state--deleted { color: #b42318; }
 .report-state--deleted { background: #fcecea; }
+.report-row--deleted time,
+.report-row--deleted .cell-clip,
+.report-row--deleted .report-period > span,
+.report-row--deleted .report-amount {
+  text-decoration-line: line-through;
+  text-decoration-color: currentColor;
+}

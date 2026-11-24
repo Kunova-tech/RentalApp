@@ -3,8 +3,8 @@ import FormField from '../../components/FormField'
 import { CalendarIcon } from '../../components/icons'
 import { rentalDateFromInput, rentalDateInput, validRentalDate } from '../../utils/processes'
 
-const ProcessDateField = forwardRef(function ProcessDateField({ value, onChange, min, max = '9999-12-31', ...props }, ref) {
-  return <FormField {...props} ref={ref} type="text" placeholder="YYYY-MM-DD" maxLength={10}
+const ProcessDateField = forwardRef(function ProcessDateField({ value, onChange, min, max = '9999-12-31', className = '', ...props }, ref) {
+  return <FormField {...props} className={`process-date-field ${className}`} ref={ref} type="text" placeholder="YYYY-MM-DD" maxLength={10}
     value={rentalDateInput(value)} onChange={(event) => {
       const date = rentalDateFromInput(event.target.value)
       if (date !== null) onChange({ target: { value: date } })
