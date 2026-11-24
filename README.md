@@ -29,7 +29,7 @@ Frontend code lives in `src/`. `App.jsx` defines routes and `main.jsx` starts Re
 | `utils/` | Customer display helpers and validation rules shared with the backend |
 | `styles/` | All CSS stylesheets, including page, global, and shared component styles |
 
-Demo records are kept separate from API clients. Customer and Machine pages read and write the API; demo records remain available for UI testing. Machine type options belong in `constants/machineTypes.js` so forms do not depend on demo records.
+Demo records are kept separate from API clients. Customer and Machine pages read and write the API; demo records remain available for UI testing. Built-in machine type labels belong in `constants/machineTypes.js`. Type, Brand and Model names added with `+` are saved in MySQL's `machine_options` table and shared by the Add and Edit forms. The `+` dialog lists existing options and allows deleting them without changing existing machine records. Deleting an option physically removes its row; the name can be added again later. Existing machine values are imported once when creating or upgrading the option table, and are never automatically reimported on restart. Restart the backend after updating to create or upgrade the table automatically.
 
 ## Deploy (GitHub → EC2)
 

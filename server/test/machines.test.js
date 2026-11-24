@@ -41,11 +41,26 @@ test('machine validation trims text, converts money and preserves empty optional
   assert.equal(machineId('M-1001'), 1)
 })
 
+test('custom type, brand and model save on create and edit and remain readable', async (t) => {
+  const custom = { ...machine, type: 'Excavator', brand: 'Custom Brand', model: 'Custom Model' }
+  const edited = { ...custom, type: '挖掘机', brand: 'Other Brand', model: 'Other Model' }
+  const request = fixture(t, [
+    { sql: /^INSERT INTO machines/, params: validateMachine(custom), result: { insertId: 1 } },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \?$/, result: [row(custom)] },
+    { sql: /^UPDATE machines SET supplier/, params: [...validateMachine(edited), 1], result: { affectedRows: 1 } },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row(edited)] },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE deleted_at IS NULL/, result: [row(edited)] },
+  ])
+  assert.deepEqual((await request('', 'POST', custom)).body.data, { id: 'M-1001', status: 'enable', availability: 'in_stock', ...custom })
+  assert.equal((await request('/M-1001', 'PUT', edited)).body.data.type, '挖掘机')
+  assert.equal((await request('')).body.data[0].model, 'Other Model')
+})
+
 test('machine validation rejects missing, malformed, excessive and unsupported values', () => {
   for (const body of [null, [], {}, { ...machine, cost: -1 }, { ...machine, cost: 1.001 },
     { ...machine, cost: Infinity }, { ...machine, cost: true }, { ...machine, cost: 10000000000 },
     { ...machine, frpValue: -1 }, { ...machine, frpValue: 'abc' }, { ...machine, condition: '' },
-    { ...machine, condition: 'broken' }, { ...machine, type: 'unknown' }, { ...machine, brand: null },
+    { ...machine, condition: 'broken' }, { ...machine, type: 'x'.repeat(41) }, { ...machine, brand: null },
     { ...machine, tesNo: ' ' }, { ...machine, unitNo: ' ' }, { ...machine, supplier: 'x'.repeat(256) }]) {
     assert.throws(() => validateMachine(body), (error) => error.status === 400)
   }

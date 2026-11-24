@@ -264,8 +264,59 @@
    a blue icon tile beside the title and the buttons at the bottom right */
 .confirm-dialog__box.type-dialog {
   max-width: 540px;
+  max-height: 85vh;
+  overflow-y: auto;
   padding: 22px 22px 20px;
   text-align: left;
+}
+
+.type-dialog__existing {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+
+.type-dialog__existing h4,
+.type-dialog__new-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.type-dialog__delete-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-placeholder);
+}
+
+.type-dialog__option-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px;
+  max-height: 24vh;
+  overflow-y: auto;
+}
+
+.type-dialog__option-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 2px 8px;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+
+.type-dialog__option-list li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.type-dialog__option-list li:last-child {
+  border-bottom: 0;
+}
+
+.type-dialog__remove:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .type-dialog__head {

@@ -80,7 +80,7 @@ export default function ReportPage() {
     </div> },
     { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <div className="report-cell">
       <strong><Clip text={row.customerLabel} /></strong>
-      {row.customerName && row.customerName !== row.customerLabel && <span className="report-cell__muted"><Clip text={row.customerName} /></span>}
+      {/* {row.customerName && row.customerName !== row.customerLabel && <span className="report-cell__muted"><Clip text={row.customerName} /></span>} */}
     </div> },
     { key: 'rentalDate', label: t('report.rentalPeriod'), sortable: true, render: (row) => <div className="report-cell">
       <span className="report-period"><span title={row.rentalTime || undefined}>{dateLabel(row.rentalDate)}</span><ArrowRightIcon width={14} height={14} /><span title={row.returnTime || undefined}>{dateLabel(row.endDate)}</span></span>
@@ -95,17 +95,17 @@ export default function ReportPage() {
     ]} /> },
   ]
   return <div className="report-page">
-    <header className="report-heading">
+    {/* <header className="report-heading">
       <div className="report-heading__title"><span className="report-heading__icon"><ChartIcon width={25} height={25} /></span><div><p className="report-heading__eyebrow">{t('report.eyebrow')}</p><h2>{t('report.title')}</h2></div></div>
       <p>{t('report.description')}</p>
-    </header>
-    <section className="report-summary" aria-label={t('report.summary')}>
+    </header> */}
+    {/* <section className="report-summary" aria-label={t('report.summary')}>
       {summaries.map(({ key, label, value, icon: Icon }) => <div key={key} className={`report-metric report-metric--${key}`}>
         <div className="report-metric__label"><span>{label}</span><Icon width={19} height={19} /></div>
         <strong>{ready ? value : '—'}</strong>
         <span className="report-metric__note">{t(key === 'amount' ? 'report.amountNote' : 'report.currentView')}</span>
       </div>)}
-    </section>
+    </section> */}
     <TableCard table={table} label={t('nav.report')} loading={loading} loadingText={t('report.loading')} loadError={error}
       onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('report.search'), label: t('report.search') }} count={(count) => t('report.count', { count })}
