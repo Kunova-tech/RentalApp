@@ -18,6 +18,8 @@ import { createProcessService } from './services/processService.js'
 import { createProcessRoutes } from './routes/processRoutes.js'
 import { createReportRepository } from './repositories/reportRepository.js'
 import { createReportRoutes } from './routes/reportRoutes.js'
+import { createMachineOptionRoutes } from './routes/machineOptionRoutes.js'
+import { createMachineOptionRepository } from './repositories/machineOptionRepository.js'
 
 export function createApp(db, { authenticate } = {}) {
   const accounts = createAccountService(db)
@@ -30,6 +32,7 @@ export function createApp(db, { authenticate } = {}) {
   const machineRoutes = createMachineRoutes(createMachineController(machineService))
   const processRoutes = createProcessRoutes(createProcessService(createProcessRepository(db)))
   const reportRoutes = createReportRoutes(createReportRepository(db))
+  const machineOptionRoutes = createMachineOptionRoutes(createMachineOptionRepository(db))
 
   return createServer(async (req, res) => {
     try {
@@ -37,6 +40,7 @@ export function createApp(db, { authenticate } = {}) {
       if (req.method === 'GET' && path === '/api/health') return await health(req, res)
       if (await accountRoutes(req, res, path)) return
       await requireUser(req)
+      if (await machineOptionRoutes(req, res, path)) return
       if (await customerRoutes(req, res, path)) return
       if (await machineRoutes(req, res, path)) return
       if (await processRoutes(req, res, path)) return

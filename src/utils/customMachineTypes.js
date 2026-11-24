@@ -1,6 +1,4 @@
-// Machine types added with the "+" next to Type. For now (frontend only) they are
-// kept in this browser; the server still accepts only MACHINE_TYPES, so a machine
-// with an added type can't be saved until the backend stores these types too.
+// Read legacy browser-only type names so users can still select and save them.
 const KEY = 'rentalapp.customMachineTypes.v1'
 
 export const isCustomType = (type) => String(type).startsWith('custom-')

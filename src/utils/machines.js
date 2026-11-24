@@ -1,5 +1,3 @@
-import { MACHINE_TYPES } from '../constants/machineTypes.js'
-
 export const MACHINE_FIELDS = ['supplier', 'condition', 'cost', 'type', 'brand', 'model', 'frpValue', 'tesNo', 'unitNo', 'engineNo', 'serialNo', 'pricePerMonth']
 export const MACHINE_REQUIRED = {
   condition: 'machineError.condition',
@@ -20,7 +18,6 @@ export function machineProblem(name, value, machines = [], excludeId) {
     }
   }
   if (name === 'condition' && !['new', 'used'].includes(v)) return { key: 'machineError.condition' }
-  if (name === 'type' && !MACHINE_TYPES.includes(v)) return { key: 'machineError.type' }
   if (v.length > (MACHINE_LIMITS[name] ?? Infinity)) return { key: 'machineError.tooLong' }
   if (name === 'tesNo' || name === 'unitNo') {
     const taken = machines.find((m) => m.id !== excludeId && m[name].trim().toLowerCase() === v.toLowerCase())

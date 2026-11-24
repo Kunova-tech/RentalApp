@@ -5,11 +5,12 @@ import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
 import { AlertIcon, CartIcon, MachineIcon, PlusIcon, WrenchIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { translations } from '../../i18n/translations'
 import { machineApi } from '../../api/machineApi'
+import { machineOptionApi } from '../../api/machineOptionApi'
 import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
-import { isCustomType, newCustomType, readCustomTypes, saveCustomTypes } from '../../utils/customMachineTypes'
-import AddMachineType from './AddMachineType'
+import { readCustomTypes } from '../../utils/customMachineTypes'
+import { machineOptionNames, machineTypeLabel } from '../../utils/machineOptions'
+import AddMachineOption from './AddMachineOption'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
@@ -27,10 +28,14 @@ function nextTesNo(machines) {
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState(() => machineValues(machine))
-  // Types added with "+" (kept in this browser for now) and whether that form is open
-  const [customTypes, setCustomTypes] = useState(readCustomTypes)
-  const [addingType, setAddingType] = useState(false)
-  const [typeAdded, setTypeAdded] = useState('')
+  const [legacyTypes] = useState(readCustomTypes)
+  const [options, setOptions] = useState([])
+  const [addingOption, setAddingOption] = useState('')
+  const [optionsError, setOptionsError] = useState(false)
+  const [optionsLoaded, setOptionsLoaded] = useState(false)
+  const [optionsLoading, setOptionsLoading] = useState(false)
+  const [optionsRetry, setOptionsRetry] = useState(0)
+  const [optionAdded, setOptionAdded] = useState('')
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
@@ -41,6 +46,20 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const firstFieldRef = useRef(null)
   const summaryRef = useRef(null)
   const [reservedTes, setReservedTes] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setOptionsError(false)
+      setOptionsLoading(true)
+      machineOptionApi.list(controller.signal)
+        .then((rows) => { if (!controller.signal.aborted) { setOptions(rows); setOptionsLoaded(true) } })
+        .catch(() => { if (!controller.signal.aborted) setOptionsError(true) })
+        .finally(() => { if (!controller.signal.aborted) setOptionsLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [open, optionsRetry])
 
   useEffect(() => {
     if (!open || machine) return
@@ -58,47 +77,26 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
 
   const suggestedTes = reservedTes || nextTesNo(machines)
 
-  // An added type isn't known to the server yet, so it can't be saved (said plainly)
-  const problemWith = (name, value) =>
-    name === 'type' && isCustomType(value)
-      ? { key: 'machineError.typeLocal' }
-      : machineProblem(name, value, machines, machine?.id)
-
-  const typeName = (type) => {
-    const custom = customTypes.find((c) => c.id === type)
-    return custom ? custom.en : t(`machine.type.${type}`)
+  const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
+  const optionNames = (kind, includeCurrent = true) => machineOptionNames(kind, options,
+    optionsLoaded ? [] : machines, includeCurrent ? values[kind] : '', optionsLoaded ? [] : legacyTypes)
+  const deleteOption = async (name) => {
+    const kind = addingOption
+    const saved = await machineOptionApi.remove(kind, name)
+    setOptions(saved)
+    setValues((current) => current[kind].toLowerCase() === name.toLowerCase() ? { ...current, [kind]: '' } : current)
   }
-
-  // The Type list holds only the types added with "+". A machine that already has
-  // one of the old built-in types keeps it (shown in the list so it isn't lost).
-  const typeOptions = [
-    ...(machine?.type && !isCustomType(machine.type) ? [machine.type] : []),
-    ...customTypes.map((c) => c.id),
-  ]
-
-  // Every name already in the list, in both languages, so none is added twice
-  const typeNames = () => {
-    const names = new Set()
-    for (const type of typeOptions.filter((x) => !isCustomType(x))) {
-      for (const l of ['en', 'zh']) names.add(String(translations[l][`machine.type.${type}`] ?? type).toLowerCase())
-    }
-    for (const c of customTypes) names.add(c.en.toLowerCase())
-    return names
-  }
-
-  // One or more types from the dialog: all join the list, the first is selected
-  const addTypes = (list) => {
-    const added = list.map(({ en }) => newCustomType(en))
-    const next = [...customTypes, ...added]
-    setCustomTypes(next)
-    saveCustomTypes(next)
-    setAddingType(false)
-    const first = added[0]
-    set('type', first.id)
-    setErrors((er) => ({ ...er, type: problemWith('type', first.id) }))
-    const name = first.en
-    setTypeAdded(added.length > 1 ? t('machineType.addedMany', { count: added.length, name }) : t('machineType.added', { name }))
-    document.getElementById('machine-type')?.focus()
+  const addOptions = async (list) => {
+    const kind = addingOption
+    const names = list.map(({ en }) => en)
+    const saved = await machineOptionApi.add(kind, names)
+    setOptions(saved)
+    const first = saved.find((row) => row.kind === kind && row.name.toLowerCase() === names[0].toLowerCase())?.name || names[0]
+    set(kind, first)
+    setErrors((er) => ({ ...er, [kind]: null }))
+    setAddingOption('')
+    setOptionAdded(t('machineOption.added', { name: first }))
+    document.getElementById(`machine-${kind}`)?.focus()
   }
   const hasChanges = machine ? machineChanged(values, machineValues(machine)) : true
 
@@ -106,6 +104,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const errorKeys = FIELD_ORDER.filter((k) => errors[k])
 
   const reset = () => {
+    setAddingOption('')
     setValues(EMPTY)
     setErrors({})
     setSaveError(false)
@@ -187,6 +186,16 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const moneyField = (name, extra = {}) =>
     field(name, { prefix: 'RM', inputMode: 'decimal', placeholder: '0.00', ...extra })
 
+  const optionField = (kind) => <FormField {...field(kind, {
+    disabled: saving || optionsLoading || !optionsLoaded || optionsError,
+    action: <button type="button" className="form-field__action" aria-label={t('machineOption.add', { field: t(`machineField.${kind}`) })}
+      title={t('machineOption.add', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
+      disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}><PlusIcon width={20} height={20} /></button>,
+  })}>
+    <option value="" disabled>{t(`machineField.${kind}.ph`)}</option>
+    {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name, t) : name}</option>)}
+  </FormField>
+
   return (
     <SidePanel
       open={open}
@@ -201,6 +210,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
       }}
     >
       <form id="add-machine-form" onSubmit={submit} noValidate aria-busy={saving}>
+        {optionsError && <div className="form-summary" role="alert">{t('machineOption.loadError')} <button type="button" className="btn" onClick={() => setOptionsRetry((n) => n + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">{t('machine.error.save')}</div>}
         {showSummary && errorKeys.length > 0 && (
           <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">
@@ -266,43 +276,21 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
               })}
             />
             <FormField {...field('unitNo', { placeholder: t('machineField.unitNo.ph') })} />
-            <FormField
-              {...field('type', {
-                required: true,
-                onBlur: blur('type'),
-                action: (
-                  <button
-                    type="button"
-                    className="form-field__action"
-                    aria-label={t('machineType.add')}
-                    title={t('machineType.add')}
-                    aria-expanded={addingType}
-                    disabled={saving}
-                    onClick={() => setAddingType((v) => !v)}
-                  >
-                    <PlusIcon width={20} height={20} />
-                  </button>
-                ),
-              })}
-            >
-              <option value="" disabled>{t(typeOptions.length ? 'machineField.type.ph' : 'machineType.empty')}</option>
-              {typeOptions.map((type) => (
-                <option key={type} value={type}>{typeName(type)}</option>
-              ))}
-            </FormField>
-            <FormField {...field('brand', { placeholder: t('machineField.brand.ph') })} />
-            {addingType && (
-              <AddMachineType
-                existingNames={typeNames()}
-                onAdd={addTypes}
-                onCancel={() => {
-                  setAddingType(false)
-                  document.getElementById('machine-type')?.focus()
-                }}
-              />
-            )}
-            <p className="visually-hidden" role="status">{typeAdded}</p>
-            <FormField {...field('model', { placeholder: t('machineField.model.ph') })} />
+            {optionField('type')}
+            {optionField('brand')}
+            {optionField('model')}
+            {addingOption && <AddMachineOption
+              kind={addingOption}
+              options={optionNames(addingOption, false)}
+              loading={optionsLoading}
+              loadError={optionsError}
+              onRetry={() => { setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}
+              existingNames={new Set(optionNames(addingOption, false).flatMap((name) => [name.toLowerCase(), (addingOption === 'type' ? machineTypeLabel(name, t) : name).toLowerCase()]))}
+              onAdd={addOptions}
+              onDelete={deleteOption}
+              onCancel={() => { setAddingOption(''); document.getElementById(`machine-${addingOption}`)?.focus() }}
+            />}
+            <p className="visually-hidden" role="status">{optionAdded}</p>
             <FormField {...moneyField('frpValue', { optional: true })} />
             <FormField {...moneyField('pricePerMonth', { optional: true })} />
             <FormField {...field('engineNo', { optional: true, placeholder: t('machineField.engineNo.ph') })} />

@@ -2,12 +2,14 @@ import { DetailRow, DetailSection } from '../../components/DetailList'
 import { MachineIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { MACHINE_MONEY, machineMoney } from '../../utils/machines'
+import { machineTypeLabel } from '../../utils/machineOptions'
 
 export default function MachineSummary({ machine }) {
   const { t } = useLanguage()
   if (!machine) return null
   const valueOf = (key) => {
-    if (key === 'type' || key === 'condition') return t(`machine.${key}.${machine[key]}`)
+    if (key === 'type') return machineTypeLabel(machine.type, t)
+    if (key === 'condition') return t(`machine.condition.${machine[key]}`)
     if (MACHINE_MONEY.includes(key)) return machine[key] == null ? '' : `RM ${machineMoney.format(machine[key])}`
     return machine[key]
   }

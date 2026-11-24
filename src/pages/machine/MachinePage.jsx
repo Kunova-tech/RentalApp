@@ -11,6 +11,7 @@ import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineMoney } from '../../utils/machines'
+import { machineTypeLabel } from '../../utils/machineOptions'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
@@ -68,7 +69,7 @@ export default function MachinePage() {
   }, [newId])
 
   // Every machine with its type name in the current language (for search and sort)
-  const withLabels = useCallback((list) => list.map((m) => ({ ...m, typeLabel: t(`machine.type.${m.type}`) })), [t])
+  const withLabels = useCallback((list) => list.map((m) => ({ ...m, typeLabel: machineTypeLabel(m.type, t) })), [t])
   const all = useMemo(() => withLabels(machines), [machines, withLabels])
 
   const table = useTableState({

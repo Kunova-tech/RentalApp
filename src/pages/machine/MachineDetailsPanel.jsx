@@ -5,6 +5,7 @@ import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../../components/
 import { useLanguage } from '../../components/../contexts/LanguageContext'
 import { MACHINE_MONEY, machineMoney } from '../../components/../utils/machines'
 import AddMachinePanel from './AddMachinePanel'
+import { machineTypeLabel } from '../../utils/machineOptions'
 
 export default function MachineDetailsPanel({ machine, machines, startEditing = false, onClose, onSave }) {
   const { t } = useLanguage()
@@ -19,7 +20,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     />
   )
   const valueOf = (field) => {
-    if (field === 'type') return t(`machine.type.${machine.type}`)
+    if (field === 'type') return machineTypeLabel(machine.type, t)
     if (field === 'condition') return t(`machine.condition.${machine.condition}`)
     if (MACHINE_MONEY.includes(field)) return machine[field] == null ? '' : `RM ${machineMoney.format(machine[field])}`
     return machine[field]
