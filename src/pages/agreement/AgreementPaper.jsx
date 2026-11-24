@@ -476,7 +476,7 @@ export default function AgreementPaper({
   machines = DEMO_MACHINES,
   kind = 'rental',
   paperRef,
-  printPages,
+  printPlan,
   header,
   onHeaderChange,
   template,
@@ -544,150 +544,193 @@ export default function AgreementPaper({
     </div>
   )
 
+  // Pieces of the paper. On screen (and while printing is being measured) they run
+  // as one flow; when printing, they are laid out on the planned pages.
+  const headPart = (
+    <header className="agr-head">
+      <Company header={header} onChange={onHeaderChange} customizing={customizing} />
+      {/* Title on the left; Agreement No. / Date / A/C No. side by side on the right */}
+      <div className="agr-doc">
+        {customizing ? (
+          <input
+            className="agr-head-input agr-head-input--title"
+            aria-label={t('agreement.header.title')}
+            placeholder={t('agreement.header.title')}
+            value={header.title}
+            onChange={(e) => onHeaderChange('title', e.target.value)}
+          />
+        ) : (
+          <h2 className="agr-doc__title">{header.title}</h2>
+        )}
+        {customizing && <p className="agr-edit-title">{sections('doc')[0]?.title}</p>}
+        {sections('doc').map((s) => group(s, 'agr-group--doc'))}
+      </div>
+    </header>
+  )
+
+  // Hirer and Contact side by side; any further card (Delivery & Period) runs the
+  // full width, its values shown as small tiles (a wrapping field gets a whole row)
+  const cardsPart = (
+    <div className="agr-cards">
+      {sections('card').map((s, i) => (
+        <section key={s.id} className={`agr-box${i >= 2 ? ' agr-box--wide' : ''}`}>
+          <h3 className="agr-box__title">{s.title}</h3>
+          {group(s, `agr-group--card${i >= 2 && !customizing ? ' agr-group--tiles' : ''}`)}
+        </section>
+      ))}
+    </div>
+  )
+
+  const itemTable = (rows, withAdd) => (
+    <table className="agr-items">
+      <thead>
+        <tr>
+          <th className="agr-items__no">#</th>
+          <th>Equipment</th>
+          <th className="agr-num agr-items__frp">Replacement Value (RM)</th>
+          <th className="agr-num agr-items__rate">Rate (RM)</th>
+          <th className="agr-num agr-items__qty">Qty</th>
+          <th className="agr-num agr-items__amount">Amount (RM)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((i) => (
+          <ItemRow
+            key={items[i].id}
+            item={items[i]}
+            index={i}
+            canRemove={items.length > 1}
+            onItem={onItem}
+            onRemove={onRemoveItem}
+          />
+        ))}
+        {withAdd && (
+          <tr className="agr-items__add">
+            <td colSpan={6}>
+              <button type="button" className="agr-add" onClick={onAddItem}>
+                <PlusIcon width={15} height={15} />
+                {t('agreement.addItem')}
+              </button>
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  )
+
+  // Faint ruled lines filling the printed page: room for more items
+  const rules = <div className="agr-rules" aria-hidden="true" />
+
+  // Closing part: kept together, and printed at the bottom of the last page
+  const footPart = (
+    <div className="agr-foot">
+      <div className="agr-lower">
+        <div>
+          {customizing && <p className="agr-edit-title">{sections('info')[0]?.title}</p>}
+          {sections('info').map((s) => group(s, 'agr-group--info'))}
+        </div>
+        <div className="agr-sum">
+          <div className="agr-sum__row">
+            <span>Rental</span>
+            <span className="agr-sum__value">{formatMoney(rental)}</span>
+          </div>
+          {charge('mobDemob', 'Mob & Demob')}
+          {charge('deposit', 'Deposit')}
+          {charge('sst', 'SST (if applicable)')}
+          <div className="agr-sum__row agr-sum__total">
+            <span>Total (RM)</span>
+            <span>{formatMoney(total)}</span>
+          </div>
+        </div>
+      </div>
+
+      {customizing ? (
+        <div className="agr-terms-edit">
+          <label className="agr-edit-title" htmlFor={`${pre}-terms`}>
+            {t('agreement.termsLabel')}
+          </label>
+          <textarea
+            id={`${pre}-terms`}
+            className="agr-head-input agr-terms-input"
+            rows={6}
+            value={header.terms}
+            onChange={(e) => onHeaderChange('terms', e.target.value)}
+          />
+          <p className="agr-terms-hint">{t('agreement.termsHint')}</p>
+        </div>
+      ) : (
+        <div className="agr-terms">
+          <p className="agr-terms__title">Terms</p>
+          <ol>
+            {terms.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <div className="agr-sign">
+        <div>
+          <div className="agr-sign__line" />
+          <p className="agr-sign__who">Hirer’s Signature &amp; Company Stamp</p>
+          <div className="agr-sign__fields">
+            {signLine('signHirerName', 'Name')}
+            {signLine('signHirerNric', 'NRIC No.')}
+            {signLine('signHirerDate', 'Date', 'date')}
+          </div>
+        </div>
+        <div>
+          <div className="agr-sign__line" />
+          <p className="agr-sign__who">For {header.name}</p>
+          <div className="agr-sign__fields">
+            {signLine('signOwnerName', 'Name')}
+            {signLine('signOwnerTitle', 'Designation')}
+            {signLine('signOwnerDate', 'Date', 'date')}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
+  const paged = Array.isArray(printPlan)
+
   return (
     <IdPrefix.Provider value={pre}>
       <Machines.Provider value={machines}>
       <article
         ref={paperRef}
-        className={`agr-paper${customizing ? ' agr-paper--customizing' : ''}${printPages !== null ? ' agr-print-layout' : ''}`}
-        style={printPages !== null ? { '--agr-pages': printPages } : undefined}
+        className={`agr-paper${customizing ? ' agr-paper--customizing' : ''}${printPlan ? ' agr-print-layout' : ''}`}
       >
-        <header className="agr-head">
-          <Company header={header} onChange={onHeaderChange} customizing={customizing} />
-          {/* Title on the left; Agreement No. / Date / A/C No. side by side on the right */}
-          <div className="agr-doc">
-            {customizing ? (
-              <input
-                className="agr-head-input agr-head-input--title"
-                aria-label={t('agreement.header.title')}
-                placeholder={t('agreement.header.title')}
-                value={header.title}
-                onChange={(e) => onHeaderChange('title', e.target.value)}
-              />
-            ) : (
-              <h2 className="agr-doc__title">{header.title}</h2>
-            )}
-            {customizing && <p className="agr-edit-title">{sections('doc')[0]?.title}</p>}
-            {sections('doc').map((s) => group(s, 'agr-group--doc'))}
-          </div>
-        </header>
-
-        {/* Hirer and Contact side by side; any further card (Delivery & Period) runs the
-            full width, its values shown as small tiles (a wrapping field gets a whole row) */}
-        <div className="agr-cards">
-          {sections('card').map((s, i) => (
-            <section key={s.id} className={`agr-box${i >= 2 ? ' agr-box--wide' : ''}`}>
-              <h3 className="agr-box__title">{s.title}</h3>
-              {group(s, `agr-group--card${i >= 2 && !customizing ? ' agr-group--tiles' : ''}`)}
-            </section>
-          ))}
-        </div>
-
-        <div className="agr-items-wrap">
-          <table className="agr-items">
-            <thead>
-              <tr>
-                <th className="agr-items__no">#</th>
-                <th>Equipment</th>
-                <th className="agr-num agr-items__frp">Replacement Value (RM)</th>
-                <th className="agr-num agr-items__rate">Rate (RM)</th>
-                <th className="agr-num agr-items__qty">Qty</th>
-                <th className="agr-num agr-items__amount">Amount (RM)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item, i) => (
-                <ItemRow
-                  key={item.id}
-                  item={item}
-                  index={i}
-                  canRemove={items.length > 1}
-                  onItem={onItem}
-                  onRemove={onRemoveItem}
-                />
-              ))}
-              <tr className="agr-items__add">
-                <td colSpan={6}>
-                  <button type="button" className="agr-add" onClick={onAddItem}>
-                    <PlusIcon width={15} height={15} />
-                    {t('agreement.addItem')}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          {/* Faint ruled lines filling the printed page: room for more items */}
-          <div className="agr-rules" aria-hidden="true" />
-        </div>
-
-        {/* Closing part: kept together, and printed at the bottom of the last page */}
-        <div className="agr-foot">
-          <div className="agr-lower">
-            <div>
-              {customizing && <p className="agr-edit-title">{sections('info')[0]?.title}</p>}
-              {sections('info').map((s) => group(s, 'agr-group--info'))}
-            </div>
-            <div className="agr-sum">
-              <div className="agr-sum__row">
-                <span>Rental</span>
-                <span className="agr-sum__value">{formatMoney(rental)}</span>
+        {paged ? (
+          // Printing: one sheet per planned page, each starting with the heading.
+          // The last sheet ends with the closing part at its bottom.
+          printPlan.map((rows, p) => {
+            const last = p === printPlan.length - 1
+            return (
+              <div key={p} className="agr-sheet">
+                {headPart}
+                {p === 0 && cardsPart}
+                {(rows.length > 0 || last) && (
+                  <div className="agr-items-wrap">
+                    {rows.length > 0 && itemTable(rows, false)}
+                    {last && rules}
+                  </div>
+                )}
+                {last && footPart}
               </div>
-              {charge('mobDemob', 'Mob & Demob')}
-              {charge('deposit', 'Deposit')}
-              {charge('sst', 'SST (if applicable)')}
-              <div className="agr-sum__row agr-sum__total">
-                <span>Total (RM)</span>
-                <span>{formatMoney(total)}</span>
-              </div>
+            )
+          })
+        ) : (
+          <>
+            {headPart}
+            {cardsPart}
+            <div className="agr-items-wrap">
+              {itemTable(items.map((_, i) => i), true)}
+              {rules}
             </div>
-          </div>
-
-          {customizing ? (
-            <div className="agr-terms-edit">
-              <label className="agr-edit-title" htmlFor={`${pre}-terms`}>
-                {t('agreement.termsLabel')}
-              </label>
-              <textarea
-                id={`${pre}-terms`}
-                className="agr-head-input agr-terms-input"
-                rows={6}
-                value={header.terms}
-                onChange={(e) => onHeaderChange('terms', e.target.value)}
-              />
-              <p className="agr-terms-hint">{t('agreement.termsHint')}</p>
-            </div>
-          ) : (
-            <div className="agr-terms">
-              <p className="agr-terms__title">Terms</p>
-              <ol>
-                {terms.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          <div className="agr-sign">
-            <div>
-              <div className="agr-sign__line" />
-              <p className="agr-sign__who">Hirer’s Signature &amp; Company Stamp</p>
-              <div className="agr-sign__fields">
-                {signLine('signHirerName', 'Name')}
-                {signLine('signHirerNric', 'NRIC No.')}
-                {signLine('signHirerDate', 'Date', 'date')}
-              </div>
-            </div>
-            <div>
-              <div className="agr-sign__line" />
-              <p className="agr-sign__who">For {header.name}</p>
-              <div className="agr-sign__fields">
-                {signLine('signOwnerName', 'Name')}
-                {signLine('signOwnerTitle', 'Designation')}
-                {signLine('signOwnerDate', 'Date', 'date')}
-              </div>
-            </div>
-          </div>
-        </div>
+            {footPart}
+          </>
+        )}
 
         <datalist id={`${pre}-units`}>
           {[...new Map(machines.map((m) => [m.unitNo, m])).values()].map((m) => (
