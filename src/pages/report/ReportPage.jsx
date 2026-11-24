@@ -6,7 +6,8 @@ import RowActions from '../../components/RowActions'
 import FilterPill from '../../components/FilterPill'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
-import { CalendarIcon, ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
+import DateRangePicker, { dayKey, parseDay, presetRange } from '../../components/DateRangePicker'
+import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { displayNameOf } from '../../utils/customers'
@@ -14,22 +15,6 @@ import { reportApi } from '../../api/reportApi'
 import '../../styles/ReportPage.css'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'employeeLabel', 'deletedByLabel']
-
-// Dates as YYYY-MM-DD in this computer's time zone
-const dayKey = (date) => {
-  const d = new Date(date)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-const shiftDay = (key, days) => {
-  const [y, m, d] = key.split('-').map(Number)
-  return dayKey(new Date(y, m - 1, d + days))
-}
-const parseDay = (key) => {
-  const [y, m, d] = key.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-// Monday of the week the day is in
-const weekStart = (key) => shiftDay(key, -((parseDay(key).getDay() + 6) % 7))
 
 // A daily log for the boss: what was submitted on a day (or this week), by whom,
 // with the day's key figures on top
@@ -43,8 +28,8 @@ export default function ReportPage() {
   const [busy, setBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [toast, setToast] = useState('')
-  // Which records to show: one day, or the week up to today
-  const [period, setPeriod] = useState(() => ({ kind: 'day', day: dayKey(new Date()) }))
+  // Which days to show: a quick choice (today, this week…) or days picked on the calendar
+  const [period, setPeriod] = useState(() => ({ ...presetRange('today'), preset: 'today' }))
   const saving = useRef(false)
   useEffect(() => {
     const controller = new AbortController()
@@ -72,10 +57,7 @@ export default function ReportPage() {
   }
 
   const today = dayKey(new Date())
-  const yesterday = shiftDay(today, -1)
-  const from = period.kind === 'week' ? weekStart(today) : period.day
-  const to = period.kind === 'week' ? today : period.day
-  const choice = period.kind === 'week' ? 'week' : period.day === today ? 'today' : period.day === yesterday ? 'yesterday' : 'date'
+  const { from, to } = period
 
   const rows = reports.map((row) => ({ ...row, unitNo: row.machine?.unitNo ?? '', tesNo: row.machine?.tesNo ?? '',
     machineLabel: [row.machine?.brand, row.machine?.model].filter(Boolean).join(' '),
@@ -84,7 +66,7 @@ export default function ReportPage() {
     // Who submitted the process: filled in once the server records it
     employeeLabel: row.createdBy?.name || '',
     deletedByLabel: row.deletedBy?.name || '',
-    day: row.createdAt ? dayKey(row.createdAt) : '',
+    day: row.createdAt ? dayKey(new Date(row.createdAt)) : '',
   })).filter((row) => row.day >= from && row.day <= to)
   const employees = [...new Set(rows.map((row) => row.employeeLabel).filter(Boolean))].sort()
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
@@ -94,7 +76,6 @@ export default function ReportPage() {
   const dayText = (key) => key ? dateText(parseDay(key)) : ''
   const timeText = (value) => new Date(value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
-  const periodText = from === to ? dayText(from) : `${dayText(from)} – ${dayText(to)}`
 
   // Key figures for what is shown (deleted records do not count)
   const live = table.list.filter((row) => !row.deletedAt)
@@ -136,34 +117,14 @@ export default function ReportPage() {
     ]} /> },
   ]
 
-  const choices = [
-    { value: 'today', label: t('report.today'), pick: () => setPeriod({ kind: 'day', day: today }) },
-    { value: 'yesterday', label: t('report.yesterday'), pick: () => setPeriod({ kind: 'day', day: yesterday }) },
-    { value: 'week', label: t('report.thisWeek'), pick: () => setPeriod({ kind: 'week' }) },
-  ]
-  const periodPicker = <>
-    <div className="report-period-switch" role="group" aria-label={t('report.period')}>
-      {choices.map((c) => <button key={c.value} type="button" aria-pressed={choice === c.value}
-        className={choice === c.value ? 'is-on' : ''} onClick={() => { c.pick(); table.setPage(1) }}>{c.label}</button>)}
-    </div>
-    {/* The chosen day or week; the calendar picks any other day */}
-    <label className={`report-date-pick${choice === 'date' ? ' is-on' : ''}`}>
-      <CalendarIcon width={17} height={17} aria-hidden="true" />
-      <span>{periodText}</span>
-      <input type="date" aria-label={t('report.pickDate')} title={t('report.pickDate')} max={today}
-        value={period.kind === 'day' ? period.day : ''}
-        onChange={(event) => { if (event.target.value) { setPeriod({ kind: 'day', day: event.target.value }); table.setPage(1) } }} />
-    </label>
-  </>
-
-  const emptyTitle = period.kind === 'week' ? t('report.emptyWeek') : t('report.emptyDay', { date: periodText })
+  const emptyTitle = from === to ? t('report.emptyDay', { date: dayText(from) }) : t('report.emptyRange')
 
   return <div className="report-page">
     <TableCard table={table} label={t('nav.report')} loading={loading} loadingText={t('report.loading')} loadError={error}
       onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('report.search'), label: t('report.search') }} count={(count) => t('report.count', { count })}
       filters={<>
-        {periodPicker}
+        <DateRangePicker value={period} max={today} onChange={(next) => { setPeriod(next); table.setPage(1) }} />
         {employees.length > 0 && <FilterPill icon={UserIcon} label={t('report.employee')} {...table.filter('employeeLabel', employees)} />}
         <FilterPill icon={FileCheckIcon} label={t('report.recordStatus')} {...table.filter('recordState', ['active', 'deleted'], (value) => t(value === 'deleted' ? 'report.recordDeleted' : 'report.recordActive'))} />
       </>}

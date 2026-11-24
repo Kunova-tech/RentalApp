@@ -1,0 +1,250 @@
+/* Date filter pill and its panel: quick choices on the left, calendar on the right */
+.drp {
+  position: relative;
+}
+
+.drp-trigger {
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(31, 107, 255, 0.45);
+  background: #eef4ff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.drp-trigger svg {
+  flex: none;
+}
+
+.drp-trigger__range {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.drp-trigger:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Both sides share one rhythm: 8 rows of 38px with 2px between, starting 14px
+   from the top. Left: the 8 quick choices. Right: month, weekdays, 6 weeks. */
+.drp-panel {
+  --drp-row: 38px;
+  --drp-gap: 2px;
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  max-width: calc(100vw - 32px);
+  border-radius: 18px;
+  border: 1px solid rgba(221, 229, 242, 0.9);
+  background: #fff;
+  box-shadow: 0 18px 40px rgba(13, 27, 76, 0.18);
+  animation: filter-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drp-presets {
+  display: grid;
+  grid-auto-rows: var(--drp-row);
+  gap: var(--drp-gap);
+  align-content: start;
+  list-style: none;
+  margin: 0;
+  padding: 14px 10px;
+  min-width: 150px;
+  border-right: 1px solid var(--border);
+}
+
+.drp-presets button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.drp-presets button:hover {
+  background: #f3f6fc;
+  color: var(--primary);
+}
+
+.drp-presets button.is-on {
+  background: #eef4ff;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.drp-main {
+  width: 312px;
+  padding: 14px 16px 14px;
+}
+
+.drp-month {
+  height: var(--drp-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 var(--drp-gap);
+}
+
+.drp-month__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.drp-nav {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.drp-nav:hover:not(:disabled) {
+  background: #f3f6fc;
+  color: var(--primary);
+}
+
+.drp-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.drp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: var(--drp-row);
+  row-gap: var(--drp-gap);
+}
+
+.drp-weekday {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-placeholder);
+  text-align: center;
+}
+
+.drp-day {
+  height: var(--drp-row);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.drp-day:hover:not(:disabled):not(.is-start):not(.is-end) {
+  background: #f3f6fc;
+  border-radius: 10px;
+}
+
+.drp-day:disabled {
+  color: #c3cde0;
+  cursor: default;
+}
+
+.drp-day.is-today {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The picked days: ends filled blue, days between lightly tinted */
+.drp-day.is-in {
+  background: #eaf1ff;
+}
+
+.drp-day.is-start,
+.drp-day.is-end {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.drp-day.is-start {
+  border-radius: 10px 0 0 10px;
+}
+
+.drp-day.is-end {
+  border-radius: 0 10px 10px 0;
+}
+
+.drp-day.is-start.is-end {
+  border-radius: 10px;
+}
+
+.drp-day:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Phones: quick choices become a scrolling row above the calendar */
+@media (max-width: 640px) {
+  .drp-panel {
+    position: fixed;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    flex-direction: column;
+    max-width: none;
+  }
+
+  .drp-presets {
+    display: flex;
+    gap: 6px;
+    padding: 10px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .drp-presets button {
+    padding: 8px 12px;
+    background: #f3f6fc;
+  }
+
+  .drp-main {
+    width: auto;
+  }
+
+  .drp-trigger__range {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drp-panel {
+    animation: none;
+  }
+}

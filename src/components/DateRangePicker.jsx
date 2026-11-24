@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLanguage } from '../contexts/LanguageContext'
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons'
+import '../styles/DateRangePicker.css'
+
+// Days are YYYY-MM-DD strings in this computer's time zone
+export const dayKey = (date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+export const parseDay = (key) => {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+const addDays = (key, n) => {
+  const d = parseDay(key)
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
+}
+const monday = (key) => addDays(key, -((parseDay(key).getDay() + 6) % 7))
+
+// Quick choices on the left; weeks start on Monday
+const PRESETS = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', 'lastYear']
+export function presetRange(preset, today = dayKey(new Date())) {
+  const t = parseDay(today)
+  const y = t.getFullYear()
+  const m = t.getMonth()
+  switch (preset) {
+    case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) }
+    case 'thisWeek': return { from: monday(today), to: today }
+    case 'lastWeek': return { from: addDays(monday(today), -7), to: addDays(monday(today), -1) }
+    case 'thisMonth': return { from: dayKey(new Date(y, m, 1)), to: today }
+    case 'lastMonth': return { from: dayKey(new Date(y, m - 1, 1)), to: dayKey(new Date(y, m, 0)) }
+    case 'thisYear': return { from: dayKey(new Date(y, 0, 1)), to: today }
+    case 'lastYear': return { from: dayKey(new Date(y - 1, 0, 1)), to: dayKey(new Date(y - 1, 11, 31)) }
+    default: return { from: today, to: today }
+  }
+}
+
+// A date filter as one pill: opens a panel with quick choices on the left and a
+// calendar on the right. Click a start day and an end day for a range, or the
+// same day twice for that one day; it applies as soon as the second day is clicked.
+// value:    { from, to, preset } (preset is the quick choice used, if any)
+// onChange: (value) => void
+// max:      last day that can be picked (usually today)
+export default function DateRangePicker({ value, onChange, max }) {
+  const { t, lang } = useLanguage()
+  const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState(value)
+  const [hover, setHover] = useState('')
+  const [month, setMonth] = useState(() => value.to.slice(0, 7))
+  const rootRef = useRef(null)
+  const buttonRef = useRef(null)
+  const panelRef = useRef(null)
+
+  const dateText = (key) => parseDay(key).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+  const rangeText = ({ from, to }) => (from === to ? dateText(from) : `${dateText(from)} – ${dateText(to)}`)
+  const label = value.preset ? t(`date.${value.preset}`) : rangeText(value)
+
+  const show = () => {
+    setDraft(value)
+    setMonth(value.to.slice(0, 7))
+    setHover('')
+    setOpen(true)
+  }
+  const close = (focusButton = true) => {
+    setOpen(false)
+    if (focusButton) buttonRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!open) return
+    panelRef.current?.querySelector('.drp-day[tabindex="0"]')?.focus()
+    const onDown = (e) => {
+      if (!rootRef.current?.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+
+  // A quick choice applies straight away
+  const pickPreset = (preset) => {
+    onChange({ ...presetRange(preset, max), preset })
+    close()
+  }
+
+  // First click starts the range, second click ends it and applies (the same day again = that one day)
+  const pickDay = (key) => {
+    if (!draft.picking) {
+      setDraft({ from: key, to: key, picking: true })
+      return
+    }
+    onChange(key < draft.from ? { from: key, to: draft.from } : { from: draft.from, to: key })
+    close()
+  }
+
+  // The month shown, Monday first
+  const [yy, mm] = month.split('-').map(Number)
+  const first = new Date(yy, mm - 1, 1)
+  const lead = (first.getDay() + 6) % 7
+  const daysInMonth = new Date(yy, mm, 0).getDate()
+  // Always 6 weeks, so the calendar keeps the same height and lines up with the quick choices
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => dayKey(new Date(yy, mm - 1, i + 1)))]
+  while (cells.length < 42) cells.push(null)
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: 'short' }))
+  const monthTitle = first.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+  const shiftMonth = (n) => setMonth(dayKey(new Date(yy, mm - 1 + n, 1)).slice(0, 7))
+  const canNext = !max || dayKey(new Date(yy, mm, 1)) <= max
+  // The one day in the grid reached with Tab (arrow keys move from there)
+  const inMonth = (key) => key && key.slice(0, 7) === month
+  const focusDay = inMonth(draft.to) ? draft.to : inMonth(max) ? max : cells[lead]
+
+  // While the second day of a range is being chosen, the hovered day previews the end
+  const end = draft.picking && hover ? hover : draft.to
+  const lo = draft.picking && hover && hover < draft.from ? hover : draft.from
+  const hi = draft.picking && hover && hover < draft.from ? draft.from : end
+
+  const onPanelKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      close()
+      return
+    }
+    // Arrow keys move between days in the calendar
+    const day = e.target.dataset?.day
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
+    if (!day || !step) return
+    e.preventDefault()
+    const next = addDays(day, step)
+    if (max && next > max) return
+    if (next.slice(0, 7) !== month) setMonth(next.slice(0, 7))
+    requestAnimationFrame(() => panelRef.current?.querySelector(`[data-day="${next}"]`)?.focus())
+  }
+
+  return (
+    <div className={`drp${open ? ' drp--open' : ''}`} ref={rootRef}>
+      <button ref={buttonRef} type="button" className="drp-trigger" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => (open ? close() : show())}>
+        <CalendarIcon width={17} height={17} aria-hidden="true" />
+        <span className="drp-trigger__label">{label}</span>
+        {value.preset && <span className="drp-trigger__range">{rangeText(value)}</span>}
+        <ChevronDownIcon width={16} height={16} aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div className="drp-panel" ref={panelRef} role="dialog" aria-label={t('date.title')} onKeyDown={onPanelKeyDown}>
+          <ul className="drp-presets" aria-label={t('date.quick')}>
+            {PRESETS.map((p) => (
+              <li key={p}>
+                <button type="button" aria-pressed={value.preset === p} className={value.preset === p ? 'is-on' : ''}
+                  onClick={() => pickPreset(p)}>
+                  {t(`date.${p}`)}
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="drp-main">
+            <div className="drp-month">
+              <button type="button" className="drp-nav" aria-label={t('date.prevMonth')} onClick={() => shiftMonth(-1)}>
+                <ChevronLeftIcon width={18} height={18} />
+              </button>
+              <span className="drp-month__title" aria-live="polite">{monthTitle}</span>
+              <button type="button" className="drp-nav" aria-label={t('date.nextMonth')} disabled={!canNext} onClick={() => shiftMonth(1)}>
+                <ChevronRightIcon width={18} height={18} />
+              </button>
+            </div>
+
+            <div className="drp-grid" onMouseLeave={() => setHover('')}>
+              {weekdays.map((w) => <span key={w} className="drp-weekday" aria-hidden="true">{w}</span>)}
+              {cells.map((key, i) => {
+                if (!key) return <span key={`x${i}`} />
+                const disabled = Boolean(max && key > max)
+                const start = key === lo
+                const stop = key === hi
+                const inside = key > lo && key < hi
+                const cls = ['drp-day', start && 'is-start', stop && 'is-end', inside && 'is-in', key === max && 'is-today'].filter(Boolean).join(' ')
+                return (
+                  <button key={key} type="button" data-day={key} className={cls} disabled={disabled}
+                    aria-label={parseDay(key).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                    aria-pressed={start || stop || inside}
+                    tabIndex={key === focusDay ? 0 : -1}
+                    onMouseEnter={() => setHover(key)} onClick={() => pickDay(key)}>
+                    {Number(key.slice(8))}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Read out to screen readers only: after the first click, what to do next */}
+            <span className="visually-hidden" aria-live="polite">{draft.picking ? t('date.pickEnd') : ''}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
