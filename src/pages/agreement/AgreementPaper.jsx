@@ -402,6 +402,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
         </div>
+        {m && <PrintValue value={item.unit} className="agr-print--unit" />}
         {m ? (
           <>
             {equipmentLocked ? <span className="agr-desc">{item.title || defaultTitle(m)}</span> : <input
@@ -439,6 +440,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
           inputMode="decimal"
           placeholder="0.00"
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
+          readOnly={item.readOnly}
           value={item.rate}
           onChange={(e) => onItem(item.id, 'rate', e.target.value)}
           onBlur={(e) => onItem(item.id, 'rate', tidyMoney(e.target.value))}
@@ -446,6 +448,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
         <select
           className="agr-per"
           aria-label={t('agreement.perLabel', { n: index + 1 })}
+          disabled={item.readOnly}
           value={item.per}
           onChange={(e) => onItem(item.id, 'per', e.target.value)}
         >
@@ -463,6 +466,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
           className="agr-input agr-input--money"
           inputMode="numeric"
           aria-label={t('agreement.qtyLabel', { n: index + 1 })}
+          readOnly={item.readOnly}
           value={item.qty}
           onChange={(e) => onItem(item.id, 'qty', e.target.value)}
         />
@@ -512,7 +516,7 @@ export default function AgreementPaper({
 
   // Charges: rental adds up every line; the total adds the other charges
   const rental = items.reduce((sum, it) => sum + toNumber(it.rate) * (toNumber(it.qty) || 0), 0)
-  const total = rental + toNumber(values.mobDemob) + toNumber(values.deposit) + toNumber(values.sst)
+  const total = rental + toNumber(values.mobDemob)
   const charge = (id, label) => (
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
@@ -630,8 +634,6 @@ export default function AgreementPaper({
             <span className="agr-sum__value">{formatMoney(rental)}</span>
           </div>
           {charge('mobDemob', 'Mob & Demob')}
-          {charge('deposit', 'Deposit')}
-          {charge('sst', 'SST (if applicable)')}
           <div className="agr-sum__row agr-sum__total">
             <span>Total (RM)</span>
             <span>{formatMoney(total)}</span>

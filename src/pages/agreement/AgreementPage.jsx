@@ -48,6 +48,12 @@ const newItem = (unit = '', extra = {}) => ({
 })
 
 const KINDS = ['rental', 'return']
+const SAMPLE_MACHINE = {
+  ...DEMO_MACHINES[0],
+  id: 'agreement-sample',
+  unitNo: 'SAMPLE-001',
+  tesNo: 'SAMPLE-TES-001',
+}
 
 // "Rental Agreement | Return Agreement" switch at the top left of the toolbar.
 // Arrow keys move between the two, like other tab lists.
@@ -110,7 +116,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     else setDefaultHeader(key, value)
   }, [savedAgreement, setDefaultHeader])
   const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...draft?.values, no: '' }))
-  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? DEMO_MACHINES)
+  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [SAMPLE_MACHINE])
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
   const loaded = useRef(Boolean(savedAgreement))
@@ -122,7 +128,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const defaultsEdited = useRef(false)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
-    newItem(),
+    newItem(SAMPLE_MACHINE.unitNo, { title: `${defaultTitle(SAMPLE_MACHINE)} (Sample)`, rate: '800.00', readOnly: true }),
   ]))
   const [customizing, setCustomizing] = useState(false)
   const [adding, setAdding] = useState(null) // group showing the "Add field" form
@@ -342,6 +348,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   // ---------- items ----------
   const changeItem = (id, key, value) => {
+    if (!canSaveAgreement) return
     if ((equipmentLocked || draft) && (key === 'unit' || key === 'title')) return
     setItems((list) =>
       list.map((it) => {
@@ -370,7 +377,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       const saved = await agreementApi.save(requestId, kind, {
         version: 1, values: { ...values, no: values.no.trim() }, items: described,
         header, template, machines,
-        totals: { rental, total: rental + toNumber(values.mobDemob) + toNumber(values.deposit) + toNumber(values.sst) },
+        totals: { rental, total: rental + toNumber(values.mobDemob) },
       }, !numberEdited.current, !equipmentLocked || defaultsEdited.current)
       setValues((current) => ({ ...current, no: saved.number }))
       setItems(described)
@@ -489,7 +496,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           <AgreementPaper
             scope={scope}
             readOnly={!editing}
-            equipmentLocked={equipmentLocked || Boolean(draft)}
+            equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
             machines={machines}
             kind={kind}
             paperRef={paperRef}

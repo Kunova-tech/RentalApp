@@ -64,7 +64,7 @@ export default function TodayProcesses({ rows, columns, onBack, initialSelected 
   }
   return <>
     {error && <p role="alert">{error}</p>}
-    <TableCard table={selectionTable} label={t('process.today')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
+    <TableCard table={selectionTable} label={t('process.agreementCreation')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
       search={{ placeholder: t('process.search'), label: t('process.search') }}
       filters={<FilterPill icon={UsersIcon} label={t('process.customer')}
         {...customerFilter} onChange={(ids) => { setError(''); customerFilter.onChange(ids) }} />}

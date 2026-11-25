@@ -139,7 +139,6 @@ export const DEMO_VALUES = {
   transportation: 'Lorry Crane',
   insurance: 'Covered by Hirer',
   mobDemob: '350.00',
-  deposit: '1,500.00',
   signOwnerTitle: 'Authorised Signatory',
 }
 

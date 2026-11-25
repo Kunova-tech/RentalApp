@@ -158,7 +158,7 @@ export default function ProcessPage() {
   return <>
     <TableCard table={table} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={t('process.add')} onAdd={() => setForm({})}
-      toolbarActions={<button type="button" className="btn" onClick={() => setShowToday(true)} disabled={loading || Boolean(error)}>{t('process.today')}</button>}
+      toolbarActions={<button type="button" className="btn" onClick={() => setShowToday(true)} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>}
       empty={{ icon: RefreshIcon, title: t('process.empty'), text: t('process.emptyText') }} filterEmpty={{ title: t('process.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} />
     </TableCard>
