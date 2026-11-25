@@ -6,53 +6,20 @@
 .report-row--deleted td,
 .report-row--deleted .cell-clip,
 .report-row--deleted .cell-empty,
-.report-row--deleted .sub,
-.report-row--deleted .report-state--deleted { color: #b42318; }
-.report-state--deleted { background: #fcecea; }
+.report-row--deleted .sub { color: #b42318; }
 .report-row--deleted time,
 .report-row--deleted .cell-clip,
 .report-row--deleted .report-period > span,
+.report-row--deleted .report-date,
 .report-row--deleted .report-amount {
   text-decoration-line: line-through;
   text-decoration-color: currentColor;
 }
 
-/* Key figures for the period, above the table */
-.report-figures {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin: 0 0 18px;
-}
-
-.report-figure {
-  padding: 14px 18px;
-  border-radius: 16px;
-  background: rgba(244, 247, 253, 0.9);
-  border: 1px solid var(--border);
-}
-
-.report-figure dt { font-size: 13px; color: var(--text-muted); }
-
-.report-figure dd {
-  margin: 4px 0 0;
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
-}
-
 .report-date { white-space: nowrap; }
 .report-deleted-note { text-decoration: none; }
 
-@media (max-width: 900px) {
-  .report-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* Phones: the day picker gets its own row and the figures shrink to fit */
+/* Phones: the filters wrap onto more rows instead of running off the side */
 @media (max-width: 640px) {
   .report-page .data-toolbar .filter-group { flex-wrap: wrap; }
-  .report-figures { gap: 10px; }
-  .report-figure { padding: 12px 14px; }
-  .report-figure dd { font-size: 19px; }
 }

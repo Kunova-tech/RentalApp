@@ -3,6 +3,7 @@ import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import { Clip } from '../../components/TableCells'
 import RowActions from '../../components/RowActions'
+import HoverTip from '../../components/HoverTip'
 import FilterPill from '../../components/FilterPill'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
@@ -16,8 +17,7 @@ import '../../styles/ReportPage.css'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'employeeLabel', 'deletedByLabel']
 
-// A daily log for the boss: what was submitted on a day (or this week), by whom,
-// with the day's key figures on top
+// A daily log for the boss: what was submitted in the chosen days, and by whom
 export default function ReportPage() {
   const { t, lang } = useLanguage()
   const [reports, setReports] = useState([])
@@ -77,26 +77,15 @@ export default function ReportPage() {
   const timeText = (value) => new Date(value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
 
-  // Key figures for what is shown (deleted records do not count)
-  const live = table.list.filter((row) => !row.deletedAt)
-  const figures = [
-    { label: t('report.stat.machines'), value: live.length },
-    { label: t('report.stat.amount'), value: money(live.reduce((sum, row) => sum + (row.price ?? 0), 0)) },
-    { label: t('report.stat.customers'), value: new Set(live.map((row) => row.customerId || row.customerLabel).filter(Boolean)).size },
-    { label: t('report.stat.employees'), value: new Set(live.map((row) => row.employeeLabel).filter(Boolean)).size || '—' },
-  ]
-
   const columns = [
-    { key: 'createdAt', label: t('report.time'), sortable: true, render: (row) => row.createdAt
-      ? <div className="report-cell">
-        <time dateTime={row.createdAt}>{timeText(row.createdAt)}</time>
-        {from !== to && <span className="sub">{dayText(row.day)}</span>}
-      </div>
+    // When it was submitted: the date, and the time in a bubble on hover (like the other lists)
+    { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
+      ? <HoverTip tip={timeText(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
       : <Clip text="" /> },
     { key: 'employeeLabel', label: t('report.employee'), sortable: true, render: (row) => <Clip text={row.employeeLabel} /> },
-    { key: 'unitNo', label: t('report.machine'), sortable: true, render: (row) => <div className="report-cell">
+    // Only the Unit No; a deleted record also says who deleted it and when
+    { key: 'unitNo', label: t('machine.col.unitNo'), sortable: true, render: (row) => <div className="report-cell">
       <Clip text={row.unitNo} />
-      <span className="sub"><Clip text={[row.tesNo, row.machineLabel].filter(Boolean).join(' · ')} /></span>
       {row.deletedAt && <span className="sub report-deleted-note">
         {row.deletedByLabel
           ? t('report.deletedByLine', { name: row.deletedByLabel, time: timeText(row.deletedAt) })
@@ -104,14 +93,10 @@ export default function ReportPage() {
       </span>}
     </div> },
     { key: 'customerLabel', label: t('process.customer'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customerLabel} /> },
-    { key: 'rentalDate', label: t('report.rentFrom'), sortable: true, priority: 'p3', render: (row) => <div className="report-cell">
-      <span className="report-date">{dayText(row.rentalDate) || '—'}</span>
-      <span className="sub">{row.endDate ? t('report.returnBy', { date: dayText(row.endDate) }) : t('report.returnNotSet')}</span>
-    </div> },
+    { key: 'rentalDate', label: t('report.rentFrom'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.rentalDate) || '—'}</span> },
+    // A dash when no return date was set
+    { key: 'endDate', label: t('report.returnDate'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.endDate) || '—'}</span> },
     { key: 'price', label: t('report.rentalAmount'), sortable: true, align: 'right', render: (row) => row.price == null ? <Clip text="" /> : <span className="report-amount">{money(row.price)}</span> },
-    { key: 'recordState', label: t('report.recordStatus'), sortable: true, priority: 'p2', render: (row) => <span className={`badge badge--dot ${row.deletedAt ? 'badge--grey report-state--deleted' : 'badge--green'}`}>
-      {t(row.deletedAt ? 'report.recordDeleted' : 'report.recordActive')}
-    </span> },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt ? null : <RowActions label={row.unitNo} actions={[
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } } },
     ]} /> },
@@ -128,9 +113,6 @@ export default function ReportPage() {
         {employees.length > 0 && <FilterPill icon={UserIcon} label={t('report.employee')} {...table.filter('employeeLabel', employees)} />}
         <FilterPill icon={FileCheckIcon} label={t('report.recordStatus')} {...table.filter('recordState', ['active', 'deleted'], (value) => t(value === 'deleted' ? 'report.recordDeleted' : 'report.recordActive'))} />
       </>}
-      summary={<dl className="report-figures">
-        {figures.map((f) => <div key={f.label} className="report-figure"><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
-      </dl>}
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('report.emptyDayText') }} filterEmpty={{ title: t('report.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} rowClassName={(row) => row.deletedAt ? 'report-row--deleted' : ''} />
     </TableCard>
