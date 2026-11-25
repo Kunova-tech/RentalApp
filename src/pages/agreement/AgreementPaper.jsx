@@ -68,6 +68,7 @@ function WrapInput({ lines, className, ...props }) {
   }, [])
   return (
     <textarea
+      autoComplete="off"
       ref={ref}
       rows={1}
       className={`${className} agr-input--wrap`}
@@ -121,6 +122,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
       {/* In customize mode the label itself can be renamed; an empty name goes back to the old one */}
       {customizing ? (
         <input
+          autoComplete="off"
           className="agr-label-input"
           aria-label={t('agreement.fieldName')}
           value={field.label}
@@ -147,6 +149,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
         />
       ) : (
         <input
+          autoComplete="off"
           id={id}
           aria-label={customizing ? field.label : undefined}
           className={`agr-input${isMoney ? ' agr-input--money' : ''}`}
@@ -232,8 +235,9 @@ function AddField({ section, open, onOpen, onClose, onAdd }) {
   }
 
   return (
-    <form className="agr-add-form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <form autoComplete="off" className="agr-add-form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <input
+        autoComplete="off"
         ref={nameRef}
         className="agr-add-form__name"
         aria-label={t('agreement.fieldName')}
@@ -305,6 +309,7 @@ function Company({ header, onChange, customizing }) {
   const { t } = useLanguage()
   const edit = (key, className = '') => (
     <input
+      autoComplete="off"
       className={`agr-head-input ${className}`}
       aria-label={t(`agreement.header.${key}`)}
       placeholder={t(`agreement.header.${key}`)}
@@ -381,6 +386,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
       <td>
         <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
           <input
+            autoComplete="off"
             className="agr-unit__input"
             list={`${pre}-units`}
             data-focus={`unit-${item.id}`}
@@ -400,6 +406,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
         {m ? (
           <>
             <input
+              autoComplete="off"
               className="agr-desc"
               aria-label={t('agreement.description', { n: index + 1 })}
               value={item.title || defaultTitle(m)}
@@ -434,6 +441,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
       <td className="agr-num">{m?.frpValue ? formatMoney(m.frpValue) : ''}</td>
       <td className="agr-num">
         <input
+          autoComplete="off"
           className="agr-input agr-input--money"
           inputMode="decimal"
           placeholder="0.00"
@@ -458,6 +466,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
       </td>
       <td className="agr-num agr-items__qty">
         <input
+          autoComplete="off"
           className="agr-input agr-input--money"
           inputMode="numeric"
           aria-label={t('agreement.qtyLabel', { n: index + 1 })}
@@ -515,6 +524,7 @@ export default function AgreementPaper({
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
       <input
+        autoComplete="off"
         id={`${pre}-${id}`}
         className="agr-input agr-input--money"
         inputMode="decimal"
@@ -534,6 +544,7 @@ export default function AgreementPaper({
     <div className="agr-sign__row">
       <label htmlFor={`${pre}-${id}`}>{label} :</label>
       <input
+        autoComplete="off"
         id={`${pre}-${id}`}
         className="agr-sign__input"
         type={type}
@@ -553,6 +564,7 @@ export default function AgreementPaper({
       <div className="agr-doc">
         {customizing ? (
           <input
+                autoComplete="off"
             className="agr-head-input agr-head-input--title"
             aria-label={t('agreement.header.title')}
             placeholder={t('agreement.header.title')}
@@ -650,6 +662,7 @@ export default function AgreementPaper({
             {t('agreement.termsLabel')}
           </label>
           <textarea
+                autoComplete="off"
             id={`${pre}-terms`}
             className="agr-head-input agr-terms-input"
             rows={6}

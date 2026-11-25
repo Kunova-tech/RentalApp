@@ -196,9 +196,15 @@ test('saved agreements round-trip all fields and snapshots; repeat saves update 
   await repository.save(id, 'rental', snapshot, 'employee-1')
   assert.deepEqual((await createAgreementRepository(db).get(id)).snapshot, snapshot)
   snapshot.values.pic = 'Updated PIC'
+  snapshot.header.name = 'Updated owner'
+  snapshot.header.terms = 'Updated terms'
+  snapshot.items[0].rate = '950.00'
+  snapshot.template[0].fields[0].label = 'Updated custom label'
   await repository.save(id, 'rental', snapshot, 'employee-2')
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
   assert.equal((await repository.get(id)).snapshot.values.pic, 'Updated PIC')
+  assert.deepEqual((await repository.get(id)).snapshot, snapshot)
+  assert.equal((await repository.get(id)).number, 'CUSTOM-001')
   assert.deepEqual({ ...sqlite.prepare('SELECT created_by, updated_by FROM agreements').get() },
     { created_by: 'employee-1', updated_by: 'employee-2' })
   await assert.rejects(repository.save(id, 'return', snapshot, 'employee-1'), { status: 409 })

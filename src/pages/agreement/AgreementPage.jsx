@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
-import { CheckIcon, ChevronLeftIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
+import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
   DEMO_RETURN_VALUES,
   DEMO_VALUES,
@@ -91,21 +91,33 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const location = useLocation()
   const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(location.key, scope, kind))
   const [numberError, setNumberError] = useState(false)
-  const [hasEditedNumber, setHasEditedNumber] = useState(false)
-  const numberEdited = useRef(false)
+  const [hasEditedNumber, setHasEditedNumber] = useState(Boolean(savedAgreement))
+  const numberEdited = useRef(Boolean(savedAgreement))
   const numberResolved = useRef(false)
   const [numberRetry, setNumberRetry] = useState(0)
-  const [editableTemplate, setTemplate] = useAgreementTemplate(kind)
-  const [editableHeader, setHeader] = useAgreementHeader(kind)
-  const template = savedAgreement?.snapshot.template ?? editableTemplate
-  const header = savedAgreement?.snapshot.header ?? editableHeader
+  const [editableTemplate, setDefaultTemplate] = useAgreementTemplate(kind)
+  const [editableHeader, setDefaultHeader] = useAgreementHeader(kind)
+  const [documentTemplate, setDocumentTemplate] = useState(() => savedAgreement?.snapshot.template)
+  const [documentHeader, setDocumentHeader] = useState(() => savedAgreement?.snapshot.header)
+  const template = savedAgreement ? documentTemplate : editableTemplate
+  const header = savedAgreement ? documentHeader : editableHeader
+  // Editing a saved document changes its snapshot, preserving the defaults for new documents.
+  const setTemplate = useCallback((update) => {
+    if (savedAgreement) setDocumentTemplate(update)
+    else setDefaultTemplate(update)
+  }, [savedAgreement, setDefaultTemplate])
+  const setHeader = useCallback((key, value) => {
+    if (savedAgreement) setDocumentHeader((current) => ({ ...current, [key]: value }))
+    else setDefaultHeader(key, value)
+  }, [savedAgreement, setDefaultHeader])
   const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...(draft ? draft.values : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES), no: '' }))
   const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? DEMO_MACHINES)
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
-  const loaded = useRef(false)
+  const loaded = useRef(Boolean(savedAgreement))
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
+  const [editing, setEditing] = useState(!savedAgreement)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
     newItem('TES-FD-200-001', { rate: '800.00' }),
@@ -131,6 +143,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           const saved = await agreementApi.get(requestId, controller.signal)
           if (controller.signal.aborted) return
           if (saved) {
+            setEditing(false)
             const snapshot = saved.snapshot
             setValues(snapshot.values)
             setItems(snapshot.items)
@@ -346,7 +359,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }
 
   const save = async () => {
-    if (savingRef.current || !loaded.current) return
+    if (!editing || savingRef.current || !loaded.current) return
     savingRef.current = true
     setSaving(true)
     setSaveError('')
@@ -365,6 +378,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setValues((current) => ({ ...current, no: saved.number }))
       setItems(described)
       setUndo(null)
+      setCustomizing(false)
+      setAdding(null)
+      setEditing(false)
       setToast(t('agreement.saved', { no: saved.number }))
     } catch (error) {
       setSaveError(error.message || t('agreement.saveError'))
@@ -405,11 +421,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <ChevronLeftIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.back')}</span>
           </button>
-          {!savedAgreement && <button
+          {editing && <button
             type="button"
             className={`btn${customizing ? ' btn--on' : ''}`}
             aria-pressed={customizing}
             onClick={toggleCustomize}
+            disabled={loading || saving || !ready}
           >
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
@@ -418,16 +435,20 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
-          {!savedAgreement && <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
+          {editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
+          </button> : <button type="button" className="btn btn--primary" disabled={loading || saving || !ready}
+            onClick={() => { setSaveError(''); setEditing(true) }}>
+            <PencilIcon width={18} height={18} />
+            <span className="btn__label">{t('row.edit')}</span>
           </button>}
         </div>
 
         {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" role="alert">{saveError}</div>}
         <div className="agr-scroll">
-          <fieldset disabled={Boolean(savedAgreement) || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <fieldset disabled={!editing || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <AgreementPaper
             scope={scope}
             machines={machines}
