@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../contexts/LanguageContext'
 import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons'
 import '../styles/DateRangePicker.css'
+import { formatDate } from '../utils/dates'
 
 // Days are YYYY-MM-DD strings in this computer's time zone
 export const dayKey = (date) =>
@@ -51,7 +52,7 @@ export default function DateRangePicker({ value, onChange, max }) {
   const buttonRef = useRef(null)
   const panelRef = useRef(null)
 
-  const dateText = (key) => parseDay(key).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+  const dateText = formatDate
   const rangeText = ({ from, to }) => (from === to ? dateText(from) : `${dateText(from)} – ${dateText(to)}`)
   const label = value.preset ? t(`date.${value.preset}`) : rangeText(value)
 

@@ -4,7 +4,7 @@ import { translations } from '../../i18n/translations'
 
 // Which fields an agreement has, in which group and order (layout "Modern clean").
 // Users can add, delete, rename and move fields; their layout is remembered in
-// this browser and used for every new agreement (the backend will store it later).
+// the database on Save and used for new agreements. Browser storage is a local cache.
 // Labels are the words printed on the agreement, so they stay as typed.
 
 // place: where the group sits on the paper

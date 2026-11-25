@@ -18,7 +18,8 @@ function fixture(t) {
   t.after(() => sqlite.close())
   sqlite.exec(`CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL, snapshot TEXT NOT NULL,
       created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number));`)
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number));
+    CREATE TABLE agreement_defaults (kind TEXT PRIMARY KEY, configuration TEXT NOT NULL, updated_by TEXT NOT NULL);`)
   let queue = Promise.resolve()
   const db = {
     async execute(sql, params = []) {
@@ -49,7 +50,10 @@ function fixture(t) {
           unlock = null
           return [[{ released: 1 }]]
         }
-        const query = sql.replaceAll(' FOR UPDATE', '')
+        const query = sql.replaceAll(' FOR UPDATE', '').replace(
+          'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
+          'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
+        )
         const statement = sqlite.prepare(query)
         return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
       },
@@ -62,6 +66,54 @@ function fixture(t) {
 }
 
 const autoSnapshot = { values: { no: '00001' }, items: [] }
+
+test('defaults persist only reusable fields and owner details, independent of agreement snapshots', async (t) => {
+  const { repository, db } = fixture(t)
+  const snapshot = {
+    values: { no: '00001', customer: 'Private customer', deposit: '500' },
+    header: { name: 'Owner company', title: 'Rental', terms: 'Payment terms', customer: 'Must not copy' },
+    template: [{ id: 'hirer', title: 'Hirer', place: 'card', values: { customer: 'Must not copy' }, fields: [
+      { id: 'custom-note', label: 'Note', type: 'text', lines: 3, value: 'Private note' },
+    ] }],
+    items: [{ unit: 'PRIVATE-UNIT' }], machines: [{ unitNo: 'PRIVATE-UNIT' }],
+  }
+  assert.equal(await repository.defaults('rental'), null)
+  const id = randomUUID()
+  await repository.save(id, 'rental', snapshot, 'employee', false, true)
+  const expected = {
+    header: { name: 'Owner company', title: 'Rental', terms: 'Payment terms' },
+    template: [{ id: 'hirer', title: 'Hirer', place: 'card', fields: [
+      { id: 'custom-note', label: 'Note', type: 'text', lines: 3 },
+    ] }],
+  }
+  // A new repository represents loading the defaults in another session.
+  assert.deepEqual(await createAgreementRepository(db).defaults('rental'), expected)
+  assert.equal(await repository.defaults('return'), null)
+  assert.deepEqual((await repository.get(id)).snapshot, snapshot)
+  const changed = { ...snapshot, header: { name: 'Updated owner' } }
+  await repository.save(id, 'rental', changed, 'employee')
+  assert.deepEqual(await repository.defaults('rental'), expected)
+  await repository.save(id, 'rental', changed, 'employee', false, true)
+  assert.deepEqual((await repository.defaults('rental')).header, { name: 'Updated owner' })
+})
+
+test('failure saving defaults rolls back the agreement too', async (t) => {
+  const { repository, db, sqlite } = fixture(t)
+  const getConnection = db.getConnection.bind(db)
+  db.getConnection = async () => {
+    const connection = await getConnection()
+    const execute = connection.execute.bind(connection)
+    connection.execute = (sql, params) => {
+      if (sql.includes('INSERT INTO agreement_defaults')) throw Object.assign(new Error('Defaults unavailable'), { status: 503 })
+      return execute(sql, params)
+    }
+    return connection
+  }
+  await assert.rejects(repository.save(randomUUID(), 'rental', {
+    ...autoSnapshot, header: {}, template: [],
+  }, 'employee', false, true), { status: 503 })
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 0)
+})
 
 test('a busy save lock rejects before starting a transaction or changing agreements', async () => {
   let released = false
@@ -174,8 +226,9 @@ test('number endpoint requires login, validates requests and returns formatted n
 test('agreement schema retains saved documents and removes obsolete helper tables on restart', async () => {
   const queries = []
   await initializeAgreementSchema({ async execute(sql) { queries.push(sql); return [[]] } })
-  assert.match(queries[0], /CREATE TABLE IF NOT EXISTS agreements/)
-  assert.deepEqual(queries.slice(1), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+  assert.match(queries[0], /CREATE TABLE IF NOT EXISTS agreement_defaults/)
+  assert.match(queries[1], /CREATE TABLE IF NOT EXISTS agreements/)
+  assert.deepEqual(queries.slice(2), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
 })
 
 test('saved agreements round-trip all fields and snapshots; repeat saves update one record', async (t) => {

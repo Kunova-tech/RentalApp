@@ -11,6 +11,8 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import companyLogo from '../../assets/hw-logo.png'
+import DateInput from '../../components/DateInput'
+import { formatDate } from '../../utils/dates'
 
 // The agreement in the "Modern clean" layout, filled in directly on the page.
 // Words printed on the agreement stay in English (it is printed for the hirer);
@@ -26,11 +28,10 @@ const ReadOnly = createContext(false)
 
 // Text boxes only print the part that fits, so every value is also written out
 // as plain text that is shown only when printing (and can wrap onto more lines).
-// Dates print like a paper form: 2024-06-07 → 7/6/2024
+// Dates use dd/mm/yyyy in both view and print.
 const printText = (value, type) => {
   if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) {
-    const [y, m, d] = value.split('-')
-    return `${Number(d)}/${Number(m)}/${y}`
+    return formatDate(value)
   }
   return value ?? ''
 }
@@ -148,6 +149,9 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           value={value ?? ''}
           onChange={(e) => onChange(field.id, e.target.value.replace(/\s*\n\s*/g, ' '))}
         />
+      ) : field.type === 'date' ? (
+        <DateInput id={id} aria-label={field.label} className="agr-input"
+          value={value ?? ''} onChange={(e) => onChange(field.id, e.target.value)} />
       ) : (
         <input
           autoComplete="off"
@@ -374,7 +378,7 @@ function Company({ header, onChange, customizing }) {
 }
 
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, canRemove, equipmentLocked, onItem, onRemove }) {
+function ItemRow({ item, index, equipmentLocked, onItem }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
@@ -397,12 +401,6 @@ function ItemRow({ item, index, canRemove, equipmentLocked, onItem, onRemove }) 
             value={item.unit}
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
-          {m && !equipmentLocked && (
-            <span className="agr-unit__found">
-              <CheckIcon width={14} height={14} />
-              {t('agreement.unitFound')}
-            </span>
-          )}
         </div>
         {m ? (
           <>
@@ -419,7 +417,7 @@ function ItemRow({ item, index, canRemove, equipmentLocked, onItem, onRemove }) 
             </p>
             {item.process && <div className="agr-desc-meta">
               <div>TES {m.tesNo || '-'} · Engine {m.engineNo || '-'}</div>
-              <div>Rental: {item.process.rentalDate} — Return: {item.process.endDate || '-'}</div>
+              <div>Rental: {formatDate(item.process.rentalDate)} - Return: {formatDate(item.process.endDate) || '-'}</div>
             </div>}
           </>
         ) : (
@@ -431,12 +429,6 @@ function ItemRow({ item, index, canRemove, equipmentLocked, onItem, onRemove }) 
               <PrintValue value={item.unit} />
             </>
           )
-        )}
-        {canRemove && (
-          <button type="button" className="agr-remove" onClick={() => onRemove(item.id)}>
-            <CloseIcon width={13} height={13} />
-            {t('agreement.removeItem')}
-          </button>
         )}
       </td>
       <td className="agr-num">{m?.frpValue ? formatMoney(m.frpValue) : ''}</td>
@@ -496,8 +488,6 @@ export default function AgreementPaper({
   onChange,
   items,
   onItem,
-  onAddItem,
-  onRemoveItem,
   customizing,
   adding,
   drag,
@@ -546,14 +536,15 @@ export default function AgreementPaper({
   const signLine = (id, label, type = 'text') => (
     <div className="agr-sign__row">
       <label htmlFor={`${pre}-${id}`}>{label} :</label>
-      <input
+      {type === 'date' ? <DateInput id={`${pre}-${id}`} aria-label={label} className="agr-sign__input"
+        value={values[id] ?? ''} onChange={(e) => onChange(id, e.target.value)} /> : <input
         autoComplete="off"
         id={`${pre}-${id}`}
         className="agr-sign__input"
         type={type}
         value={values[id] ?? ''}
         onChange={(e) => onChange(id, e.target.value)}
-      />
+      />}
       <PrintValue value={values[id]} type={type} className="agr-print--line" />
     </div>
   )
@@ -596,7 +587,7 @@ export default function AgreementPaper({
     </div>
   )
 
-  const itemTable = (rows, withAdd) => (
+  const itemTable = (rows) => (
     <table className="agr-items">
       <thead>
         <tr>
@@ -614,22 +605,10 @@ export default function AgreementPaper({
             key={items[i].id}
             item={items[i]}
             index={i}
-            canRemove={!equipmentLocked && items.length > 1}
             equipmentLocked={equipmentLocked}
             onItem={onItem}
-            onRemove={onRemoveItem}
           />
         ))}
-        {withAdd && !equipmentLocked && (
-          <tr className="agr-items__add">
-            <td colSpan={6}>
-              <button type="button" className="agr-add" onClick={onAddItem}>
-                <PlusIcon width={15} height={15} />
-                {t('agreement.addItem')}
-              </button>
-            </td>
-          </tr>
-        )}
       </tbody>
     </table>
   )
@@ -730,7 +709,7 @@ export default function AgreementPaper({
                 {p === 0 && cardsPart}
                 {(rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
-                    {rows.length > 0 && itemTable(rows, false)}
+                    {rows.length > 0 && itemTable(rows)}
                     {last && rules}
                   </div>
                 )}
@@ -743,7 +722,7 @@ export default function AgreementPaper({
             {headPart}
             {cardsPart}
             <div className="agr-items-wrap">
-              {itemTable(items.map((_, i) => i), true)}
+              {itemTable(items.map((_, i) => i))}
               {rules}
             </div>
             {footPart}

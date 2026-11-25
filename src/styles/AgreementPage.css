@@ -1,5 +1,5 @@
 /* Agreement page ("Soft panels" layout): a glass card with a toolbar, and a
-   white A4-like paper that is filled in directly and printed on A4. The paper
+   white A4 paper that is filled in directly and printed on A4. The paper
    uses the app's rounded, light-blue panels so the print looks like it came
    from the same system. */
 
@@ -129,9 +129,13 @@
   --line: #cdb9b4; /* dotted lines to write on */
   --focus: rgba(125, 15, 11, 0.14);
   --primary: #9a1d10; /* focus rings and buttons on the paper */
-  max-width: 880px;
+  box-sizing: border-box;
+  width: 210mm;
+  min-width: 210mm;
+  max-width: 210mm;
+  min-height: 297mm;
   margin: 0 auto;
-  padding: 36px 40px 32px;
+  padding: 10mm;
   border-radius: 8px;
   background: #fff;
   color: var(--ink);
@@ -673,7 +677,7 @@
   border-radius: 4px;
   background: transparent;
   font: inherit;
-  font-weight: 700;
+  font-weight: 400;
   color: #111;
   outline: 0;
 }
@@ -687,10 +691,17 @@
   background: #fff;
 }
 
+.agr-paper .agr-desc,
+.agr-paper .agr-print--title,
+.agr-paper .agr-desc-meta {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: #555;
+}
+
 .agr-paper .agr-desc-meta {
   margin: 2px 0 0 4px;
-  font-size: 13px;
-  color: #555;
 }
 
 .agr-remove {
@@ -901,7 +912,7 @@
 
 .agr-paper--readonly .agr-print--title {
   padding: 0;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .agr-paper--readonly .agr-print--line {
@@ -1205,45 +1216,7 @@
   color: #dc2626;
 }
 
-/* ---------- Smaller screens (screen only: a printed A4 page always uses the full layout) ---------- */
-
-@media screen and (max-width: 1100px) {
-  /* Narrower paper: the title panel moves under the company name… */
-  .agr-head {
-    grid-template-columns: 1fr;
-    gap: 14px;
-    padding: 18px 20px;
-  }
-
-  .agr-doc {
-    justify-self: start;
-  }
-
-  /* …and the date tiles go two by two */
-  .agr-group--tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media screen and (max-width: 900px) {
-  .agr-paper {
-    padding: 22px;
-  }
-
-  .agr-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .agr-group--doc {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
-  .agr-lower {
-    grid-template-columns: 1fr;
-  }
-}
-
+/* Keep the paper at A4 width on every screen; the surrounding area scrolls. */
 @media screen and (max-width: 640px) {
   .agr-card {
     border-radius: 22px;
@@ -1253,7 +1226,6 @@
     padding: 14px;
   }
 
-  /* Icon-only buttons on phones; the text stays for screen readers */
   .agr-toolbar .btn__label {
     position: absolute;
     width: 1px;
@@ -1266,68 +1238,7 @@
   .agr-scroll {
     padding: 12px;
   }
-
-  .agr-paper {
-    padding: 14px;
-  }
-
-  .agr-head {
-    padding: 16px;
-    border-radius: 14px;
-  }
-
-  .agr-band {
-    font-size: 19px;
-  }
-
-  .agr-doc {
-    align-self: stretch;
-  }
-
-  /* Phone: the three fields wrap, so no dividing lines */
-  .agr-group--doc {
-    column-gap: 20px;
-  }
-
-  .agr-group--doc .agr-field {
-    padding: 0;
-    border-left: 0;
-  }
-
-  .agr-box,
-  .agr-lower > :first-child,
-  .agr-sign > div {
-    padding: 12px 14px;
-  }
-
-  .agr-group--tiles {
-    grid-template-columns: 1fr;
-  }
-
-  .agr-terms ol {
-    columns: 1;
-  }
-
-  .agr-sign {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
-
-  .agr-head-row {
-    grid-template-columns: 1fr;
-  }
-
-  .agr-paper--customizing .agr-group,
-  .agr-paper--customizing .agr-group--info {
-    grid-template-columns: 120px minmax(0, 1fr);
-  }
-
-  /* Long labels may wrap on a phone, but the field stays readable */
-  .agr-field__label {
-    white-space: normal;
-  }
 }
-
 /* ---------- Print ----------
    Page level (only while printing): A4, and nothing but the agreement. */
 
@@ -1401,6 +1312,7 @@
      Width and height are divided by it, so after shrinking it still fills the page. */
   zoom: var(--agr-scale, 1);
   width: calc(190mm / var(--agr-scale, 1));
+  min-width: 0;
   max-width: none;
   min-height: 0;
   margin: 0;
@@ -1583,7 +1495,7 @@
 .agr-print-layout .agr-print--title {
   margin-top: 0.6mm;
   padding: 0;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 /* Items: the table can continue on the next page; its heading repeats there and
@@ -1626,9 +1538,13 @@
   padding: 1.3mm 2mm;
 }
 
+.agr-print-layout .agr-print--title,
+.agr-print-layout .agr-desc-meta {
+  font-size: 7.2pt;
+}
+
 .agr-print-layout .agr-desc-meta {
   margin-top: 0;
-  font-size: 7.2pt;
 }
 
 .agr-print-layout .agr-rules {

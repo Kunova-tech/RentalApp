@@ -1,4 +1,10 @@
 export async function initializeAgreementSchema(db) {
+  await db.execute(`CREATE TABLE IF NOT EXISTS agreement_defaults (
+    kind ENUM('rental', 'return') NOT NULL PRIMARY KEY,
+    configuration JSON NOT NULL,
+    updated_by VARCHAR(120) NOT NULL,
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+  ) ENGINE=InnoDB`)
   await db.execute(`CREATE TABLE IF NOT EXISTS agreements (
     id CHAR(36) NOT NULL PRIMARY KEY,
     kind ENUM('rental', 'return') NOT NULL,

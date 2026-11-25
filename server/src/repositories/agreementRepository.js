@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { agreementDefaults } from '../models/agreementDefaults.js'
 
 async function nextSavedNumber(db) {
   const [rows] = await db.execute('SELECT number FROM agreements')
@@ -11,6 +12,11 @@ async function nextSavedNumber(db) {
 
 export function createAgreementRepository(db) {
   return {
+    async defaults(kind) {
+      const [rows] = await db.execute('SELECT configuration FROM agreement_defaults WHERE kind = ?', [kind])
+      const config = rows[0]?.configuration
+      return typeof config === 'string' ? JSON.parse(config) : config ?? null
+    },
     async processLinks() {
       const [rows] = await db.execute('SELECT id, kind, number, snapshot FROM agreements ORDER BY created_at DESC, id')
       return rows.flatMap((row) => {
@@ -36,7 +42,7 @@ export function createAgreementRepository(db) {
         snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
-    async save(id, kind, snapshot, userId, autoNumber = false) {
+    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false) {
       const connection = await db.getConnection()
       let locked = false
       let lockName
@@ -71,6 +77,12 @@ export function createAgreementRepository(db) {
         } else {
           await connection.execute('INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)',
             [id, kind, number, JSON.stringify(savedSnapshot), userId, userId])
+        }
+        if (saveDefaults) {
+          stage = 'save-defaults'
+          await connection.execute(`INSERT INTO agreement_defaults (kind, configuration, updated_by) VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)`,
+          [kind, JSON.stringify(agreementDefaults(snapshot)), userId])
         }
         stage = 'commit'
         await connection.commit()

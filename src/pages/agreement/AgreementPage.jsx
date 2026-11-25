@@ -4,8 +4,6 @@ import { useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
 import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
-  DEMO_RETURN_VALUES,
-  DEMO_VALUES,
   defaultTitle,
   findMachine,
   toNumber,
@@ -88,6 +86,7 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // fills in the machine's model, serial no and full replacement value.
 function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreement, scope = 'agr' }) {
   const { t } = useLanguage()
+  const canSaveAgreement = Boolean(draft || savedAgreement)
   const location = useLocation()
   const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(location.key, scope, kind))
   const [numberError, setNumberError] = useState(false)
@@ -110,7 +109,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     if (savedAgreement) setDocumentHeader((current) => ({ ...current, [key]: value }))
     else setDefaultHeader(key, value)
   }, [savedAgreement, setDefaultHeader])
-  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...(draft ? draft.values : kind === 'return' ? DEMO_RETURN_VALUES : DEMO_VALUES), no: '' }))
+  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...draft?.values, no: '' }))
   const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? DEMO_MACHINES)
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
@@ -120,10 +119,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [editing, setEditing] = useState(!savedAgreement)
   const [equipmentLocked, setEquipmentLocked] = useState(Boolean(savedAgreement))
   const editSnapshot = useRef(null)
+  const defaultsEdited = useRef(false)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
-    newItem('TES-FD-200-001', { rate: '800.00' }),
-    newItem('TES-G45-001', { rate: '650.00' }),
+    newItem(),
   ]))
   const [customizing, setCustomizing] = useState(false)
   const [adding, setAdding] = useState(null) // group showing the "Add field" form
@@ -142,6 +141,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setNumberError(false)
       try {
         if (!loaded.current) {
+          const defaults = await agreementApi.defaults(kind, controller.signal)
+          if (controller.signal.aborted) return
+          if (defaults) {
+            setTemplate(defaults.template)
+            Object.entries(defaults.header).forEach(([key, value]) => setHeader(key, value))
+          }
           const saved = await agreementApi.get(requestId, controller.signal)
           if (controller.signal.aborted) return
           if (saved) {
@@ -337,7 +342,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   // ---------- items ----------
   const changeItem = (id, key, value) => {
-    if (equipmentLocked && (key === 'unit' || key === 'title')) return
+    if ((equipmentLocked || draft) && (key === 'unit' || key === 'title')) return
     setItems((list) =>
       list.map((it) => {
         if (it.id !== id) return it
@@ -350,23 +355,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     )
   }
 
-  const addItem = () => {
-    if (equipmentLocked) return
-    const item = newItem()
-    setItems((list) => [...list, item])
-    focusNext.current = `unit-${item.id}`
-  }
-
-  const removeItem = (id) => {
-    if (equipmentLocked) return
-    const index = items.findIndex((it) => it.id === id)
-    const neighbour = items[index + 1] ?? items[index - 1]
-    setItems((list) => list.filter((it) => it.id !== id))
-    if (neighbour) focusNext.current = `unit-${neighbour.id}`
-  }
-
   const save = async () => {
-    if (!editing || savingRef.current || !loaded.current) return
+    if (!canSaveAgreement || !editing || savingRef.current || !loaded.current) return
     savingRef.current = true
     setSaving(true)
     setSaveError('')
@@ -381,7 +371,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         version: 1, values: { ...values, no: values.no.trim() }, items: described,
         header, template, machines,
         totals: { rental, total: rental + toNumber(values.mobDemob) + toNumber(values.deposit) + toNumber(values.sst) },
-      }, !numberEdited.current)
+      }, !numberEdited.current, !equipmentLocked || defaultsEdited.current)
       setValues((current) => ({ ...current, no: saved.number }))
       setItems(described)
       setUndo(null)
@@ -390,6 +380,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setEquipmentLocked(true)
       setEditing(false)
       editSnapshot.current = null
+      defaultsEdited.current = false
       setToast(t('agreement.saved', { no: saved.number }))
     } catch (error) {
       setSaveError(error.message || t('agreement.saveError'))
@@ -403,6 +394,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const print = () => window.print()
 
   const toggleCustomize = () => {
+    if (!customizing) defaultsEdited.current = true
     setCustomizing((c) => !c)
     setAdding(null)
   }
@@ -440,6 +432,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setToast('')
     setEditing(false)
     editSnapshot.current = null
+    defaultsEdited.current = false
   }
 
   return (
@@ -479,14 +472,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
-          {editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
+          {canSaveAgreement && (editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
           </button> : <button type="button" className="btn btn--primary" disabled={loading || saving || !ready}
             onClick={startEditing}>
             <PencilIcon width={18} height={18} />
             <span className="btn__label">{t('row.edit')}</span>
-          </button>}
+          </button>)}
         </div>
 
         {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
@@ -496,7 +489,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           <AgreementPaper
             scope={scope}
             readOnly={!editing}
-            equipmentLocked={equipmentLocked}
+            equipmentLocked={equipmentLocked || Boolean(draft)}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
@@ -508,8 +501,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             onChange={changeValue}
             items={items}
             onItem={changeItem}
-            onAddItem={addItem}
-            onRemoveItem={removeItem}
             customizing={customizing}
             adding={adding}
             drag={drag}
@@ -544,37 +535,27 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 function NewAgreementPage() {
   const { state } = useLocation()
   const navigate = useNavigate()
-  const { t } = useLanguage()
   const drafts = state?.processAgreementDrafts
   const goBack = () => navigate('/process', { state: drafts?.length ? {
     showToday: true, selectedProcessIds: drafts.flatMap((draft) => draft.items.map((item) => item.id)),
   } : null })
-  const [currentDraft, setCurrentDraft] = useState(0)
   const [tab, setTab] = useState('rental')
   const switched = useRef(false)
 
   // After switching, the focus moves to the chosen tab in the contract now on screen
   useEffect(() => {
     if (!switched.current) return
-    document.getElementById(`${drafts ? `agr-batch-${currentDraft}` : 'agr'}-tab-${tab}-${tab}`)?.focus()
-  }, [tab, currentDraft, drafts])
+    document.getElementById(`${drafts?.length ? 'agr-batch-0' : 'agr'}-tab-${tab}-${tab}`)?.focus()
+  }, [tab, drafts])
 
   const onSwitch = (kind) => {
     switched.current = true
     setTab(kind)
   }
 
-  if (drafts?.length) return <>
-    <div className="agr-batch-picker">
-      <label htmlFor="agreement-batch">{t('agreement.fromProcesses', { count: drafts.length })}</label>
-      <select id="agreement-batch" value={currentDraft} onChange={(event) => setCurrentDraft(Number(event.target.value))}>
-        {drafts.map((draft, index) => <option key={draft.id} value={index}>{index + 1}. {draft.label || t('nav.agreement')}</option>)}
-      </select>
-    </div>
-    {drafts.flatMap((draft, index) => KINDS.map((kind) => <AgreementDocument
-      key={`${draft.id}-${kind}`} scope={`agr-batch-${index}`} draft={draft} kind={kind}
-      active={currentDraft === index && tab === kind} onSwitch={onSwitch} onBack={goBack} />))}
-  </>
+  if (drafts?.length) return KINDS.map((kind) => <AgreementDocument
+    key={`${drafts[0].id}-${kind}`} scope="agr-batch-0" draft={drafts[0]} kind={kind}
+    active={tab === kind} onSwitch={onSwitch} onBack={goBack} />)
   return KINDS.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind} onSwitch={onSwitch} onBack={goBack} />)
 }
 

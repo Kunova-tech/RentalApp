@@ -17,6 +17,7 @@ import ProcessFormPanel from './ProcessFormPanel'
 import ProcessDetailsPanel from './ProcessDetailsPanel'
 import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
+import { formatDate, formatDateTime } from '../../utils/dates'
 
 const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
@@ -125,16 +126,16 @@ export default function ProcessPage() {
       </div> : <Clip text="" />
     } }] : []),
     { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
-    { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={row.rentalDate}>{row.rentalDate}</time> },
-    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => row.endDate ? <time dateTime={row.endDate}>{row.endDate}</time> : <Clip text="" /> },
+    { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={row.rentalDate}>{formatDate(row.rentalDate)}</time> },
+    { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => row.endDate ? <time dateTime={row.endDate}>{formatDate(row.endDate)}</time> : <Clip text="" /> },
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
       if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
       const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-      return <HoverTip tip={date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}><time dateTime={row.createdAt}>{date.toLocaleDateString(locale)}</time></HoverTip>
+      return <HoverTip tip={date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
     } },
     { key: 'returnedAt', label: t('process.returnStatus'), sortable: true, render: (row) => row.returnedAt
-      ? <span className="badge badge--dot badge--green" title={new Date(row.returnedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')}>{t('process.returned')}</span>
+      ? <span className="badge badge--dot badge--green" title={formatDateTime(row.returnedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')}>{t('process.returned')}</span>
       : <span className="badge badge--dot badge--grey">{t('process.notReturned')}</span> },
     // { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
     //   disabled={Boolean(statusBusyId) || deletingBusy || returnBusy} onChange={(status) => changeStatus(row, status)} /> },
