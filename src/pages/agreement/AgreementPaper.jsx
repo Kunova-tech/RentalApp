@@ -22,6 +22,7 @@ const PERIODS = ['day', 'week', 'month']
 // element id starts with the contract's own prefix (e.g. "agr-return-no")
 const IdPrefix = createContext('agr')
 const Machines = createContext(DEMO_MACHINES)
+const ReadOnly = createContext(false)
 
 // Text boxes only print the part that fits, so every value is also written out
 // as plain text that is shown only when printing (and can wrap onto more lines).
@@ -35,14 +36,15 @@ const printText = (value, type) => {
 }
 
 function PrintValue({ value, type, className = '' }) {
+  const readOnly = useContext(ReadOnly)
   return (
-    <span className={`agr-print ${className}`} aria-hidden="true">
+    <span className={`agr-print ${className}`} aria-hidden={readOnly ? undefined : true}>
       {printText(value, type)}
     </span>
   )
 }
 
-// A text box that wraps and grows with its text, up to `lines` lines (then it scrolls).
+// A text box that wraps and grows to show its full value.
 // Enter does nothing, so the value stays one piece of text like the other fields.
 const fitHeight = (el) => {
   if (!el.offsetParent || !el.clientWidth) return false // hidden (e.g. the other contract's tab)
@@ -51,7 +53,7 @@ const fitHeight = (el) => {
   return true
 }
 
-function WrapInput({ lines, className, ...props }) {
+function WrapInput({ className, ...props }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     fitHeight(ref.current)
@@ -72,7 +74,6 @@ function WrapInput({ lines, className, ...props }) {
       ref={ref}
       rows={1}
       className={`${className} agr-input--wrap`}
-      style={{ '--lines': lines }}
       onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
       {...props}
     />
@@ -84,6 +85,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
   const { t } = useLanguage()
   const id = `${useContext(IdPrefix)}-${field.id}`
   const isMoney = field.type === 'money'
+  const wraps = field.type === 'text' || field.lines > 1
   const labelAtFocus = useRef('')
 
   return (
@@ -138,10 +140,9 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           {field.label}
         </label>
       )}
-      {field.lines > 1 ? (
+      {wraps ? (
         <WrapInput
           id={id}
-          lines={field.lines}
           aria-label={customizing ? field.label : undefined}
           className="agr-input"
           value={value ?? ''}
@@ -373,7 +374,7 @@ function Company({ header, onChange, customizing }) {
 }
 
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, canRemove, onItem, onRemove }) {
+function ItemRow({ item, index, canRemove, equipmentLocked, onItem, onRemove }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
@@ -385,7 +386,7 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
       <td className="agr-items__no">{index + 1}</td>
       <td>
         <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
-          <input
+          {equipmentLocked ? <span>{item.unit}</span> : <input
             autoComplete="off"
             className="agr-unit__input"
             list={`${pre}-units`}
@@ -395,8 +396,8 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
             placeholder={t('agreement.unitPh')}
             value={item.unit}
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
-          />
-          {m && (
+          />}
+          {m && !equipmentLocked && (
             <span className="agr-unit__found">
               <CheckIcon width={14} height={14} />
               {t('agreement.unitFound')}
@@ -405,13 +406,13 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
         </div>
         {m ? (
           <>
-            <input
+            {equipmentLocked ? <span className="agr-desc">{item.title || defaultTitle(m)}</span> : <input
               autoComplete="off"
               className="agr-desc"
               aria-label={t('agreement.description', { n: index + 1 })}
               value={item.title || defaultTitle(m)}
               onChange={(e) => onItem(item.id, 'title', e.target.value)}
-            />
+            />}
             <PrintValue value={item.title || defaultTitle(m)} className="agr-print--title" />
             <p className="agr-desc-meta">
               Model {m.model} · Serial {m.serialNo || '—'} · Unit {m.unitNo}
@@ -482,6 +483,8 @@ function ItemRow({ item, index, canRemove, onItem, onRemove }) {
 
 export default function AgreementPaper({
   scope = 'agr',
+  readOnly = false,
+  equipmentLocked = false,
   machines = DEMO_MACHINES,
   kind = 'rental',
   paperRef,
@@ -611,12 +614,13 @@ export default function AgreementPaper({
             key={items[i].id}
             item={items[i]}
             index={i}
-            canRemove={items.length > 1}
+            canRemove={!equipmentLocked && items.length > 1}
+            equipmentLocked={equipmentLocked}
             onItem={onItem}
             onRemove={onRemoveItem}
           />
         ))}
-        {withAdd && (
+        {withAdd && !equipmentLocked && (
           <tr className="agr-items__add">
             <td colSpan={6}>
               <button type="button" className="agr-add" onClick={onAddItem}>
@@ -710,9 +714,10 @@ export default function AgreementPaper({
   return (
     <IdPrefix.Provider value={pre}>
       <Machines.Provider value={machines}>
+      <ReadOnly.Provider value={readOnly}>
       <article
         ref={paperRef}
-        className={`agr-paper${customizing ? ' agr-paper--customizing' : ''}${printPlan ? ' agr-print-layout' : ''}`}
+        className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printPlan ? ' agr-print-layout' : ''}`}
       >
         {paged ? (
           // Printing: one sheet per planned page, each starting with the heading.
@@ -753,6 +758,7 @@ export default function AgreementPaper({
           ))}
         </datalist>
       </article>
+      </ReadOnly.Provider>
       </Machines.Provider>
     </IdPrefix.Provider>
   )

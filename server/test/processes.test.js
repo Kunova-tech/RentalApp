@@ -8,7 +8,7 @@ import { createProcessRepository } from '../src/repositories/processRepository.j
 import { processJson } from '../src/models/processModel.js'
 import { machineHasRentalConflict, processErrors, rentalDateFromInput, rentalDateInput, rentalPeriodsOverlap } from '../../src/utils/processes.js'
 
-const input = { machineId: 'M-1001', rentalDate: '2026-11-19', endDate: '2026-11-20' }
+const input = { machineId: '1', rentalDate: '2026-11-19', endDate: '2026-11-20' }
 const id = '00000000-0000-4000-8000-000000000001'
 const customerId = '00000000-0000-4000-8000-000000000002'
 
@@ -44,7 +44,7 @@ test('return confirmation sets the actual return date and timestamp and survives
   assert.equal(repeated.body.data.endDate, returned.body.data.endDate)
   assert.equal((await request()).body.data[0].returnedAt, returned.body.data.returnedAt)
   assert.equal((await request(`/${id}`, 'PUT', input)).body.data.returnedAt, returned.body.data.returnedAt)
-  assert.equal(machineHasRentalConflict('M-1001', input, [returned.body.data]), false)
+  assert.equal(machineHasRentalConflict('1', input, [returned.body.data]), false)
 })
 
 test('return confirmation rejects missing, disabled, future rentals and invalid requests', async () => {
@@ -115,20 +115,20 @@ test('return date migration allows NULL once and preserves existing rows', async
 })
 
 test('unreturned rentals block all dates, exclude the edited process and ignore disabled rentals', () => {
-  const existing = { id, machineId: 'M-1001', status: 'enable', rentalDate: '2026-11-19', endDate: '2026-11-20', rentalTime: '09:00', returnTime: '10:00' }
+  const existing = { id, machineId: '1', status: 'enable', rentalDate: '2026-11-19', endDate: '2026-11-20', rentalTime: '09:00', returnTime: '10:00' }
   const selected = { rentalDate: '2026-11-20', endDate: '2026-11-20', rentalTime: '09:30', returnTime: '11:00' }
-  assert.equal(machineHasRentalConflict('M-1001', selected, [existing]), true)
-  assert.equal(machineHasRentalConflict('M-1002', selected, [existing]), false)
-  assert.equal(machineHasRentalConflict('M-1001', selected, [existing], id), false)
-  assert.equal(machineHasRentalConflict('M-1001', selected, [{ ...existing, status: 'disable' }]), false)
-  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: '2027-01-01', endDate: '2027-01-02' }, [existing]), true)
-  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: '2026-01-01', endDate: '2026-01-02' }, [existing]), true)
+  assert.equal(machineHasRentalConflict('1', selected, [existing]), true)
+  assert.equal(machineHasRentalConflict('2', selected, [existing]), false)
+  assert.equal(machineHasRentalConflict('1', selected, [existing], id), false)
+  assert.equal(machineHasRentalConflict('1', selected, [{ ...existing, status: 'disable' }]), false)
+  assert.equal(machineHasRentalConflict('1', { rentalDate: '2027-01-01', endDate: '2027-01-02' }, [existing]), true)
+  assert.equal(machineHasRentalConflict('1', { rentalDate: '2026-01-01', endDate: '2026-01-02' }, [existing]), true)
   assert.equal(rentalPeriodsOverlap({ ...selected, rentalTime: '10:00' }, existing), true)
   assert.equal(rentalPeriodsOverlap({ ...selected, rentalTime: '10:01' }, existing), true)
   assert.equal(rentalPeriodsOverlap({ rentalDate: '2026-11-21', endDate: '2026-11-22' }, existing), false)
   assert.equal(rentalPeriodsOverlap({ rentalDate: '2026-11-18', endDate: '2026-11-18' }, existing), false)
   assert.equal(rentalPeriodsOverlap({ rentalDate: '', endDate: '' }, existing), false)
-  assert.equal(machineHasRentalConflict('M-1001', { rentalDate: selected.rentalDate, endDate: selected.endDate }, [existing]), true)
+  assert.equal(machineHasRentalConflict('1', { rentalDate: selected.rentalDate, endDate: selected.endDate }, [existing]), true)
   assert.equal(rentalPeriodsOverlap(selected, { ...existing, rentalTime: null, returnTime: null }), true)
   assert.equal(rentalPeriodsOverlap({ ...selected, rentalDate: '2026-11-18', endDate: '2026-11-21' }, existing), true)
 })
@@ -310,7 +310,7 @@ test('process API saves a server-generated UUID and returns linked machine detai
   const result = await request('', 'POST', { ...input, id, createdAt: 'forged' })
   assert.equal(result.status, 201)
   assert.notEqual(result.body.data.id, id)
-  assert.equal(result.body.data.machineId, 'M-1001')
+  assert.equal(result.body.data.machineId, '1')
   assert.equal(result.body.data.machine.tesNo, 'TES0001')
   assert.equal(result.body.data.machine.unitNo, 'UNIT001')
   assert.equal(result.body.data.rentalDate, input.rentalDate)

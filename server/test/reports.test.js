@@ -9,7 +9,7 @@ import { machineHasRentalConflict } from '../../src/utils/processes.js'
 
 const customerId = '00000000-0000-4000-8000-000000000002'
 const deletingAccount = { id: '00000000-0000-4000-8000-000000000003', username: 'staff', name: 'Staff Member' }
-const input = { machineId: 'M-1001', customerId, rentalDate: '2026-11-19', endDate: '', price: '200.50', rentalTime: '09:00' }
+const input = { machineId: '1', customerId, rentalDate: '2026-11-19', endDate: '', price: '200.50', rentalTime: '09:00' }
 
 function fixture(t, authenticated = true) {
   let actor = deletingAccount
@@ -82,17 +82,17 @@ test('unreturned machines block creates on all dates and become selectable after
   const booking = (await request('/api/processes', 'POST', first)).body.data
   const selected = { ...input, rentalDate: '2026-11-20', endDate: '2026-11-21', rentalTime: '23:00' }
   const rentals = (await request('/api/processes')).body.data
-  assert.equal(machineHasRentalConflict('M-1001', selected, rentals), true)
-  assert.equal(machineHasRentalConflict('M-1001', first, rentals, booking.id), false)
+  assert.equal(machineHasRentalConflict('1', selected, rentals), true)
+  assert.equal(machineHasRentalConflict('1', first, rentals, booking.id), false)
   const rejected = await request('/api/processes', 'POST', selected)
   assert.equal(rejected.status, 409)
   assert.equal(rejected.body.fields.machineId, 'process.error.machineConflict')
   const later = { ...input, rentalDate: '2026-11-21', endDate: '2026-11-22' }
-  assert.equal(machineHasRentalConflict('M-1001', later, rentals), true)
+  assert.equal(machineHasRentalConflict('1', later, rentals), true)
   assert.equal((await request('/api/processes', 'POST', later)).status, 409)
   assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 200)
   const returned = (await request('/api/processes')).body.data
-  assert.equal(machineHasRentalConflict('M-1001', later, returned), false)
+  assert.equal(machineHasRentalConflict('1', later, returned), false)
   const second = await request('/api/processes', 'POST', later)
   assert.equal(second.status, 201)
   assert.equal((await request(`/api/processes/${second.body.data.id}`, 'PUT', selected)).status, 200)
@@ -111,18 +111,18 @@ test('rentals without a return date mark machines rented and block other creates
   assert.equal((await machines.find(1)).availability, 'rented_out')
   const rentals = (await request('/api/processes')).body.data
   for (const selected of [earlier, { ...earlier, rentalDate: '2027-01-01', endDate: '2027-01-02' }]) {
-    assert.equal(machineHasRentalConflict('M-1001', selected, rentals, existing.id), true)
+    assert.equal(machineHasRentalConflict('1', selected, rentals, existing.id), true)
     assert.equal((await request('/api/processes', 'POST', selected)).status, 409)
     assert.equal((await request(`/api/processes/${existing.id}`, 'PUT', selected)).status, 409)
   }
-  assert.equal(machineHasRentalConflict('M-1001', open, rentals, booking.id), false)
+  assert.equal(machineHasRentalConflict('1', open, rentals, booking.id), false)
   assert.equal((await request(`/api/processes/${booking.id}`, 'PUT', open)).status, 200)
-  assert.equal(machineHasRentalConflict('M-1001', earlier, [{ ...booking, status: 'disable' }]), false)
+  assert.equal(machineHasRentalConflict('1', earlier, [{ ...booking, status: 'disable' }]), false)
   assert.equal((await request(`/api/processes/${booking.id}`, 'PUT', { ...open, rentalDate: input.rentalDate })).status, 200)
   assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 200)
   assert.equal((await machines.find(1)).availability, 'in_stock')
   const available = (await request('/api/processes')).body.data
-  assert.equal(machineHasRentalConflict('M-1001', earlier, available), false)
+  assert.equal(machineHasRentalConflict('1', earlier, available), false)
   assert.equal((await request('/api/processes', 'POST', earlier)).status, 201)
 })
 

@@ -38,7 +38,10 @@ test('machine validation trims text, converts money and preserves empty optional
   assert.equal(validateMachine({ ...machine, cost: 0, frpValue: 0 })[2], 0)
   assert.equal(validateMachine({ ...machine, cost: 9999999999.99 })[2], 9999999999.99)
   assert.equal(machineJson({ ...row(), cost: '75000.00', frp_value: '25000.00' }).frpValue, 25000)
-  assert.equal(machineId('M-1001'), 1)
+  assert.equal(machineId('1'), 1)
+  assert.equal(machineId('4294967295'), 4294967295)
+  assert.throws(() => machineId('4294967296'))
+  assert.throws(() => machineId('M-1004'))
 })
 
 test('custom type, brand and model save on create and edit and remain readable', async (t) => {
@@ -51,8 +54,8 @@ test('custom type, brand and model save on create and edit and remain readable',
     { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row(edited)] },
     { sql: /^SELECT [\s\S]+ FROM machines WHERE deleted_at IS NULL/, result: [row(edited)] },
   ])
-  assert.deepEqual((await request('', 'POST', custom)).body.data, { id: 'M-1001', status: 'enable', availability: 'in_stock', broken: false, ...custom })
-  assert.equal((await request('/M-1001', 'PUT', edited)).body.data.type, '挖掘机')
+  assert.deepEqual((await request('', 'POST', custom)).body.data, { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...custom })
+  assert.equal((await request('/1', 'PUT', edited)).body.data.type, '挖掘机')
   assert.equal((await request('')).body.data[0].model, 'Other Model')
 })
 
@@ -64,7 +67,7 @@ test('machine validation rejects missing, malformed, excessive and unsupported v
     { ...machine, tesNo: ' ' }, { ...machine, unitNo: ' ' }, { ...machine, supplier: 'x'.repeat(256) }]) {
     assert.throws(() => validateMachine(body), (error) => error.status === 400)
   }
-  for (const id of ['M-1000', 'C-1001', 'M-1 OR 1=1', 'M-99999999999999999999']) assert.throws(() => machineId(id))
+  for (const id of ['0', 'C-1001', 'M-1 OR 1=1', 'M-99999999999999999999']) assert.throws(() => machineId(id))
 })
 
 test('machine edits save Broken together with machine details and restore rental availability after repair', async (t) => {
@@ -74,16 +77,16 @@ test('machine edits save Broken together with machine details and restore rental
     { sql: /^UPDATE machines SET supplier[\s\S]+is_broken = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateMachine(machine), false, 1], result: { affectedRows: 1 } },
     { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [{ ...row(), is_broken: 0, availability: 'rented_out' }] },
   ])
-  const broken = await request('/M-1001', 'PUT', { ...machine, broken: true })
+  const broken = await request('/1', 'PUT', { ...machine, broken: true })
   assert.equal(broken.status, 200)
   assert.equal(broken.body.data.broken, true)
   assert.equal(broken.body.data.availability, 'broken')
-  const repaired = await request('/M-1001', 'PUT', { ...machine, broken: false })
+  const repaired = await request('/1', 'PUT', { ...machine, broken: false })
   assert.equal(repaired.status, 200)
   assert.equal(repaired.body.data.broken, false)
   assert.equal(repaired.body.data.availability, 'rented_out')
   for (const invalid of ['true', 1, null]) {
-    assert.equal((await request('/M-1001', 'PUT', { ...machine, broken: invalid })).status, 400)
+    assert.equal((await request('/1', 'PUT', { ...machine, broken: invalid })).status, 400)
   }
 })
 
@@ -94,8 +97,8 @@ test('editing ignores amount formatting and whitespace, detects changes and igno
   assert.equal(machineChanged({ ...original, condition: 'used' }, original), true)
   assert.equal(machineChanged({ ...original, frpValue: '0' }, original), true)
   assert.equal(machineChanged({ ...original, brand: 'Other' }, original), true)
-  const records = [{ id: 'M-1001', ...machine }]
-  assert.equal(machineProblem('tesNo', 'tes0001', records, 'M-1001'), null)
+  const records = [{ id: '1', ...machine }]
+  assert.equal(machineProblem('tesNo', 'tes0001', records, '1'), null)
   assert.equal(machineProblem('tesNo', 'tes0001', records)?.key, 'machineError.tesNoTaken')
   assert.equal(machineProblem('unitNo', 'tes-g45-001', records)?.key, 'machineError.unitNoTaken')
 })
@@ -117,16 +120,16 @@ test('machine API creates, lists, reads, updates, patches condition, deletes and
     { sql: /^UPDATE machines SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [1], result: { affectedRows: 1 } },
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
   ])
-  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: 'M-1001', status: 'enable', availability: 'in_stock', broken: false, ...machine } } })
+  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...machine } } })
   assert.equal((await request('')).body.data.length, 1)
-  assert.equal((await request('/M-1001')).body.data.unitNo, machine.unitNo)
-  const updated = await request('/M-1001', 'PUT', edited)
+  assert.equal((await request('/1')).body.data.unitNo, machine.unitNo)
+  const updated = await request('/1', 'PUT', edited)
   assert.equal(updated.body.data.model, 'Updated')
-  const patched = await request('/M-1001/condition', 'PATCH', { condition: 'used', model: 'Ignored' })
-  assert.deepEqual(patched.body.data, { id: 'M-1001', status: 'enable', availability: 'in_stock', broken: false, ...used })
-  assert.equal((await request('/M-1001', 'DELETE')).status, 204)
-  assert.equal((await request('/M-1001')).status, 404)
-  assert.deepEqual((await request('/M-1001/restore', 'POST')).body.data, { id: 'M-1001', status: 'enable', availability: 'in_stock', broken: false, ...used })
+  const patched = await request('/1/condition', 'PATCH', { condition: 'used', model: 'Ignored' })
+  assert.deepEqual(patched.body.data, { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...used })
+  assert.equal((await request('/1', 'DELETE')).status, 204)
+  assert.equal((await request('/1')).status, 404)
+  assert.deepEqual((await request('/1/restore', 'POST')).body.data, { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...used })
 })
 
 test('machine status can be disabled and re-enabled and persists when listing', async (t) => {
@@ -138,9 +141,9 @@ test('machine status can be disabled and re-enabled and persists when listing', 
     { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['enable', 1], result: { affectedRows: 1 } },
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row()] },
   ])
-  assert.equal((await request('/M-1001/status', 'PATCH', { status: 'disable' })).body.data.status, 'disable')
+  assert.equal((await request('/1/status', 'PATCH', { status: 'disable' })).body.data.status, 'disable')
   assert.equal((await request('')).body.data[0].status, 'disable')
-  assert.equal((await request('/M-1001/status', 'PATCH', { status: 'enable' })).body.data.status, 'enable')
+  assert.equal((await request('/1/status', 'PATCH', { status: 'enable' })).body.data.status, 'enable')
 })
 
 test('machine status rejects invalid values and missing or deleted records', async (t) => {
@@ -148,11 +151,11 @@ test('machine status rejects invalid values and missing or deleted records', asy
     { sql: /^UPDATE machines SET status = \? WHERE id = \? AND deleted_at IS NULL$/, result: { affectedRows: 0 } },
   ])
   for (const body of [null, {}, { status: false }, { status: 'invalid' }]) {
-    assert.equal((await request('/M-1001/status', 'PATCH', body)).status, 400)
+    assert.equal((await request('/1/status', 'PATCH', body)).status, 400)
   }
   assert.equal((await request('/invalid/status', 'PATCH', { status: 'disable' })).status, 400)
-  assert.equal((await request('/M-1001/status', 'GET')).status, 405)
-  assert.equal((await request('/M-1001/status', 'PATCH', { status: 'disable' })).status, 404)
+  assert.equal((await request('/1/status', 'GET')).status, 405)
+  assert.equal((await request('/1/status', 'PATCH', { status: 'disable' })).status, 404)
 })
 
 test('machine status migration adds the default once and preserves existing records', async () => {
@@ -172,11 +175,11 @@ test('machine status migration adds the default once and preserves existing reco
 test('machine API rejects malformed requests before touching the database', async (t) => {
   const request = fixture(t, [])
   assert.equal((await request('', 'POST', {})).status, 400)
-  assert.equal((await request('/M-1001', 'PUT', { ...machine, cost: -1 })).status, 400)
-  assert.equal((await request('/M-1001/condition', 'PATCH', { condition: 'invalid' })).status, 400)
+  assert.equal((await request('/1', 'PUT', { ...machine, cost: -1 })).status, 400)
+  assert.equal((await request('/1/condition', 'PATCH', { condition: 'invalid' })).status, 400)
   assert.equal((await request('/invalid', 'DELETE')).status, 400)
-  assert.equal((await request('/M-1001/restore')).status, 405)
-  assert.equal((await request('/M-1001', 'POST', machine)).status, 405)
+  assert.equal((await request('/1/restore')).status, 405)
+  assert.equal((await request('/1', 'POST', machine)).status, 405)
   assert.equal((await request('', 'DELETE')).status, 405)
 })
 
@@ -188,7 +191,7 @@ test('duplicate machine identifiers become field-level conflicts for concurrent 
   const created = await request('', 'POST', machine)
   assert.equal(created.status, 409)
   assert.equal(created.body.fields.tesNo.key, 'machineError.tesNoConflict')
-  const updated = await request('/M-1001', 'PUT', machine)
+  const updated = await request('/1', 'PUT', machine)
   assert.equal(updated.status, 409)
   assert.equal(updated.body.fields.unitNo.key, 'machineError.unitNoConflict')
 })
@@ -200,10 +203,10 @@ test('missing and deleted machines cannot be updated, toggled, deleted or restor
     { sql: /^UPDATE machines SET deleted_at = CURRENT_TIMESTAMP/, result: { affectedRows: 0 } },
     { sql: /^UPDATE machines SET deleted_at = NULL/, result: { affectedRows: 0 } },
   ])
-  assert.equal((await request('/M-1001', 'PUT', machine)).status, 404)
-  assert.equal((await request('/M-1001/condition', 'PATCH', { condition: 'used' })).status, 404)
-  assert.equal((await request('/M-1001', 'DELETE')).status, 404)
-  assert.equal((await request('/M-1001/restore', 'POST')).status, 404)
+  assert.equal((await request('/1', 'PUT', machine)).status, 404)
+  assert.equal((await request('/1/condition', 'PATCH', { condition: 'used' })).status, 404)
+  assert.equal((await request('/1', 'DELETE')).status, 404)
+  assert.equal((await request('/1/restore', 'POST')).status, 404)
 })
 
 test('TES number suggestions account for reserved identifiers from deleted machines', async (t) => {
@@ -232,21 +235,21 @@ test('machine API client sends correct methods and preserves field errors for fo
   const calls = []
   const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({ url, ...options })
-    return options.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ data: { id: 'M-1001', ...machine } })
+    return options.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ data: { id: '1', ...machine } })
   })
   await machineApi.list()
-  await machineApi.get('M-1001')
+  await machineApi.get('1')
   await machineApi.create(machine)
-  await machineApi.update('M-1001', machine)
-  await machineApi.condition('M-1001', 'used')
-  assert.equal(await machineApi.remove('M-1001'), null)
-  await machineApi.restore('M-1001')
+  await machineApi.update('1', machine)
+  await machineApi.condition('1', 'used')
+  assert.equal(await machineApi.remove('1'), null)
+  await machineApi.restore('1')
   assert.equal(calls[2].method, 'POST')
   assert.equal(calls[3].method, 'PUT')
   assert.equal(calls[4].method, 'PATCH')
-  assert.equal(calls[4].url, '/api/machines/M-1001/condition')
+  assert.equal(calls[4].url, '/api/machines/1/condition')
   assert.deepEqual(JSON.parse(calls[4].body), { condition: 'used' })
-  assert.equal(calls[6].url, '/api/machines/M-1001/restore')
+  assert.equal(calls[6].url, '/api/machines/1/restore')
   mock.mock.mockImplementation(async () => Response.json({ error: 'Duplicate', fields: { unitNo: { key: 'machineError.unitNoConflict' } } }, { status: 409 }))
   await assert.rejects(machineApi.create(machine), (error) => error.status === 409 && error.fields.unitNo.key === 'machineError.unitNoConflict')
   mock.mock.mockImplementation(async () => { throw new TypeError('Failed to fetch') })

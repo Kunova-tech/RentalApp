@@ -7,7 +7,7 @@ export const MACHINE_COLUMNS = {
 
 export function machineJson(row) {
   return {
-    id: `M-${1000 + row.id}`,
+    id: String(row.id),
     status: row.status ?? 'enable',
     availability: row.is_broken ? 'broken' : (row.availability ?? 'in_stock'),
     broken: Boolean(row.is_broken),

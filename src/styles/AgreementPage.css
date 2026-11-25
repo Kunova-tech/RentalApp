@@ -363,11 +363,11 @@
   --line: 1.45em;
   display: block;
   height: auto;
-  max-height: calc(var(--lines, 3) * var(--line) + 6px);
+  max-height: none;
   padding: 2px 6px;
   line-height: var(--line);
   resize: none;
-  overflow-y: auto;
+  overflow-y: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -879,6 +879,36 @@
 /* Plain-text copies of the values, used only when printing */
 .agr-print {
   display: none;
+}
+
+/* Viewing a saved agreement shows document values without editing helpers. */
+.agr-paper--readonly .agr-input,
+.agr-paper--readonly :is(input, textarea, select, button, .agr-unit, .agr-unit__miss, .agr-items__add) {
+  display: none;
+}
+
+.agr-paper--readonly .agr-print {
+  display: block;
+  min-width: 0;
+  min-height: 1.25em;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.agr-paper--readonly :is(.agr-print--money, .agr-num .agr-print) {
+  text-align: right;
+}
+
+.agr-paper--readonly .agr-print--title {
+  padding: 0;
+  font-weight: 700;
+}
+
+.agr-paper--readonly .agr-print--line {
+  min-height: 24px;
+  padding: 0 4px;
+  border-bottom: 1px dotted var(--line, #a8b3ca);
+  color: var(--ink);
 }
 
 /* ---------- Customize mode: one column, every part editable ---------- */

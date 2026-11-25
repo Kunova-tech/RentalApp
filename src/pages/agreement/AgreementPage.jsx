@@ -118,6 +118,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState(!savedAgreement)
+  const [equipmentLocked, setEquipmentLocked] = useState(Boolean(savedAgreement))
+  const editSnapshot = useRef(null)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
     newItem('TES-FD-200-001', { rate: '800.00' }),
@@ -143,6 +145,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           const saved = await agreementApi.get(requestId, controller.signal)
           if (controller.signal.aborted) return
           if (saved) {
+            setEquipmentLocked(true)
             setEditing(false)
             const snapshot = saved.snapshot
             setValues(snapshot.values)
@@ -333,7 +336,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }
 
   // ---------- items ----------
-  const changeItem = (id, key, value) =>
+  const changeItem = (id, key, value) => {
+    if (equipmentLocked && (key === 'unit' || key === 'title')) return
     setItems((list) =>
       list.map((it) => {
         if (it.id !== id) return it
@@ -344,14 +348,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         return { ...it, [key]: value }
       }),
     )
+  }
 
   const addItem = () => {
+    if (equipmentLocked) return
     const item = newItem()
     setItems((list) => [...list, item])
     focusNext.current = `unit-${item.id}`
   }
 
   const removeItem = (id) => {
+    if (equipmentLocked) return
     const index = items.findIndex((it) => it.id === id)
     const neighbour = items[index + 1] ?? items[index - 1]
     setItems((list) => list.filter((it) => it.id !== id))
@@ -380,7 +387,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setUndo(null)
       setCustomizing(false)
       setAdding(null)
+      setEquipmentLocked(true)
       setEditing(false)
+      editSnapshot.current = null
       setToast(t('agreement.saved', { no: saved.number }))
     } catch (error) {
       setSaveError(error.message || t('agreement.saveError'))
@@ -396,6 +405,41 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const toggleCustomize = () => {
     setCustomizing((c) => !c)
     setAdding(null)
+  }
+
+  const startEditing = () => {
+    editSnapshot.current = structuredClone({
+      values, items, machines, header, template,
+      hasEditedNumber, numberEdited: numberEdited.current,
+    })
+    setSaveError('')
+    setToast('')
+    setEditing(true)
+  }
+
+  const back = () => {
+    if (savingRef.current) return
+    if (!editing || !editSnapshot.current) {
+      onBack()
+      return
+    }
+    const snapshot = editSnapshot.current
+    setValues(snapshot.values)
+    setItems(snapshot.items)
+    setMachines(snapshot.machines)
+    setTemplate(snapshot.template)
+    Object.entries(snapshot.header).forEach(([key, value]) => setHeader(key, value))
+    setHasEditedNumber(snapshot.hasEditedNumber)
+    numberEdited.current = snapshot.numberEdited
+    setCustomizing(false)
+    setAdding(null)
+    setUndo(null)
+    setDrag({ section: null, moving: null, over: null })
+    focusNext.current = ''
+    setSaveError('')
+    setToast('')
+    setEditing(false)
+    editSnapshot.current = null
   }
 
   return (
@@ -417,7 +461,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             </p>
           )}
           <span className="agr-toolbar__spacer" />
-          <button type="button" className="btn" onClick={onBack}>
+          <button type="button" className="btn" onClick={back} disabled={saving}>
             <ChevronLeftIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.back')}</span>
           </button>
@@ -439,7 +483,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
           </button> : <button type="button" className="btn btn--primary" disabled={loading || saving || !ready}
-            onClick={() => { setSaveError(''); setEditing(true) }}>
+            onClick={startEditing}>
             <PencilIcon width={18} height={18} />
             <span className="btn__label">{t('row.edit')}</span>
           </button>}
@@ -451,6 +495,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           <fieldset disabled={!editing || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <AgreementPaper
             scope={scope}
+            readOnly={!editing}
+            equipmentLocked={equipmentLocked}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
