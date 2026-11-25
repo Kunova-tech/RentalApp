@@ -1,7 +1,7 @@
-import { forwardRef } from 'react'
-import { NavLink } from 'react-router'
+import { forwardRef, useEffect, useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
-import { BoxIcon, ChevronLeftIcon, GlobeIcon, LogoutIcon } from './icons'
+import { BoxIcon, ChevronDownIcon, ChevronLeftIcon, GlobeIcon, LogoutIcon } from './icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { LANGUAGES } from '../i18n/translations'
 import { NAV_ITEMS } from '../constants/navItems'
@@ -10,9 +10,11 @@ import '../styles/Sidebar.css'
 // Glass sidebar: brand, main menu, language switch, and the signed-in user.
 // Layout state (collapsed / drawer) is owned by AppLayout and applied
 // through classes on the page shell.
-const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate, inert }, ref) {
+const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate, inert, rail }, ref) {
   const { t, lang, setLang } = useLanguage()
   const { user, logout } = useAuth()
+  const { pathname } = useLocation()
+  const items = NAV_ITEMS.filter((item) => !item.superAdminOnly || user?.role === 'super_admin')
 
   return (
     <aside ref={ref} id="app-sidebar" className="sidebar" aria-label={t('nav.mainMenu')} inert={inert}>
@@ -38,21 +40,9 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
 
       <div className="sidebar__label">{t('nav.menu')}</div>
       <nav className="sidebar__nav">
-        {NAV_ITEMS.filter((item) => !item.superAdminOnly || user?.role === 'super_admin').map(({ path, labelKey, Icon }) => (
-          <NavLink
-            key={path}
-            to={path}
-            className="sidebar__item"
-            data-label={t(labelKey)}
-            aria-label={t(labelKey)}
-            onClick={onNavigate}
-          >
-            {/* Blue highlight for the current page, animated in CSS */}
-            <span className="sidebar__pill" aria-hidden="true" />
-            <Icon />
-            <span className="sidebar__text">{t(labelKey)}</span>
-          </NavLink>
-        ))}
+        {items.map((item) => item.children
+          ? <NavGroup key={item.path} item={item} rail={rail} pathname={pathname} onNavigate={onNavigate} />
+          : <MenuLink key={item.path} path={item.path} label={t(item.labelKey)} Icon={item.Icon} onNavigate={onNavigate} />)}
       </nav>
 
       <div className="sidebar__spacer" />
@@ -102,5 +92,58 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
     </aside>
   )
 })
+
+// One menu row that opens a page. It is highlighted while that page is showing,
+// or, when `current` is given, whenever `current` is true (used for a group in the icon rail).
+function MenuLink({ path, label, Icon, onNavigate, current, className = 'sidebar__item' }) {
+  const body = <>
+    {/* Blue highlight for the current page, animated in CSS */}
+    <span className="sidebar__pill" aria-hidden="true" />
+    {Icon && <Icon />}
+    <span className="sidebar__text">{label}</span>
+  </>
+  const props = { to: path, className, 'data-label': label, 'aria-label': label, onClick: onNavigate }
+  return current === undefined
+    ? <NavLink {...props}>{body}</NavLink>
+    : <Link {...props} aria-current={current ? 'page' : undefined}>{body}</Link>
+}
+
+// A group such as Report: the row opens and closes its pages underneath.
+// It starts open while one of its pages is showing. In the icon rail there is
+// no room for the pages, so the icon opens the first one instead.
+function NavGroup({ item, rail, pathname, onNavigate }) {
+  const { t } = useLanguage()
+  const inside = item.children.some((child) => pathname.startsWith(child.path))
+  const [open, setOpen] = useState(inside)
+  // Arriving on one of its pages (from a link or the address bar) opens the group
+  useEffect(() => {
+    if (inside) setOpen(true)
+  }, [inside])
+  const label = t(item.labelKey)
+  const listId = `nav-group-${item.path.slice(1)}`
+
+  if (rail) {
+    return <MenuLink path={item.children[0].path} label={label} Icon={item.Icon} onNavigate={onNavigate} current={inside} />
+  }
+
+  return (
+    <div className={`sidebar__group${open ? ' is-open' : ''}${inside ? ' is-inside' : ''}`}>
+      <button type="button" className="sidebar__item sidebar__group-toggle" aria-expanded={open} aria-controls={listId}
+        onClick={() => setOpen((v) => !v)}>
+        <item.Icon />
+        <span className="sidebar__text">{label}</span>
+        <ChevronDownIcon className="sidebar__chevron" aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={listId} className="sidebar__sub">
+          {item.children.map((child) => (
+            <MenuLink key={child.path} path={child.path} label={t(child.labelKey)} onNavigate={onNavigate}
+              className="sidebar__item sidebar__subitem" />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default Sidebar

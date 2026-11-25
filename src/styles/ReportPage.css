@@ -24,6 +24,18 @@
 
 .report-date { white-space: nowrap; }
 
+/* Agreement Report: says the rows are examples until the server can list agreements */
+.report-demo-note {
+  align-self: flex-start;
+  margin: 0 0 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: #fff6e5;
+  border: 1px solid #f5d9a4;
+  color: #8a5a00;
+  font-size: 13px;
+}
+
 /* Phones: the filters wrap onto more rows instead of running off the side */
 @media (max-width: 640px) {
   .report-page .data-toolbar .filter-group { flex-wrap: wrap; }

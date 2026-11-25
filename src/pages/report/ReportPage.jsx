@@ -105,7 +105,7 @@ export default function ReportPage() {
   const emptyTitle = from === to ? t('report.emptyDay', { date: dayText(from) }) : t('report.emptyRange')
 
   return <div className="report-page">
-    <TableCard table={table} label={t('nav.report')} loading={loading} loadingText={t('report.loading')} loadError={error}
+    <TableCard table={table} label={t('nav.processReport')} loading={loading} loadingText={t('report.loading')} loadError={error}
       onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('report.search'), label: t('report.search') }} count={(count) => t('report.count', { count })}
       filters={<>

@@ -5,7 +5,7 @@ import AuroraBackground from '../components/AuroraBackground'
 import { MenuIcon } from '../components/icons'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useLanguage } from '../contexts/LanguageContext'
-import { NAV_ITEMS } from '../constants/navItems'
+import { NAV_PAGES } from '../constants/navItems'
 import Sidebar from '../components/Sidebar'
 import '../styles/AppLayout.css'
 
@@ -38,7 +38,7 @@ export default function AppLayout() {
   const sidebarRef = useRef(null)
 
   const rail = !isPhone && (isTablet ? !tabletExpanded : collapsed)
-  const current = NAV_ITEMS.find((item) => pathname.startsWith(item.path))
+  const current = NAV_PAGES.find((item) => pathname.startsWith(item.path))
   const title = current ? t(current.labelKey) : ''
 
   useEffect(() => {
@@ -97,6 +97,7 @@ export default function AppLayout() {
         ref={sidebarRef}
         toggleLabel={rail ? t('nav.expand') : t('nav.collapse')}
         onToggle={toggleSidebar}
+        rail={rail}
         onNavigate={() => isPhone && setDrawerOpen(false)}
         inert={isPhone && !drawerOpen}
       />
