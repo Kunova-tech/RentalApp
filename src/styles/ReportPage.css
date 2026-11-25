@@ -7,17 +7,22 @@
 .report-row--deleted .cell-clip,
 .report-row--deleted .cell-empty,
 .report-row--deleted .sub { color: #b42318; }
-.report-row--deleted time,
-.report-row--deleted .cell-clip,
-.report-row--deleted .report-period > span,
-.report-row--deleted .report-date,
-.report-row--deleted .report-amount {
-  text-decoration-line: line-through;
-  text-decoration-color: currentColor;
+/* A deleted row is crossed out by one red line running across the whole row.
+   Each cell draws its piece edge to edge, so the pieces join into one line. */
+.report-row--deleted td { position: relative; }
+.report-row--deleted td::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: #b42318;
+  pointer-events: none;
 }
 
 .report-date { white-space: nowrap; }
-.report-deleted-note { text-decoration: none; }
 
 /* Phones: the filters wrap onto more rows instead of running off the side */
 @media (max-width: 640px) {
