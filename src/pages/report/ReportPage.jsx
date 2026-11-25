@@ -7,7 +7,8 @@ import HoverTip from '../../components/HoverTip'
 import FilterPill from '../../components/FilterPill'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
-import DateRangePicker, { dayKey, parseDay, presetRange } from '../../components/DateRangePicker'
+import DateRangePicker, { dayKey, presetRange } from '../../components/DateRangePicker'
+import { formatDate } from '../../utils/dates'
 import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
@@ -72,8 +73,7 @@ export default function ReportPage() {
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
 
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
-  const dateText = (date) => date.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })
-  const dayText = (key) => key ? dateText(parseDay(key)) : ''
+  const dayText = formatDate
   const timeText = (value) => new Date(value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
 

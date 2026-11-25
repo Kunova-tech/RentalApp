@@ -5,6 +5,12 @@ const object = (value) => value !== null && typeof value === 'object' && !Array.
 
 export function createAgreementRoutes(repository) {
   return async (req, res, path) => {
+    const defaultsMatch = path.match(/^\/api\/agreements\/defaults\/(rental|return)$/)
+    if (defaultsMatch) {
+      if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
+      else json(res, 200, { data: await repository.defaults(defaultsMatch[1]) })
+      return true
+    }
     if (path === '/api/agreements/process-links') {
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
       else json(res, 200, { data: await repository.processLinks() })
@@ -26,15 +32,15 @@ export function createAgreementRoutes(repository) {
       } else if (req.method === 'PUT') {
         const body = await readJson(req, 1024 * 1024)
         const snapshot = body?.snapshot
-        if ((body?.autoNumber !== undefined && typeof body.autoNumber !== 'boolean') || !['rental', 'return'].includes(body?.kind) || !object(snapshot) || !object(snapshot.values)
+        if ((body?.saveDefaults !== undefined && typeof body.saveDefaults !== 'boolean') || (body?.autoNumber !== undefined && typeof body.autoNumber !== 'boolean') || !['rental', 'return'].includes(body?.kind) || !object(snapshot) || !object(snapshot.values)
           || typeof snapshot.values.no !== 'string' || !snapshot.values.no.trim() || snapshot.values.no.length > 120
-          || !object(snapshot.header) || !Array.isArray(snapshot.template) || !snapshot.template.every((section) => object(section) && Array.isArray(section.fields))
+          || !object(snapshot.header) || !Array.isArray(snapshot.template) || !snapshot.template.every((section) => object(section) && Array.isArray(section.fields) && section.fields.every(object))
           || !Array.isArray(snapshot.items) || !snapshot.items.length || !snapshot.items.every(object)
           || !Array.isArray(snapshot.machines) || !snapshot.machines.every(object)) {
           throw Object.assign(new Error('Invalid agreement data. Include number, fields, header and machine items.'), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
-        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber) })
+        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults) })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true
     }

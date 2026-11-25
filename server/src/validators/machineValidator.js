@@ -1,7 +1,7 @@
 import { MACHINE_FIELDS, MACHINE_MONEY, machinePayload, machineProblem, machineValues } from '../../../src/utils/machines.js'
 
 export function machineId(value) {
-  const id = /^M-\d+$/.test(value) ? Number(value.slice(2)) - 1000 : NaN
+  const id = /^[1-9]\d*$/.test(String(value)) ? Number(value) : NaN
   if (!Number.isSafeInteger(id) || id < 1 || id > 4294967295) throw Object.assign(new Error('Invalid machine ID.'), { status: 400 })
   return id
 }

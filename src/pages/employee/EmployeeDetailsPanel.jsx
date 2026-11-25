@@ -5,6 +5,7 @@ import { PencilIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { accountApi } from '../../api/accountApi'
 import { useAuth } from '../../contexts/AuthContext'
+import { formatDateTime } from '../../utils/dates'
 
 export default function EmployeeDetailsPanel({ employeeId, onClose, onEdit }) {
   const { t, lang } = useLanguage()
@@ -29,7 +30,7 @@ export default function EmployeeDetailsPanel({ employeeId, onClose, onEdit }) {
         <DetailRow label={t('employee.name')} value={employee.name} />
         <DetailRow label={t('login.username')} value={employee.username} copy />
         <DetailRow label={t('employee.role')} value={t(employee.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee')} />
-        <DetailRow label={t('customer.col.createdAt')} value={employee.createdAt ? new Date(employee.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : ''} />
+        <DetailRow label={t('customer.col.createdAt')} value={formatDateTime(employee.createdAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
       </DetailSection>}
   </SidePanel>
 }

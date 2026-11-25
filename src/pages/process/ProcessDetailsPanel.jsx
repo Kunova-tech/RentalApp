@@ -8,6 +8,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { processApi } from '../../api/processApi'
 import MachineSummary from './MachineSummary'
 import { displayNameOf } from '../../utils/customers'
+import { formatDate, formatDateTime } from '../../utils/dates'
 
 export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   const { t, lang } = useLanguage()
@@ -38,12 +39,12 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy />
         <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />
         <DetailRow label={t('process.price')} value={process.price == null ? '' : process.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })} />
-        <DetailRow label={t('process.rentalDate')} value={process.rentalDate} />
-        <DetailRow label={t('process.endDate')} value={process.endDate} />
+        <DetailRow label={t('process.rentalDate')} value={formatDate(process.rentalDate)} />
+        <DetailRow label={t('process.endDate')} value={formatDate(process.endDate)} />
         <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
-        {process.returnedAt && <DetailRow label={t('process.returnedAt')} value={new Date(process.returnedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />}
-        <DetailRow label={t('customer.col.createdAt')} value={new Date(process.createdAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY')} />
-        <DetailRow label={t('process.updatedAt')} value={process.updatedAt ? new Date(process.updatedAt).toLocaleString(lang === 'zh' ? 'zh-MY' : 'en-MY') : ''} />
+        {process.returnedAt && <DetailRow label={t('process.returnedAt')} value={formatDateTime(process.returnedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />}
+        <DetailRow label={t('customer.col.createdAt')} value={formatDateTime(process.createdAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
+        <DetailRow label={t('process.updatedAt')} value={formatDateTime(process.updatedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
       </DetailSection>
       <DetailSection icon={RefreshIcon} title={t('nav.agreement')}>
         {agreementError ? <div role="alert"><p>{agreementError}</p><button type="button" className="btn" onClick={() => { setAgreementError(''); setAgreementRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>

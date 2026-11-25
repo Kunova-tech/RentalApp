@@ -1,4 +1,10 @@
 export const agreementApi = {
+  async defaults(kind, signal) {
+    const response = await fetch(`/api/agreements/defaults/${kind}`, { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load agreement defaults.')
+    return result.data
+  },
   async processLinks(signal) {
     const response = await fetch('/api/agreements/process-links', { signal, cache: 'no-store' })
     const result = await response.json()
@@ -23,10 +29,10 @@ export const agreementApi = {
     if (!response.ok) throw new Error(result.error || 'Unable to load agreement.')
     return result.data
   },
-  async save(id, kind, snapshot, autoNumber = false) {
+  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false) {
     const response = await fetch(`/api/agreements/${id}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, snapshot, autoNumber }),
+      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults }),
     })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Unable to save agreement.')
