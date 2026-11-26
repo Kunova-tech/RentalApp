@@ -48,7 +48,7 @@ export function createAgreementRepository(db) {
         snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
-    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false) {
+    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null) {
       const table = tableFor(kind)
       const connection = await db.getConnection()
       let locked = false
@@ -70,6 +70,8 @@ export function createAgreementRepository(db) {
         await connection.beginTransaction()
         inTransaction = true
         stage = 'read-agreement'
+        const [reports] = await connection.execute('SELECT deleted_at FROM agreement_reports WHERE id = ? FOR UPDATE', [id])
+        if (reports[0]?.deleted_at) throw Object.assign(new Error('This agreement has been deleted.'), { status: 409 })
         const [existing] = await connection.execute(`SELECT id, kind, number FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
         if (existing[0] && existing[0].kind !== kind) {
           throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
@@ -84,6 +86,15 @@ export function createAgreementRepository(db) {
         } else {
           await connection.execute(`INSERT INTO ${table} (id, kind, number, snapshot, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)`,
             [id, kind, number, JSON.stringify(savedSnapshot), userId, userId])
+        }
+        stage = 'save-report'
+        if (existing[0]) {
+          await connection.execute('UPDATE agreement_reports SET number = ?, snapshot = ? WHERE id = ? AND deleted_at IS NULL',
+            [number, JSON.stringify(savedSnapshot), id])
+        } else {
+          await connection.execute(`INSERT INTO agreement_reports (id, kind, number, snapshot, created_by, created_at)
+            SELECT id, kind, number, snapshot, ?, created_at FROM ${table} WHERE id = ?`,
+          [JSON.stringify({ id: userId, name: user?.name || '' }), id])
         }
         if (saveDefaults) {
           stage = 'save-defaults'

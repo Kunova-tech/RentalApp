@@ -7,10 +7,10 @@ import RowActions from '../../components/RowActions'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
 import HoverTip from '../../components/HoverTip'
-import DateRangePicker, { dayKey, parseDay, presetRange } from '../../components/DateRangePicker'
+import DateRangePicker, { dayKey, presetRange } from '../../components/DateRangePicker'
 import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { useAuth } from '../../contexts/AuthContext'
+import { formatDate } from '../../utils/dates'
 import { useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
 import '../../styles/ReportPage.css'
@@ -21,7 +21,6 @@ const SEARCH_FIELDS = ['number', 'customer', 'unitsLabel', 'employeeLabel', 'del
 // for which customer and machines, and the total. Laid out like Process Report.
 export default function AgreementReportPage() {
   const { t, lang } = useLanguage()
-  const { user } = useAuth()
   const [agreements, setAgreements] = useState([])
   const [deleting, setDeleting] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -34,11 +33,13 @@ export default function AgreementReportPage() {
   const [period, setPeriod] = useState(() => ({ ...presetRange('today'), preset: 'today' }))
 
   useEffect(() => {
-    let live = true
-    agreementReportApi.list().then((rows) => { if (live) setAgreements(rows) })
-      .catch((failure) => { if (live) setError(failure.message) })
-      .finally(() => { if (live) setLoading(false) })
-    return () => { live = false }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      agreementReportApi.list(controller.signal).then((rows) => { if (!controller.signal.aborted) setAgreements(rows) })
+        .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }, 0)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [retry])
 
   const remove = async () => {
@@ -47,7 +48,7 @@ export default function AgreementReportPage() {
     setBusy(true)
     setDeleteError('')
     try {
-      const updated = await agreementReportApi.remove(deleting.id, user)
+      const updated = await agreementReportApi.remove(deleting.id)
       setAgreements((rows) => rows.map((row) => row.id === updated.id ? updated : row))
       setDeleting(null)
       setToast(t('agreementReport.deleted'))
@@ -69,7 +70,7 @@ export default function AgreementReportPage() {
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['kind', 'employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
 
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
-  const dayText = (key) => key ? parseDay(key).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' }) : ''
+  const dayText = formatDate
   const timeText = (value) => new Date(value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
   const kindText = (kind) => t(kind === 'return' ? 'agreementReport.return' : 'agreementReport.rental')
@@ -103,8 +104,6 @@ export default function AgreementReportPage() {
   const emptyTitle = from === to ? t('report.emptyDay', { date: dayText(from) }) : t('report.emptyRange')
 
   return <div className="report-page">
-    {/* Until the server can list agreements, say plainly that these rows are examples */}
-    {agreementReportApi.isDemo && <p className="report-demo-note" role="note">{t('agreementReport.demo')}</p>}
     <TableCard table={table} label={t('nav.agreementReport')} loading={loading} loadingText={t('report.loading')} loadError={error}
       onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('agreementReport.search'), label: t('agreementReport.search') }} count={(count) => t('report.count', { count })}
