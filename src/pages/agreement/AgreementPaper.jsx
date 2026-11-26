@@ -458,7 +458,8 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             </option>
           ))}
         </select>
-        <PrintValue value={item.rate ? `${item.rate} / ${item.per}` : ''} />
+        <PrintValue value={item.rate} />
+        <PrintValue value={item.rate ? `/ ${item.per}` : ''} className="agr-per--print" />
       </td>
       <td className="agr-num agr-items__qty">
         <input
@@ -478,6 +479,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
 }
 
 export default function AgreementPaper({
+  printLayout = false,
   scope = 'agr',
   readOnly = false,
   equipmentLocked = false,
@@ -494,8 +496,8 @@ export default function AgreementPaper({
   onItem,
   customizing,
   adding,
-  drag,
-  on,
+  drag = { section: null, moving: null, over: null },
+  on = {},
 }) {
   const { t } = useLanguage()
   const pre = `${scope}-${kind}`
@@ -698,16 +700,16 @@ export default function AgreementPaper({
       <ReadOnly.Provider value={readOnly}>
       <article
         ref={paperRef}
-        className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printPlan ? ' agr-print-layout' : ''}`}
+        className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printLayout ? ' agr-print-layout' : ''}${paged ? ' agr-paged-layout' : ''}`}
       >
         {paged ? (
-          // Printing: one sheet per planned page, each starting with the heading.
+          // Screen and print: one sheet per planned page, starting with the heading.
           // The last sheet ends with the closing part at its bottom.
           printPlan.map((rows, p) => {
             const last = p === printPlan.length - 1
             return (
               <div key={p} className="agr-sheet">
-                {headPart}
+                <IdPrefix.Provider value={`${pre}-page-${p}`}>{headPart}</IdPrefix.Provider>
                 {p === 0 && cardsPart}
                 {(rows.length > 0 || last) && (
                   <div className="agr-items-wrap">

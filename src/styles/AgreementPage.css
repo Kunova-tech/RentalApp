@@ -1305,13 +1305,9 @@
    and replacing editing controls with plain values are specific to printing. */
 
 .agr-print-layout {
-  /* Exactly as many pages as the agreement needs (set when printing starts); the
-     ruled area stretches, so the closing part sits at the bottom of the last page */
+  /* The A4 content area inside the printer's 10 mm page margins. */
   display: block;
-  /* --agr-scale: below 1 when a slightly-too-tall agreement is shrunk onto one page.
-     Width and height are divided by it, so after shrinking it still fills the page. */
-  zoom: var(--agr-scale, 1);
-  width: calc(190mm / var(--agr-scale, 1));
+  width: 190mm;
   min-width: 0;
   max-width: none;
   min-height: 0;
@@ -1321,14 +1317,11 @@
   color: #000;
 }
 
-/* Sheets: when printing, the agreement is split into A4 sheets (worked out when
-   printing starts; 262 mm in every browser, so in Safari keep "Print headers and
-   footers" off). Each starts with the heading; the last one ends with the closing
-   part at its bottom. */
+/* Shared page groups leave 277 mm of content inside each A4 sheet. */
 .agr-print-layout .agr-sheet {
   display: flex;
   flex-direction: column;
-  min-height: calc(var(--agr-page-height, 262mm) / var(--agr-scale, 1));
+  min-height: 277mm;
   break-after: page;
 }
 
@@ -1368,7 +1361,7 @@
    bigger and bolder */
 .agr-paper:not(.agr-paper--customizing) .agr-band__meta {
   margin-top: 0.6mm;
-  font-size: 9pt;
+  font-size: 8.2pt;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -1745,4 +1738,84 @@
   padding: 36px 40px 32px;
   font-size: 14.5px;
   color: var(--ink);
+}
+
+/* Each visible sheet is a real A4 page; print reuses these same row groups. */
+.agr-paged-layout:not(.agr-print-layout) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.agr-paged-layout .agr-sheet {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 10mm;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(13, 27, 76, 0.08), 0 18px 50px rgba(13, 27, 76, 0.12);
+}
+
+.agr-paged-layout .agr-sheet + .agr-sheet {
+  margin-top: 24px;
+}
+
+.agr-paged-layout .agr-items-wrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.agr-paged-layout .agr-sheet > .agr-head + .agr-items-wrap {
+  margin-top: 0;
+}
+
+.agr-paged-layout .agr-rules {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  background: repeating-linear-gradient(to bottom, #fff 0 9.4mm, #eedad5 9.4mm 9.7mm);
+}
+
+.agr-paper .agr-per--print {
+  margin-top: 4px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+}
+
+.agr-measure {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.agr-measure .agr-paper {
+  width: 190mm;
+  min-width: 190mm;
+  max-width: 190mm;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+
+@media print {
+  .agr-measure {
+    display: none !important;
+  }
+
+  .agr-print-layout.agr-paged-layout .agr-sheet {
+    width: 190mm;
+    min-height: 277mm;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
 }

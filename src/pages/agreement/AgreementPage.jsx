@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
@@ -15,6 +15,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
 import { agreementApi } from '../../api/agreementApi'
+import { paginateAgreement } from '../../utils/agreementPagination'
 
 function numberRequestId(pageKey, scope, kind) {
   const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
@@ -27,15 +28,7 @@ function numberRequestId(pageKey, scope, kind) {
   } catch { return crypto.randomUUID() }
 }
 
-// Height the paper fills per printed page: a little under A4's printable 277 mm
-// (297 mm minus margins), the same in every browser so the closing part reaches
-// the bottom of the sheet. In Safari, "Print headers and footers" should stay off:
-// its date / page number lines take room and would push the last part onto a new page.
-const PAGE_MM = 262
-const PX_PER_MM = 96 / 25.4
-// An agreement only a little too tall for one page is printed slightly smaller
-// (down to this size) instead of starting a nearly empty second page
-const MIN_PRINT_SCALE = 0.85
+const PAGE_MM = 277
 // One machine line: Unit No (fills in the machine), description, rate per day/week/month and quantity
 const newItem = (unit = '', extra = {}) => ({
   id: crypto.randomUUID(),
@@ -137,8 +130,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [undo, setUndo] = useState(null) // last deleted field, while Undo is offered
   const focusNext = useRef('') // element (data-focus) that gets the focus after the next render
   const paperRef = useRef(null)
-  // While printing: null = not printing, 'measure' = one flow being measured,
-  // then a list of pages, each the item lines (indexes) printed on it
+  const measureRef = useRef(null)
+  const editMeasureRef = useRef(null)
+  const [printing, setPrinting] = useState(false)
+  // Shared by the on-screen A4 sheets and printing: each page lists its row indexes.
   const [printPlan, setPrintPlan] = useState(null)
   useEffect(() => {
     if (!active || savedAgreement) return
@@ -187,76 +182,54 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     return () => { clearTimeout(timer); controller.abort() }
   }, [active, requestId, kind, numberRetry, setTemplate, setHeader, savedAgreement])
 
-  // When printing starts (Print button or the browser's own print), the paper switches
-  // to its A4 layout and is measured, then split into A4 sheets. Every sheet starts
-  // with the company heading; the item lines fill the sheets in order, and the
-  // closing part (charges, terms, signatures) sits at the bottom of the last sheet.
-  // The pages are worked out here rather than left to the browser, because Safari
-  // does not repeat a heading on each printed page by itself.
-  // If it is only a little too tall for one page, it is shrunk to fit that one page.
-  // Only the contract on screen (the active tab) gets ready and prints.
+  // Measure a separate read-only flow so editing never loses focus during pagination.
+  useLayoutEffect(() => {
+    if (!active || !ready || customizing) return
+    const paper = measureRef.current
+    if (!paper) return
+    const measure = () => {
+      const flows = [paper, editMeasureRef.current].filter(Boolean)
+      // Print media hides the measurement flows. Keep the existing plan then.
+      if (flows.some((flow) => !flow.getBoundingClientRect().width)) return
+      const measurements = flows.map((flow) => {
+        const box = (selector) => flow.querySelector(selector).getBoundingClientRect()
+        // Derive the scale from a known width, including any inherited CSS zoom.
+        const mm = (px) => px * 190 / flow.getBoundingClientRect().width
+        const head = box('.agr-head')
+        const tableHead = box('.agr-items thead')
+        const headGap = mm(box('.agr-cards').top - head.top)
+        return {
+          rows: [...flow.querySelectorAll('.agr-items tbody tr')].map((row) => mm(row.getBoundingClientRect().height)),
+          firstRoom: PAGE_MM - 1 - mm(tableHead.bottom - head.top),
+          laterRoom: PAGE_MM - 1 - headGap - mm(tableHead.height) - 3,
+          // The filler is display:none while editing, so its rectangle is zero.
+          // Measure from the real table instead, including the gap before the footer.
+          footerHeight: mm(box('.agr-foot').bottom - box('.agr-items').bottom),
+        }
+      })
+      const next = paginateAgreement({
+        rows: measurements[0].rows.map((_, index) => Math.max(...measurements.map((flow) => flow.rows[index]))),
+        firstRoom: Math.min(...measurements.map((flow) => flow.firstRoom)),
+        laterRoom: Math.min(...measurements.map((flow) => flow.laterRoom)),
+        footerHeight: Math.max(...measurements.map((flow) => flow.footerHeight)),
+      })
+      setPrintPlan((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(paper)
+    if (editMeasureRef.current) observer.observe(editMeasureRef.current)
+    return () => observer.disconnect()
+  }, [active, ready, customizing, editing, values, items, header, template, machines])
+
   useEffect(() => {
     if (!active) return
-    const before = () => {
-      const paper = paperRef.current
-      if (!paper) return
-      paper.style.removeProperty('--agr-scale') // measure at full size
-      flushSync(() => {
-        setCustomizing(false)
-        setAdding(null)
-        setPrintPlan('measure')
-      })
-      const box = (selector) => paper.querySelector(selector).getBoundingClientRect()
-      const mm = (px) => px / PX_PER_MM
-      const head = box('.agr-head')
-      const thead = box('.agr-items thead')
-      const rules = box('.agr-rules')
-      const rows = [...paper.querySelectorAll('.agr-items tbody tr:not(.agr-items__add)')].map((tr) =>
-        mm(tr.getBoundingClientRect().height),
-      )
-      const all = rows.map((_, i) => i)
-      const totalMm = mm(paper.getBoundingClientRect().height)
-      const fit = (PAGE_MM - 1) / totalMm
-
-      let scale = 1
-      let plan = [all]
-      if (totalMm > PAGE_MM && fit >= MIN_PRINT_SCALE) {
-        scale = Math.floor(fit * 100) / 100
-      } else if (totalMm > PAGE_MM) {
-        // Room each sheet has for item lines: the first sheet also holds the
-        // cards; later sheets only the heading and the table's column titles.
-        // The closing part must fit under the lines on the last sheet.
-        const sheet = PAGE_MM - 2
-        const headGap = mm(box('.agr-cards').top - head.top) // heading and the room under it
-        const firstRoom = sheet - mm(thead.bottom - head.top)
-        const laterRoom = sheet - headGap - mm(thead.height)
-        const footMm = mm(paper.getBoundingClientRect().bottom - rules.bottom)
-        plan = []
-        let page = []
-        let room = firstRoom
-        rows.forEach((h, i) => {
-          if (h > room && page.length > 0) {
-            plan.push(page)
-            page = []
-            room = laterRoom
-          }
-          page.push(i)
-          room -= h
-        })
-        if (room < footMm) {
-          plan.push(page)
-          page = []
-        }
-        plan.push(page)
-      }
-      flushSync(() => setPrintPlan(plan))
-      paper.style.setProperty('--agr-page-height', `${PAGE_MM}mm`)
-      paper.style.setProperty('--agr-scale', String(scale))
-    }
-    const after = () => {
-      paperRef.current?.style.removeProperty('--agr-scale')
-      setPrintPlan(null)
-    }
+    const before = () => flushSync(() => {
+      setCustomizing(false)
+      setAdding(null)
+      setPrinting(true)
+    })
+    const after = () => setPrinting(false)
     window.addEventListener('beforeprint', before)
     window.addEventListener('afterprint', after)
     return () => {
@@ -495,12 +468,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           <fieldset disabled={!editing || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <AgreementPaper
             scope={scope}
-            readOnly={!editing}
+            readOnly={!editing || printing}
             equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
-            printPlan={printPlan}
+            printPlan={customizing ? null : printPlan}
+            printLayout={printing}
             header={header}
             onHeaderChange={setHeader}
             template={template}
@@ -525,6 +499,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             }}
           />
           </fieldset>
+          {active && ready && !customizing && <div className="agr-measure" aria-hidden="true" inert>
+            <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
+              machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout
+              header={header} template={template} values={values} items={items}
+              customizing={false} on={{}} />
+            <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
+              equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
+              machines={machines} kind={kind} paperRef={editMeasureRef}
+              header={header} template={template} values={values} items={items}
+              customizing={false} on={{}} />
+          </div>}
         </div>
       </section>
 
