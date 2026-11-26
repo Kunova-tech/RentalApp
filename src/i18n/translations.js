@@ -2,6 +2,9 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'date.all': 'All dates',
+    'process.unassignedCount': '{count} unassigned · {selected} selected',
+    'process.unassignedEmpty': 'No unassigned processes match the current filters',
     'process.noAgreements': 'No saved agreements linked to this process.',
     'agreement.notFound': 'Agreement not found.',
     'agreement.saveError': 'Unable to save agreement. Please retry.',
@@ -527,6 +530,9 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'date.all': '全部日期',
+    'process.unassignedCount': '{count} 个未安排 · 已选 {selected} 个',
+    'process.unassignedEmpty': '当前筛选条件下没有未安排的 Process',
     'process.noAgreements': '此 Process 尚未关联已保存的协议。',
     'agreement.notFound': '找不到这份协议。',
     'agreement.saveError': '无法保存协议，请重试。',

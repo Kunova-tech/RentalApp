@@ -3,32 +3,43 @@ import { useNavigate } from 'react-router'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import FilterPill from '../../components/FilterPill'
+import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
 import { ChevronLeftIcon, FileCheckIcon, UsersIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { customerApi } from '../../api/customerApi'
-import { processAgreementDrafts, sameAgreementCustomer, todayProcesses } from '../../utils/processAgreements'
+import { malaysiaDate, processAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
 const FILTER_KEYS = ['customerId']
 
-export default function TodayProcesses({ rows, columns, onBack, initialSelected = [], loading, loadError, onRetry }) {
+export default function TodayProcesses({ rows, agreementLinks, columns, onBack, initialSelected = [], loading, loadError, onRetry }) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [selected, setSelected] = useState(initialSelected)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const todaysRows = todayProcesses(rows)
-  const customerLabels = new Map(todaysRows.map((row) => [row.customerId, row.customerLabel || '—']))
+  const [period, setPeriod] = useState(() => ({ ...presetRange('all', malaysiaDate()), preset: 'all' }))
+  const availableRows = unassignedProcesses(rows, agreementLinks)
+  const filteredRows = availableRows.filter((row) => {
+    if (period.preset === 'all') return true
+    const day = malaysiaDate(row.createdAt)
+    return day && day >= period.from && day <= period.to
+  })
+  const customerLabels = new Map(filteredRows.map((row) => [row.customerId, row.customerLabel || '-']))
   const customerIds = [...customerLabels.keys()].sort((a, b) => customerLabels.get(a).localeCompare(customerLabels.get(b)))
-  const table = useTableState({ rows: todaysRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 } })
+  const table = useTableState({ rows: filteredRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 } })
   const customerFilter = table.filter('customerId', customerIds, (id) => customerLabels.get(id))
   const selectionTable = {
     ...table,
     search: (query) => { setError(''); table.search(query) },
-    clearFilters: () => { setError(''); table.clearFilters() },
+    filtering: table.filtering || period.preset !== 'all',
+    clearFilters: () => {
+      setError(''); setSelected([]); table.clearFilters()
+      setPeriod({ ...presetRange('all', malaysiaDate()), preset: 'all' })
+    },
   }
-  const chosen = todaysRows.filter((row) => selected.includes(row.id))
+  const chosen = availableRows.filter((row) => selected.includes(row.id))
   const anchor = chosen[0] || table.list[0]
   const selectableRows = table.list.filter((row) => sameAgreementCustomer(anchor, row))
   const validSelection = chosen.every((row) => sameAgreementCustomer(chosen[0], row))
@@ -66,10 +77,15 @@ export default function TodayProcesses({ rows, columns, onBack, initialSelected 
     {error && <p role="alert">{error}</p>}
     <TableCard table={selectionTable} label={t('process.agreementCreation')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
       search={{ placeholder: t('process.search'), label: t('process.search') }}
-      filters={<FilterPill icon={UsersIcon} label={t('process.customer')}
-        {...customerFilter} onChange={(ids) => { setError(''); customerFilter.onChange(ids) }} />}
-      count={(count) => t('process.todayCount', { count, selected: chosen.length })}
-      empty={{ icon: FileCheckIcon, title: t('process.todayEmpty') }} filterEmpty={{ title: t('process.todayEmpty') }}
+      filters={<>
+        <DateRangePicker value={period} max={malaysiaDate()} allowAll onChange={(next) => {
+          setPeriod(next); setSelected([]); setError(''); table.setPage(1)
+        }} />
+        <FilterPill icon={UsersIcon} label={t('process.customer')}
+          {...customerFilter} onChange={(ids) => { setError(''); customerFilter.onChange(ids) }} />
+      </>}
+      count={(count) => t('process.unassignedCount', { count, selected: chosen.length })}
+      empty={{ icon: FileCheckIcon, title: t('process.unassignedEmpty') }} filterEmpty={{ title: t('process.unassignedEmpty') }}
       toolbarActions={<div className="process-toolbar-actions">
         {chosen.length > 0 && <button type="button" className="link-btn" disabled={busy}
           onClick={() => { setSelected([]); setError('') }}>{t('process.clearSelection')}</button>}

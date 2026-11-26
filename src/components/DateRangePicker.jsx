@@ -24,6 +24,7 @@ export function presetRange(preset, today = dayKey(new Date())) {
   const y = t.getFullYear()
   const m = t.getMonth()
   switch (preset) {
+    case 'all': return { from: '', to: today }
     case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) }
     case 'thisWeek': return { from: monday(today), to: today }
     case 'lastWeek': return { from: addDays(monday(today), -7), to: addDays(monday(today), -1) }
@@ -41,7 +42,7 @@ export function presetRange(preset, today = dayKey(new Date())) {
 // value:    { from, to, preset } (preset is the quick choice used, if any)
 // onChange: (value) => void
 // max:      last day that can be picked (usually today)
-export default function DateRangePicker({ value, onChange, max }) {
+export default function DateRangePicker({ value, onChange, max, allowAll = false }) {
   const { t, lang } = useLanguage()
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const [open, setOpen] = useState(false)
@@ -137,14 +138,14 @@ export default function DateRangePicker({ value, onChange, max }) {
         onClick={() => (open ? close() : show())}>
         <CalendarIcon width={17} height={17} aria-hidden="true" />
         <span className="drp-trigger__label">{label}</span>
-        {value.preset && <span className="drp-trigger__range">{rangeText(value)}</span>}
+        {value.preset && value.preset !== 'all' && <span className="drp-trigger__range">{rangeText(value)}</span>}
         <ChevronDownIcon width={16} height={16} aria-hidden="true" />
       </button>
 
       {open && (
         <div className="drp-panel" ref={panelRef} role="dialog" aria-label={t('date.title')} onKeyDown={onPanelKeyDown}>
           <ul className="drp-presets" aria-label={t('date.quick')}>
-            {PRESETS.map((p) => (
+            {(allowAll ? ['all', ...PRESETS] : PRESETS).map((p) => (
               <li key={p}>
                 <button type="button" aria-pressed={value.preset === p} className={value.preset === p ? 'is-on' : ''}
                   onClick={() => pickPreset(p)}>

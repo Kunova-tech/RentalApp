@@ -98,14 +98,11 @@ export default function ProcessPage() {
     const controller = new AbortController()
     // StrictMode cleans up its initial development effect before this request starts.
     const timer = setTimeout(() => {
-      if (import.meta.env.DEV) {
-        setAgreementLinksError(false)
-        agreementApi.processLinks(controller.signal)
-          .then((links) => { if (!controller.signal.aborted) setAgreementLinks(links) })
-          .catch(() => { if (!controller.signal.aborted) setAgreementLinksError(true) })
-      }
-      processApi.list(controller.signal)
-        .then((rows) => { if (!controller.signal.aborted) setProcesses(rows) })
+      setAgreementLinksError(false)
+      Promise.all([processApi.list(controller.signal), agreementApi.processLinks(controller.signal)])
+        .then(([rows, links]) => {
+          if (!controller.signal.aborted) { setProcesses(rows); setAgreementLinks(links) }
+        })
         .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 0)
@@ -152,7 +149,7 @@ export default function ProcessPage() {
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
     ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
   ]
-  if (showToday) return <TodayProcesses rows={rows} columns={columns} initialSelected={state?.selectedProcessIds}
+  if (showToday) return <TodayProcesses rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
     loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
     onBack={() => setShowToday(false)} />
   return <>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { malaysiaDate, todayProcesses, processAgreementDrafts } from '../../src/utils/processAgreements.js'
+import { malaysiaDate, todayProcesses, unassignedProcesses, processAgreementDrafts } from '../../src/utils/processAgreements.js'
 
 const machine = { unitNo: 'UNIT-1', tesNo: 'TES-1', brand: 'Custom', model: 'Actual model', serialNo: 'SN-1', frpValue: 5000 }
 const process = { id: 'p1', machine, customerId: 'c1', customer: { name: 'Historical name' }, price: 0,
@@ -19,6 +19,19 @@ test('today uses creation time in Malaysia, including midnight boundaries, regar
     { ...process, id: 'tomorrow', createdAt: '2026-11-24T16:00:00Z' },
     { ...process, id: 'missing', createdAt: null },
   ], now).map((row) => row.id), ['p1', 'late-today'])
+})
+
+test('unassigned processes include older records and exclude saved agreements and returned records', () => {
+  const rows = [process,
+    { ...process, id: 'older', createdAt: '2025-01-01T00:00:00Z' },
+    { ...process, id: 'assigned' },
+    { ...process, id: 'returned', returnedAt: '2026-11-24T01:00:00Z' },
+  ]
+  assert.deepEqual(unassignedProcesses(rows, [
+    { processId: 'assigned', id: 'agreement-1', kind: 'rental' },
+    { processId: 'assigned', id: 'agreement-2', kind: 'return' },
+  ]).map((row) => row.id), ['p1', 'older'])
+  assert.deepEqual(unassignedProcesses(rows, []).map((row) => row.id), ['p1', 'older', 'assigned'])
 })
 
 test('agreement mapping uses real machines, full customer details, manual totals and no demo values', () => {

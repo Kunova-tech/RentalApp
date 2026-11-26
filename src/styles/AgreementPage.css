@@ -1593,8 +1593,8 @@
 }
 
 .agr-paper:not(.agr-paper--customizing) .agr-terms {
-  margin-top: 3mm;
-  font-size: 7.2pt;
+  margin: 1mm;
+  font-size: 6.2pt;
   line-height: 1.4;
 }
 

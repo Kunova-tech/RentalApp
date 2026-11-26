@@ -13,6 +13,11 @@ export function todayProcesses(processes, now = new Date()) {
   return processes.filter((process) => !process.returnedAt && malaysiaDate(process.createdAt) === today)
 }
 
+export function unassignedProcesses(processes, agreementLinks) {
+  const assigned = new Set(agreementLinks.map((link) => link.processId))
+  return processes.filter((process) => !process.returnedAt && !assigned.has(process.id))
+}
+
 export function sameAgreementCustomer(first, row) {
   return first.id === row.id || Boolean(first.customerId && first.customerId === row.customerId)
 }
