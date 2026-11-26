@@ -8,8 +8,10 @@ name: Deploy backend to EC2
     branches: [main]
     paths:
       - 'server/**'
-      - 'src/utils/**' # validation rules shared with the frontend
-      - 'src/constants/machineTypes.js'
+      - 'src/**' # shared rules and frontend components used by rendering tests
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.js'
       - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
 
@@ -59,7 +61,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      # Agreement rendering tests import React, React DOM and Vite from the root.
+      # These test dependencies stay on the runner; only server/ is packaged below.
+      - name: Install frontend test dependencies
+        run: npm ci --include=dev
 
       # mysql2 is plain JavaScript, so packages installed here also run on the server
       - name: Install packages
