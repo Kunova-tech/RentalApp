@@ -2,6 +2,9 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'process.returnAgreementCreation': 'Return Agreement',
+    'process.agreedCount': '{count} with rental agreements · {selected} selected',
+    'process.agreedEmpty': 'No processes with saved rental agreements match the current filters',
     'rentalPeriod.duration': 'Rental duration',
     'rentalPeriod.manual': 'Manual / no return date',
     'rentalPeriod.oneMonth': '1 month',
@@ -535,6 +538,9 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'process.returnAgreementCreation': '归还协议',
+    'process.agreedCount': '{count} 个已有租借协议 · 已选 {selected} 个',
+    'process.agreedEmpty': '当前筛选条件下没有已保存租借协议的 Process',
     'rentalPeriod.duration': '租期',
     'rentalPeriod.manual': '手动选择／无归还日期',
     'rentalPeriod.oneMonth': '1 个月',

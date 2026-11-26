@@ -529,9 +529,9 @@ function NewAgreementPage() {
   const navigate = useNavigate()
   const drafts = state?.processAgreementDrafts
   const goBack = () => navigate('/process', { state: drafts?.length ? {
-    showToday: true, selectedProcessIds: drafts.flatMap((draft) => draft.items.map((item) => item.id)),
+    agreementMode: state?.agreementMode || 'rental', selectedProcessIds: drafts.flatMap((draft) => draft.items.map((item) => item.id)),
   } : null })
-  const [tab, setTab] = useState('rental')
+  const [tab, setTab] = useState(state?.agreementKind === 'return' ? 'return' : 'rental')
   const switched = useRef(false)
 
   // After switching, the focus moves to the chosen tab in the contract now on screen
@@ -558,7 +558,8 @@ function SavedAgreementPage({ id }) {
   const [agreement, setAgreement] = useState(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const onBack = () => navigate('/process', { state: { viewingProcessId: state?.fromProcessId } })
+  const onBack = () => navigate('/process', { state: state?.agreementMode
+    ? { agreementMode: state.agreementMode } : { viewingProcessId: state?.fromProcessId } })
   useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(() => {

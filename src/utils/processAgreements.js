@@ -18,6 +18,13 @@ export function unassignedProcesses(processes, agreementLinks) {
   return processes.filter((process) => !process.returnedAt && !assigned.has(process.id))
 }
 
+// Return documents start from processes with a saved rental agreement.
+// Include returned processes too, so their return paperwork can still be prepared.
+export function agreedProcesses(processes, agreementLinks) {
+  const assigned = new Set(agreementLinks.filter((link) => link.kind === 'rental').map((link) => link.processId))
+  return processes.filter((process) => assigned.has(process.id))
+}
+
 export function sameAgreementCustomer(first, row) {
   return first.id === row.id || Boolean(first.customerId && first.customerId === row.customerId)
 }

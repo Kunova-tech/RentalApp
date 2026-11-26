@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import FilterPill from '../../components/FilterPill'
@@ -8,19 +8,20 @@ import { ChevronLeftIcon, FileCheckIcon, UsersIcon } from '../../components/icon
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { customerApi } from '../../api/customerApi'
-import { malaysiaDate, processAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
+import { agreedProcesses, malaysiaDate, processAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
 const FILTER_KEYS = ['customerId']
 
-export default function TodayProcesses({ rows, agreementLinks, columns, onBack, initialSelected = [], loading, loadError, onRetry }) {
+export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, columns, onBack, initialSelected = [], loading, loadError, onRetry }) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [selected, setSelected] = useState(initialSelected)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [period, setPeriod] = useState(() => ({ ...presetRange('all', malaysiaDate()), preset: 'all' }))
-  const availableRows = unassignedProcesses(rows, agreementLinks)
+  const isReturn = kind === 'return'
+  const availableRows = isReturn ? agreedProcesses(rows, agreementLinks) : unassignedProcesses(rows, agreementLinks)
   const filteredRows = availableRows.filter((row) => {
     if (period.preset === 'all') return true
     const day = malaysiaDate(row.createdAt)
@@ -60,7 +61,10 @@ export default function TodayProcesses({ rows, agreementLinks, columns, onBack, 
     setError('')
     try {
       const customers = chosen.some((row) => row.customerId) ? await customerApi.list() : []
-      navigate('/agreement', { state: { processAgreementDrafts: processAgreementDrafts(chosen, customers) } })
+      navigate('/agreement', { state: {
+        processAgreementDrafts: processAgreementDrafts(chosen, customers),
+        agreementKind: kind, agreementMode: kind,
+      } })
     } catch {
       setError(t('process.agreementError'))
     } finally { setBusy(false) }
@@ -75,7 +79,7 @@ export default function TodayProcesses({ rows, agreementLinks, columns, onBack, 
   }
   return <>
     {error && <p role="alert">{error}</p>}
-    <TableCard table={selectionTable} label={t('process.agreementCreation')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
+    <TableCard table={selectionTable} label={t(isReturn ? 'process.returnAgreementCreation' : 'process.agreementCreation')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
       search={{ placeholder: t('process.search'), label: t('process.search') }}
       filters={<>
         <DateRangePicker value={period} max={malaysiaDate()} allowAll onChange={(next) => {
@@ -84,8 +88,8 @@ export default function TodayProcesses({ rows, agreementLinks, columns, onBack, 
         <FilterPill icon={UsersIcon} label={t('process.customer')}
           {...customerFilter} onChange={(ids) => { setError(''); customerFilter.onChange(ids) }} />
       </>}
-      count={(count) => t('process.unassignedCount', { count, selected: chosen.length })}
-      empty={{ icon: FileCheckIcon, title: t('process.unassignedEmpty') }} filterEmpty={{ title: t('process.unassignedEmpty') }}
+      count={(count) => t(isReturn ? 'process.agreedCount' : 'process.unassignedCount', { count, selected: chosen.length })}
+      empty={{ icon: FileCheckIcon, title: t(isReturn ? 'process.agreedEmpty' : 'process.unassignedEmpty') }} filterEmpty={{ title: t(isReturn ? 'process.agreedEmpty' : 'process.unassignedEmpty') }}
       toolbarActions={<div className="process-toolbar-actions">
         {chosen.length > 0 && <button type="button" className="link-btn" disabled={busy}
           onClick={() => { setSelected([]); setError('') }}>{t('process.clearSelection')}</button>}
@@ -93,10 +97,17 @@ export default function TodayProcesses({ rows, agreementLinks, columns, onBack, 
           <ChevronLeftIcon width={18} height={18} />{t('agreement.back')}
         </button>
         <button type="button" className="btn btn--primary" disabled={!chosen.length || !validSelection || busy} onClick={openAgreement}>
-          <FileCheckIcon width={18} height={18} />{t(busy ? 'process.preparingAgreement' : 'nav.agreement')}
+          <FileCheckIcon width={18} height={18} />{t(busy ? 'process.preparingAgreement' : isReturn ? 'agreement.tab.return' : 'nav.agreement')}
         </button>
       </div>}>
-      <DataTable columns={[selectionColumn, ...columns.filter((column) => !['action', 'returnedAt'].includes(column.key))]}
+      <DataTable columns={[selectionColumn,
+        ...(isReturn ? [{ key: 'rentalAgreement', label: t('agreement.tab.rental'), render: (row) =>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px' }}>
+            {agreementLinks.filter((link) => link.processId === row.id && link.kind === 'rental').map((link) =>
+              <Link key={link.id} to={`/agreement?id=${link.id}`} state={{ agreementMode: kind }}
+                onClick={(event) => event.stopPropagation()}>{link.number}</Link>)}
+          </div> }] : []),
+        ...columns.filter((column) => !['action', ...(isReturn ? ['agreements'] : ['returnedAt'])].includes(column.key))]}
         onRowClick={toggleRow}
         rowClassName={(row) => [!busy && !differentCustomer(row) && 'process-row-selectable', selected.includes(row.id) && 'process-row-selected'].filter(Boolean).join(' ')}
         rows={table.rows} sort={table.sort} onSort={table.sortBy} />

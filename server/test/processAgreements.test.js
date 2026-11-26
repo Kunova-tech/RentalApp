@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { malaysiaDate, todayProcesses, unassignedProcesses, processAgreementDrafts } from '../../src/utils/processAgreements.js'
+import { agreedProcesses, malaysiaDate, todayProcesses, unassignedProcesses, processAgreementDrafts } from '../../src/utils/processAgreements.js'
 
 const machine = { unitNo: 'UNIT-1', tesNo: 'TES-1', brand: 'Custom', model: 'Actual model', serialNo: 'SN-1', frpValue: 5000 }
 const process = { id: 'p1', machine, customerId: 'c1', customer: { name: 'Historical name' }, price: 0,
@@ -32,6 +32,21 @@ test('unassigned processes include older records and exclude saved agreements an
     { processId: 'assigned', id: 'agreement-2', kind: 'return' },
   ]).map((row) => row.id), ['p1', 'older'])
   assert.deepEqual(unassignedProcesses(rows, []).map((row) => row.id), ['p1', 'older', 'assigned'])
+})
+
+test('return agreement selection includes each process with a saved rental, including returned processes', () => {
+  const returned = { ...process, id: 'returned', returnedAt: '2026-11-25T01:00:00Z' }
+  const rows = [process, returned, { ...process, id: 'unassigned' }, { ...process, id: 'return-only' }]
+  const links = [
+    { processId: process.id, kind: 'rental', id: 'rental-1' },
+    { processId: process.id, kind: 'rental', id: 'rental-2' },
+    { processId: returned.id, kind: 'rental', id: 'rental-1' },
+    { processId: returned.id, kind: 'return', id: 'return-1' },
+    { processId: 'return-only', kind: 'return', id: 'return-2' },
+  ]
+  assert.deepEqual(agreedProcesses(rows, links).map((row) => row.id), ['p1', 'returned'])
+  assert.deepEqual(agreedProcesses(rows, []), [])
+  assert.deepEqual(processAgreementDrafts(agreedProcesses(rows, links))[0].items.map((item) => item.process.id), ['p1', 'returned'])
 })
 
 test('agreement mapping uses real machines, full customer details, manual totals and no demo values', () => {

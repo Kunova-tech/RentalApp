@@ -20,6 +20,9 @@ function fixture(t) {
       created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number));
     CREATE TABLE agreement_defaults (kind TEXT PRIMARY KEY, configuration TEXT NOT NULL, updated_by TEXT NOT NULL);`)
+  sqlite.exec(`CREATE TABLE return_agreements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL, snapshot TEXT NOT NULL,
+    created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number))`)
   let queue = Promise.resolve()
   const db = {
     async execute(sql, params = []) {
@@ -55,7 +58,13 @@ function fixture(t) {
           'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
         )
         const statement = sqlite.prepare(query)
-        return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
+        try {
+          return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
+        } catch (error) {
+          // Match mysql2's duplicate-key code for the SQLite-backed fixture.
+          if (error.message.includes('UNIQUE constraint failed')) error.code = 'ER_DUP_ENTRY'
+          throw error
+        }
       },
       async commit() { sqlite.exec('COMMIT') },
       async rollback() { sqlite.exec('ROLLBACK') },
@@ -175,7 +184,8 @@ test('concurrent saves use consecutive numbers and repeated saves keep the origi
   const id = randomUUID()
   const retries = await Promise.all(Array.from({ length: 10 }, () => repository.save(id, 'return', autoSnapshot, 'employee', true)))
   assert.deepEqual([...new Set(retries.map((row) => row.number))], ['00021'])
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 21)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 20)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
   assert.equal(await createAgreementRepository(db).nextNumber(), '00022')
   await assert.rejects(repository.save(id, 'rental', autoSnapshot, 'employee', true), { status: 409 })
 })
@@ -228,7 +238,63 @@ test('agreement schema retains saved documents and removes obsolete helper table
   await initializeAgreementSchema({ async execute(sql) { queries.push(sql); return [[]] } })
   assert.match(queries[0], /CREATE TABLE IF NOT EXISTS agreement_defaults/)
   assert.match(queries[1], /CREATE TABLE IF NOT EXISTS agreements/)
-  assert.deepEqual(queries.slice(2), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+  assert.equal(queries[2], 'CREATE TABLE IF NOT EXISTS return_agreements LIKE agreements')
+  assert.equal(queries[3], "SELECT id FROM agreements WHERE kind = 'return' LIMIT 1")
+  assert.deepEqual(queries.slice(4), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+})
+
+test('return documents save and update only in their own table and retain process links', async (t) => {
+  const { repository, sqlite } = fixture(t)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  const snapshot = { ...autoSnapshot, items: [{ process: { id: 'process-1' } }] }
+  await repository.save(rentalId, 'rental', snapshot, 'owner')
+  await repository.save(returnId, 'return', snapshot, 'employee-1')
+  await repository.save(returnId, 'return', { ...snapshot, values: { no: 'RETURN-UPDATED' } }, 'employee-2')
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements WHERE id = ?').get(returnId).count, 0)
+  assert.deepEqual({ ...sqlite.prepare('SELECT kind, number, created_by, updated_by FROM return_agreements WHERE id = ?').get(returnId) },
+    { kind: 'return', number: 'RETURN-UPDATED', created_by: 'employee-1', updated_by: 'employee-2' })
+  assert.deepEqual((await repository.get(returnId)).snapshot.values, { no: 'RETURN-UPDATED' })
+  assert.deepEqual(new Set((await repository.forProcess('process-1')).map((row) => row.id)), new Set([rentalId, returnId]))
+  await assert.rejects(repository.save(randomUUID(), 'return', { ...snapshot, values: { no: 'RETURN-UPDATED' } }, 'employee'), { status: 409 })
+  assert.equal((await repository.get(rentalId)).number, '00001')
+})
+
+function migrationDatabase(db) {
+  return {
+    getConnection: () => db.getConnection(),
+    execute: (sql, params) => /^(CREATE TABLE|DROP TABLE)/.test(sql) ? Promise.resolve([[]]) : db.execute(sql, params),
+  }
+}
+
+test('legacy return documents move atomically with IDs, snapshots, audit fields and dates preserved; restart is a no-op', async (t) => {
+  const { repository, sqlite, db } = fixture(t)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  await repository.save(rentalId, 'rental', autoSnapshot, 'owner')
+  const snapshot = { ...autoSnapshot, items: [{ process: { id: 'process-1' } }] }
+  sqlite.prepare(`INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by, created_at, updated_at)
+    VALUES (?, 'return', '00002', ?, 'employee-1', 'employee-2', '2026-11-20 01:02:03', '2026-11-21 04:05:06')`).run(returnId, JSON.stringify(snapshot))
+  const before = { ...sqlite.prepare('SELECT * FROM agreements WHERE id = ?').get(returnId) }
+  await initializeAgreementSchema(migrationDatabase(db))
+  assert.deepEqual({ ...sqlite.prepare('SELECT * FROM return_agreements WHERE id = ?').get(returnId) }, before)
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM agreements WHERE kind = 'return'").get().count, 0)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
+  assert.deepEqual((await repository.get(returnId)).snapshot, snapshot)
+  assert.equal((await repository.forProcess('process-1'))[0].id, returnId)
+  await initializeAgreementSchema(migrationDatabase(db))
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+})
+
+test('a migration copy conflict preserves original return documents and existing destination data', async (t) => {
+  const { repository, sqlite, db } = fixture(t)
+  const id = randomUUID()
+  await repository.save(id, 'return', autoSnapshot, 'employee')
+  sqlite.prepare("INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by) VALUES (?, 'return', '00001', '{}', 'legacy', 'legacy')").run(id)
+  await assert.rejects(initializeAgreementSchema(migrationDatabase(db)))
+  assert.equal(sqlite.prepare('SELECT created_by FROM agreements WHERE id = ?').get(id).created_by, 'legacy')
+  assert.equal(sqlite.prepare('SELECT created_by FROM return_agreements WHERE id = ?').get(id).created_by, 'employee')
 })
 
 test('saved agreements round-trip all fields and snapshots; repeat saves update one record', async (t) => {
