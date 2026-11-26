@@ -2,6 +2,11 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'rentalPeriod.duration': 'Rental duration',
+    'rentalPeriod.manual': 'Manual / no return date',
+    'rentalPeriod.oneMonth': '1 month',
+    'rentalPeriod.months': '{count} months',
+    'rentalPeriod.hint': 'Choose the rental date first. A monthly period ends the day before the same date in the following month; you can also enter the return date manually.',
     'date.all': 'All dates',
     'process.unassignedCount': '{count} unassigned · {selected} selected',
     'process.unassignedEmpty': 'No unassigned processes match the current filters',
@@ -530,6 +535,11 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'rentalPeriod.duration': '租期',
+    'rentalPeriod.manual': '手动选择／无归还日期',
+    'rentalPeriod.oneMonth': '1 个月',
+    'rentalPeriod.months': '{count} 个月',
+    'rentalPeriod.hint': '先选择租借日期。按月计算至下个月对应日期的前一天，也可以手动填写归还日期。',
     'date.all': '全部日期',
     'process.unassignedCount': '{count} 个未安排 · 已选 {selected} 个',
     'process.unassignedEmpty': '当前筛选条件下没有未安排的 Process',

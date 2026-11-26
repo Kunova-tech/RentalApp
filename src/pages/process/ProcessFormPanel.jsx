@@ -10,7 +10,7 @@ import { displayNameOf } from '../../utils/customers'
 import { processApi } from '../../api/processApi'
 import { machineHasRentalConflict, processErrors } from '../../utils/processes'
 import MachineSummary from './MachineSummary'
-import ProcessDateField from './ProcessDateField'
+import RentalPeriodFields from '../../components/RentalPeriodFields'
 
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const { t } = useLanguage()
@@ -56,6 +56,15 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
     return machine?.status === 'disable' || ['rented_out', 'pending', 'broken'].includes(machine?.availability) || machineHasRentalConflict(machineId, values, rentals)
   }
   const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
+  const changePeriod = (period) => {
+    if (period.rentalDate !== values.rentalDate || period.endDate !== values.endDate) setLoading(true)
+    setValues((current) => {
+      const next = { ...current, ...period }
+      if (conflicts(next.machineId, next)) next.machineId = ''
+      return next
+    })
+    setFields({})
+  }
   const change = (key) => (event) => {
     const value = event.target.value
     if (key === 'machineId' && value && optionConflicts(value)) {
@@ -109,10 +118,8 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
         {error && <p role="alert">{error}</p>}
         {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="btn" onClick={() => { setLoading(true); setLoadError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>}
 
-        <div className="form-grid form-grid--2">
-          <ProcessDateField ref={firstField} id="process-rentalDate" label={t('process.rentalDate')} required min="1000-01-01" value={values.rentalDate} onChange={change('rentalDate')} disabled={busy} error={fields.rentalDate ? t(fields.rentalDate) : ''} />
-          <ProcessDateField id="process-endDate" label={t('process.endDate')} optional min={values.rentalDate || '1000-01-01'} value={values.endDate} onChange={change('endDate')} disabled={busy} error={fields.endDate ? t(fields.endDate) : ''} />
-        </div>
+        <RentalPeriodFields ref={firstField} idPrefix="process" rentalDate={values.rentalDate} endDate={values.endDate}
+          onChange={changePeriod} disabled={busy} errors={fields} />
         <FormField id="process-machineId" label={t('process.selectMachine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError) || !periodReady} error={fields.machineId ? t(fields.machineId) : ''}
           placeholder={machine ? `${machine.unitNo} / ${machine.tesNo} - ${machine.brand} ${machine.model}` : t('process.selectMachine')}>
           <option value="">{t(loading ? 'process.loadingMachines' : 'process.selectMachine')}</option>

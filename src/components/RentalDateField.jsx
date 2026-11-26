@@ -1,10 +1,10 @@
 import { forwardRef } from 'react'
-import FormField from '../../components/FormField'
-import { CalendarIcon } from '../../components/icons'
-import { validRentalDate } from '../../utils/processes'
-import { dateFromInput, dateInputValue } from '../../utils/dates'
+import FormField from './FormField'
+import { CalendarIcon } from './icons'
+import { validRentalDate } from '../utils/processes'
+import { dateFromInput, dateInputValue } from '../utils/dates'
 
-const ProcessDateField = forwardRef(function ProcessDateField({ value, onChange, min, max = '9999-12-31', className = '', ...props }, ref) {
+const RentalDateField = forwardRef(function RentalDateField({ value, onChange, min, max = '9999-12-31', className = '', ...props }, ref) {
   return <FormField {...props} className={`process-date-field ${className}`} ref={ref} type="text" placeholder="dd/mm/yyyy" inputMode="numeric" maxLength={10}
     value={dateInputValue(value)} onChange={(event) => {
       const date = dateFromInput(event.target.value)
@@ -16,4 +16,4 @@ const ProcessDateField = forwardRef(function ProcessDateField({ value, onChange,
     </span>} />
 })
 
-export default ProcessDateField
+export default RentalDateField
