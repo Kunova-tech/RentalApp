@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../../components/icons'
 import {
-  defaultTitle,
   findMachine,
   formatMoney,
   machineTypeName,
@@ -390,7 +389,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
       <td className="agr-items__no">{index + 1}</td>
       <td>
         <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
-          {equipmentLocked ? <span>{item.unit}</span> : <input
+          {m ? <span>{machineTypeName(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
             autoComplete="off"
             className="agr-unit__input"
             list={`${pre}-units`}
@@ -402,24 +401,14 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
         </div>
-        {m && <PrintValue value={item.unit} className="agr-print--unit" />}
+        {m && <PrintValue value={machineTypeName(m.type)} className="agr-print--unit" />}
         {m ? (
           <>
-            {equipmentLocked ? <span className="agr-desc">{item.title || defaultTitle(m)}</span> : <input
-              autoComplete="off"
-              className="agr-desc"
-              aria-label={t('agreement.description', { n: index + 1 })}
-              value={item.title || defaultTitle(m)}
-              onChange={(e) => onItem(item.id, 'title', e.target.value)}
-            />}
-            <PrintValue value={item.title || defaultTitle(m)} className="agr-print--title" />
-            <p className="agr-desc-meta">
-              Model {m.model} · Serial {m.serialNo || '—'} · Unit {m.unitNo}
-            </p>
-            {item.process && <div className="agr-desc-meta">
-              <div>TES {m.tesNo || '-'} · Engine {m.engineNo || '-'}</div>
-              <div>Rental: {formatDate(item.process.rentalDate)} - Return: {formatDate(item.process.endDate) || '-'}</div>
-            </div>}
+            <div className="agr-desc-meta agr-machine-details">
+              <span>Model</span><span>: </span><span>{m.model}</span>
+              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
+              <span>Unit No.</span><span>: </span><span>{m.unitNo}</span>
+            </div>
           </>
         ) : (
           item.unit && (

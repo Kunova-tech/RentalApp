@@ -704,6 +704,16 @@
   margin: 2px 0 0;
 }
 
+.agr-paper .agr-machine-details {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  column-gap: 0.35em;
+}
+
+.agr-machine-details > span:nth-child(3n) {
+  overflow-wrap: anywhere;
+}
+
 .agr-remove {
   display: inline-flex;
   align-items: center;

@@ -8,7 +8,8 @@ import { ChevronLeftIcon, FileCheckIcon, UsersIcon } from '../../components/icon
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { customerApi } from '../../api/customerApi'
-import { agreedProcesses, malaysiaDate, processAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
+import { agreementApi } from '../../api/agreementApi'
+import { agreedProcesses, malaysiaDate, processAgreementDrafts, returnAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
 const FILTER_KEYS = ['customerId']
@@ -60,9 +61,18 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     setBusy(true)
     setError('')
     try {
-      const customers = chosen.some((row) => row.customerId) ? await customerApi.list() : []
+      let drafts
+      if (isReturn) {
+        const ids = [...new Set(chosen.map((row) => agreementLinks.find((link) => link.processId === row.id && link.kind === 'rental')?.id))]
+        if (ids.some((id) => !id)) throw new Error('Missing rental agreement.')
+        const agreements = await Promise.all(ids.map((id) => agreementApi.get(id)))
+        drafts = returnAgreementDrafts(chosen, agreements)
+      } else {
+        const customers = chosen.some((row) => row.customerId) ? await customerApi.list() : []
+        drafts = processAgreementDrafts(chosen, customers)
+      }
       navigate('/agreement', { state: {
-        processAgreementDrafts: processAgreementDrafts(chosen, customers),
+        processAgreementDrafts: drafts,
         agreementKind: kind, agreementMode: kind,
       } })
     } catch {

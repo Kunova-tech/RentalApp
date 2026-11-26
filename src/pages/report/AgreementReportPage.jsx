@@ -67,7 +67,7 @@ export default function AgreementReportPage() {
     day: row.createdAt ? dayKey(new Date(row.createdAt)) : '',
   })).filter((row) => row.day >= from && row.day <= to)
   const employees = [...new Set(rows.map((row) => row.employeeLabel).filter(Boolean))].sort()
-  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['kind', 'employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
+  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['kind', 'employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: -1 } })
 
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const dayText = formatDate

@@ -18,15 +18,38 @@ export function unassignedProcesses(processes, agreementLinks) {
   return processes.filter((process) => !process.returnedAt && !assigned.has(process.id))
 }
 
-// Return documents start from processes with a saved rental agreement.
-// Include returned processes too, so their return paperwork can still be prepared.
+// Only confirmed returns with a rental agreement and no return document are eligible.
 export function agreedProcesses(processes, agreementLinks) {
   const assigned = new Set(agreementLinks.filter((link) => link.kind === 'rental').map((link) => link.processId))
-  return processes.filter((process) => assigned.has(process.id))
+  const documented = new Set(agreementLinks.filter((link) => link.kind === 'return').map((link) => link.processId))
+  return processes.filter((process) => process.returnedAt && assigned.has(process.id) && !documented.has(process.id))
 }
 
 export function sameAgreementCustomer(first, row) {
   return first.id === row.id || Boolean(first.customerId && first.customerId === row.customerId)
+}
+
+export function returnAgreementDrafts(processes, agreements, now = new Date()) {
+  const drafts = processAgreementDrafts(processes, [], now)
+  if (!drafts.length) return drafts
+  const sources = processes.map((process) => {
+    const agreement = agreements.find((agreement) => agreement?.kind === 'rental' &&
+      agreement.snapshot.items.some((item) => item.process?.id === process.id))
+    const item = agreement?.snapshot.items.find((item) => item.process?.id === process.id)
+    if (!item) throw new Error('The saved rental agreement could not be loaded.')
+    const machine = agreement.snapshot.machines.find((machine) => machine.unitNo === item.unit) || item.process.machine
+    return { agreement, item: { ...structuredClone(item), id: process.id, process: structuredClone(process) }, machine }
+  })
+  const snapshots = sources.map(({ agreement }) => agreement.snapshot)
+  const values = Object.fromEntries([...new Set(snapshots.flatMap((snapshot) => Object.keys(snapshot.values)))].map((key) => {
+    const value = snapshots[0].values[key] ?? ''
+    return [key, snapshots.every((snapshot) => (snapshot.values[key] ?? '') === value) ? value : '']
+  }))
+  return [{ ...drafts[0],
+    values: { ...values, no: '', date: malaysiaDate(now) },
+    items: sources.map(({ item }) => item),
+    machines: sources.map(({ machine }) => structuredClone(machine)),
+  }]
 }
 
 // All selected processes become machine lines in a single agreement.
@@ -49,7 +72,7 @@ export function processAgreementDrafts(processes, customers = [], now = new Date
         no: '', date: malaysiaDate(now), acNo: '',
         customer: customer.company || customer.name || '', hirerRegNo: customer.companyNo || '',
         address: customer.companyLocation || customer.location || '',
-        pic: '', telNo: '',
+        pic: customer.rep || '', telNo: customer.repPhone || '',
         deliveryDate: rentalDate, hireFrom: rentalDate, hireTo: endDate,
         signOwnerTitle: 'Authorised Signatory',
       },
