@@ -6,6 +6,8 @@ import test from 'node:test'
 import { createApp } from '../src/app.js'
 import { createAgreementRepository } from '../src/repositories/agreementRepository.js'
 import { initializeAgreementSchema } from '../src/database/agreementSchema.js'
+import { initializeAgreementReportSchema } from '../src/database/agreementReportSchema.js'
+import { createAgreementReportRepository } from '../src/repositories/agreementReportRepository.js'
 
 function fixture(t) {
   const sqlite = new DatabaseSync(':memory:')
@@ -20,6 +22,12 @@ function fixture(t) {
       created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number));
     CREATE TABLE agreement_defaults (kind TEXT PRIMARY KEY, configuration TEXT NOT NULL, updated_by TEXT NOT NULL);`)
+  sqlite.exec(`CREATE TABLE return_agreements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL, snapshot TEXT NOT NULL,
+    created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number))`)
+  sqlite.exec(`CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL,
+    snapshot TEXT NOT NULL, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT, deleted_by TEXT)`)
   let queue = Promise.resolve()
   const db = {
     async execute(sql, params = []) {
@@ -50,12 +58,18 @@ function fixture(t) {
           unlock = null
           return [[{ released: 1 }]]
         }
-        const query = sql.replaceAll(' FOR UPDATE', '').replace(
+        const query = sql.replaceAll(' FOR UPDATE', '').replaceAll('CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP').replace(
           'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
           'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
         )
         const statement = sqlite.prepare(query)
-        return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
+        try {
+          return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
+        } catch (error) {
+          // Match mysql2's duplicate-key code for the SQLite-backed fixture.
+          if (error.message.includes('UNIQUE constraint failed')) error.code = 'ER_DUP_ENTRY'
+          throw error
+        }
       },
       async commit() { sqlite.exec('COMMIT') },
       async rollback() { sqlite.exec('ROLLBACK') },
@@ -175,7 +189,8 @@ test('concurrent saves use consecutive numbers and repeated saves keep the origi
   const id = randomUUID()
   const retries = await Promise.all(Array.from({ length: 10 }, () => repository.save(id, 'return', autoSnapshot, 'employee', true)))
   assert.deepEqual([...new Set(retries.map((row) => row.number))], ['00021'])
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 21)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 20)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
   assert.equal(await createAgreementRepository(db).nextNumber(), '00022')
   await assert.rejects(repository.save(id, 'rental', autoSnapshot, 'employee', true), { status: 409 })
 })
@@ -228,7 +243,63 @@ test('agreement schema retains saved documents and removes obsolete helper table
   await initializeAgreementSchema({ async execute(sql) { queries.push(sql); return [[]] } })
   assert.match(queries[0], /CREATE TABLE IF NOT EXISTS agreement_defaults/)
   assert.match(queries[1], /CREATE TABLE IF NOT EXISTS agreements/)
-  assert.deepEqual(queries.slice(2), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+  assert.equal(queries[2], 'CREATE TABLE IF NOT EXISTS return_agreements LIKE agreements')
+  assert.equal(queries[3], "SELECT id FROM agreements WHERE kind = 'return' LIMIT 1")
+  assert.deepEqual(queries.slice(4), ['DROP TABLE IF EXISTS agreement_numbers', 'DROP TABLE IF EXISTS agreement_counter'])
+})
+
+test('return documents save and update only in their own table and retain process links', async (t) => {
+  const { repository, sqlite } = fixture(t)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  const snapshot = { ...autoSnapshot, items: [{ process: { id: 'process-1' } }] }
+  await repository.save(rentalId, 'rental', snapshot, 'owner')
+  await repository.save(returnId, 'return', snapshot, 'employee-1')
+  await repository.save(returnId, 'return', { ...snapshot, values: { no: 'RETURN-UPDATED' } }, 'employee-2')
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements WHERE id = ?').get(returnId).count, 0)
+  assert.deepEqual({ ...sqlite.prepare('SELECT kind, number, created_by, updated_by FROM return_agreements WHERE id = ?').get(returnId) },
+    { kind: 'return', number: 'RETURN-UPDATED', created_by: 'employee-1', updated_by: 'employee-2' })
+  assert.deepEqual((await repository.get(returnId)).snapshot.values, { no: 'RETURN-UPDATED' })
+  assert.deepEqual(new Set((await repository.forProcess('process-1')).map((row) => row.id)), new Set([rentalId, returnId]))
+  await assert.rejects(repository.save(randomUUID(), 'return', { ...snapshot, values: { no: 'RETURN-UPDATED' } }, 'employee'), { status: 409 })
+  assert.equal((await repository.get(rentalId)).number, '00001')
+})
+
+function migrationDatabase(db) {
+  return {
+    getConnection: () => db.getConnection(),
+    execute: (sql, params) => /^(CREATE TABLE|DROP TABLE)/.test(sql) ? Promise.resolve([[]]) : db.execute(sql, params),
+  }
+}
+
+test('legacy return documents move atomically with IDs, snapshots, audit fields and dates preserved; restart is a no-op', async (t) => {
+  const { repository, sqlite, db } = fixture(t)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  await repository.save(rentalId, 'rental', autoSnapshot, 'owner')
+  const snapshot = { ...autoSnapshot, items: [{ process: { id: 'process-1' } }] }
+  sqlite.prepare(`INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by, created_at, updated_at)
+    VALUES (?, 'return', '00002', ?, 'employee-1', 'employee-2', '2026-11-20 01:02:03', '2026-11-21 04:05:06')`).run(returnId, JSON.stringify(snapshot))
+  const before = { ...sqlite.prepare('SELECT * FROM agreements WHERE id = ?').get(returnId) }
+  await initializeAgreementSchema(migrationDatabase(db))
+  assert.deepEqual({ ...sqlite.prepare('SELECT * FROM return_agreements WHERE id = ?').get(returnId) }, before)
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM agreements WHERE kind = 'return'").get().count, 0)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
+  assert.deepEqual((await repository.get(returnId)).snapshot, snapshot)
+  assert.equal((await repository.forProcess('process-1'))[0].id, returnId)
+  await initializeAgreementSchema(migrationDatabase(db))
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+})
+
+test('a migration copy conflict preserves original return documents and existing destination data', async (t) => {
+  const { repository, sqlite, db } = fixture(t)
+  const id = randomUUID()
+  await repository.save(id, 'return', autoSnapshot, 'employee')
+  sqlite.prepare("INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by) VALUES (?, 'return', '00001', '{}', 'legacy', 'legacy')").run(id)
+  await assert.rejects(initializeAgreementSchema(migrationDatabase(db)))
+  assert.equal(sqlite.prepare('SELECT created_by FROM agreements WHERE id = ?').get(id).created_by, 'legacy')
+  assert.equal(sqlite.prepare('SELECT created_by FROM return_agreements WHERE id = ?').get(id).created_by, 'employee')
 })
 
 test('saved agreements round-trip all fields and snapshots; repeat saves update one record', async (t) => {
@@ -340,6 +411,110 @@ test('process agreement links include every saved rental and return, follow upda
   assert.deepEqual(links.filter((row) => row.processId === otherId), [
     { processId: otherId, id: rentalId, kind: 'rental', number: 'RENAMED' },
   ])
+})
+
+test('agreement reports persist both kinds, real totals and units, and the original creator across edits', async (t) => {
+  const { db, repository } = fixture(t)
+  const reports = createAgreementReportRepository(db)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  const snapshot = { values: { no: '00001', customer: 'Real Company', hireFrom: '2026-11-20', hireTo: '2026-12-19' },
+    items: [{ unit: 'UNIT-1' }, { unit: 'UNIT-2' }, { unit: 'UNIT-1' }], totals: { total: 0 } }
+  await repository.save(rentalId, 'rental', snapshot, 'employee-1', false, false, { name: 'Creator' })
+  await repository.save(returnId, 'return', { ...snapshot, totals: {} }, 'employee-1', false, false, { name: 'Creator' })
+  await repository.save(rentalId, 'rental', { ...snapshot, values: { ...snapshot.values, customer: 'Updated Company' } }, 'employee-2', false, false, { name: 'Editor' })
+  const rows = await createAgreementReportRepository(db).list()
+  assert.equal(rows.length, 2)
+  const rental = rows.find((row) => row.id === rentalId)
+  assert.deepEqual(rental.createdBy, { id: 'employee-1', name: 'Creator' })
+  assert.equal(rental.customer, 'Updated Company')
+  assert.equal(rental.hireFrom, '2026-11-20')
+  assert.equal(rental.hireTo, '2026-12-19')
+  assert.deepEqual(rental.units, ['UNIT-1', 'UNIT-2'])
+  assert.equal(rental.total, 0)
+  assert.equal(rows.find((row) => row.id === returnId).total, null)
+  assert.equal((await reports.list()).length, 2)
+})
+
+test('agreement report deletion removes the correct source and keeps its first authenticated audit after reload', async (t) => {
+  const { db, repository, sqlite } = fixture(t)
+  const reports = createAgreementReportRepository(db)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  await repository.save(rentalId, 'rental', autoSnapshot, 'creator')
+  await repository.save(returnId, 'return', autoSnapshot, 'creator')
+  const deleted = await reports.remove(returnId, { id: 'employee-1', name: 'Actual employee' })
+  assert.ok(deleted.deletedAt)
+  assert.deepEqual(deleted.deletedBy, { id: 'employee-1', name: 'Actual employee' })
+  assert.equal(await repository.get(returnId), null)
+  assert.ok(await repository.get(rentalId))
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 0)
+  const repeated = await reports.remove(returnId, { id: 'employee-2', name: 'Later employee' })
+  assert.deepEqual(repeated, deleted)
+  assert.deepEqual((await createAgreementReportRepository(db).list()).find((row) => row.id === returnId), deleted)
+  await assert.rejects(repository.save(returnId, 'return', autoSnapshot, 'employee-2'), { status: 409 })
+  await reports.remove(rentalId, { id: 'employee-1', name: 'Actual employee' })
+  assert.equal(await repository.get(rentalId), null)
+  assert.equal((await reports.list()).length, 2)
+})
+
+test('agreement and report mutations roll back together on report failures', async (t) => {
+  const { db, sqlite, repository } = fixture(t)
+  sqlite.exec("CREATE TRIGGER fail_report BEFORE INSERT ON agreement_reports BEGIN SELECT RAISE(ABORT, 'report failure'); END")
+  const id = randomUUID()
+  await assert.rejects(repository.save(id, 'return', autoSnapshot, 'employee'))
+  assert.equal(await repository.get(id), null)
+  sqlite.exec('DROP TRIGGER fail_report')
+  await repository.save(id, 'return', autoSnapshot, 'employee')
+  sqlite.exec("CREATE TRIGGER fail_report BEFORE UPDATE ON agreement_reports BEGIN SELECT RAISE(ABORT, 'report failure'); END")
+  await assert.rejects(createAgreementReportRepository(db).remove(id, { id: 'employee', name: 'Employee' }))
+  assert.ok(await repository.get(id))
+  assert.equal((await createAgreementReportRepository(db).list())[0].deletedAt, null)
+})
+
+test('agreement report startup backfills historical rental and return data once with employee names', async (t) => {
+  const { sqlite, db } = fixture(t)
+  sqlite.exec("CREATE TABLE employees (id TEXT PRIMARY KEY, name TEXT); INSERT INTO employees VALUES ('employee', 'Real creator')")
+  for (const [table, kind] of [['agreements', 'rental'], ['return_agreements', 'return']]) {
+    sqlite.prepare(`INSERT INTO ${table} (id, kind, number, snapshot, created_by, updated_by, created_at)
+      VALUES (?, ?, 'OLD-001', ?, 'employee', 'employee', '2026-11-20 01:02:03')`).run(randomUUID(), kind, JSON.stringify(autoSnapshot))
+  }
+  await initializeAgreementReportSchema(migrationDatabase(db))
+  const before = await createAgreementReportRepository(db).list()
+  assert.equal(before.length, 2)
+  assert.deepEqual(new Set(before.map((row) => row.kind)), new Set(['rental', 'return']))
+  assert.ok(before.every((row) => row.createdBy.name === 'Real creator' && row.createdAt === '2026-11-20 01:02:03'))
+  await initializeAgreementReportSchema(migrationDatabase(db))
+  assert.deepEqual(await createAgreementReportRepository(db).list(), before)
+})
+
+test('agreement report endpoints authenticate and validate, and ignore client-supplied deletion actors', async (t) => {
+  const { db, repository } = fixture(t)
+  const id = randomUUID()
+  await repository.save(id, 'rental', autoSnapshot, 'creator')
+  let authenticated = true
+  const app = createApp(db, { authenticate: async () => {
+    if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
+    return { id: 'real-user', name: 'Real Employee' }
+  } })
+  const request = (path, method = 'GET', body) => new Promise((resolve) => {
+    const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
+    Object.assign(req, { url: path, method, headers: { 'content-type': 'application/json' } })
+    let status
+    app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
+  })
+  const path = `/api/agreement-reports/${id}`
+  assert.equal((await request('/api/agreement-reports')).body.data.length, 1)
+  assert.equal((await request('/api/agreement-reports', 'POST')).status, 405)
+  assert.equal((await request('/api/agreement-reports/invalid', 'DELETE')).status, 400)
+  assert.equal((await request(`/api/agreement-reports/${randomUUID()}`, 'DELETE')).status, 404)
+  assert.equal((await request(path, 'PUT')).status, 405)
+  const result = await request(path, 'DELETE', { deletedBy: { name: 'Forged actor' } })
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body.data.deletedBy, { id: 'real-user', name: 'Real Employee' })
+  authenticated = false
+  assert.equal((await request('/api/agreement-reports')).status, 401)
+  assert.equal((await request(path, 'DELETE')).status, 401)
 })
 
 test('process agreement endpoint validates IDs and requires authentication', async (t) => {

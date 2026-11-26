@@ -160,17 +160,6 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
         )}
 
         <section className="form-section" aria-labelledby="section-company">
-          <div className="form-section__head">
-            <span className="form-section__icon form-section__icon--teal" aria-hidden="true">
-              <BuildingIcon width={20} height={20} />
-            </span>
-            <div>
-              <h3 className="form-section__title" id="section-company">
-                {t('addCustomer.section.company')}
-              </h3>
-              <p className="form-section__note">{t('addCustomer.section.companyNote')}</p>
-            </div>
-          </div>
           <div className="form-grid">
             <FormField
               ref={firstFieldRef}

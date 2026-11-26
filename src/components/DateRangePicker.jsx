@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLanguage } from '../contexts/LanguageContext'
 import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons'
 import '../styles/DateRangePicker.css'
@@ -24,6 +25,7 @@ export function presetRange(preset, today = dayKey(new Date())) {
   const y = t.getFullYear()
   const m = t.getMonth()
   switch (preset) {
+    case 'all': return { from: '', to: today }
     case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) }
     case 'thisWeek': return { from: monday(today), to: today }
     case 'lastWeek': return { from: addDays(monday(today), -7), to: addDays(monday(today), -1) }
@@ -41,13 +43,14 @@ export function presetRange(preset, today = dayKey(new Date())) {
 // value:    { from, to, preset } (preset is the quick choice used, if any)
 // onChange: (value) => void
 // max:      last day that can be picked (usually today)
-export default function DateRangePicker({ value, onChange, max }) {
+export default function DateRangePicker({ value, onChange, min, max, allowAll = false, single = false, rangeSelection = false, shortcuts, disabled = false, label: triggerLabel }) {
   const { t, lang } = useLanguage()
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
   const [hover, setHover] = useState('')
   const [month, setMonth] = useState(() => value.to.slice(0, 7))
+  const [position, setPosition] = useState(null)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
   const panelRef = useRef(null)
@@ -57,6 +60,14 @@ export default function DateRangePicker({ value, onChange, max }) {
   const label = value.preset ? t(`date.${value.preset}`) : rangeText(value)
 
   const show = () => {
+    if (single) {
+      const rect = buttonRef.current.getBoundingClientRect()
+      const width = Math.min(shortcuts ? 464 : 312, window.innerWidth - 16)
+      const below = window.innerHeight - rect.bottom
+      setPosition({ position: 'fixed', width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+        top: below >= 370 ? rect.bottom + 6 : Math.max(8, rect.top - 370), right: 'auto', bottom: 'auto', zIndex: 1000,
+        maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' })
+    }
     setDraft(value)
     setMonth(value.to.slice(0, 7))
     setHover('')
@@ -69,13 +80,34 @@ export default function DateRangePicker({ value, onChange, max }) {
 
   useEffect(() => {
     if (!open) return
-    panelRef.current?.querySelector('.drp-day[tabindex="0"]')?.focus()
+    panelRef.current?.querySelector('.drp-day[tabindex="0"]')?.focus({ preventScroll: true })
     const onDown = (e) => {
-      if (!rootRef.current?.contains(e.target)) setOpen(false)
+      if (!rootRef.current?.contains(e.target) && !panelRef.current?.contains(e.target)) setOpen(false)
     }
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+    const onMove = (event) => {
+      if (!single || panelRef.current?.contains(event.target)) return
+      const rect = buttonRef.current?.getBoundingClientRect()
+      if (!rect) return
+      // Keep an unfinished range open even if focusing a day scrolls the form.
+      setPosition((current) => {
+        if (!current) return current
+        const width = Math.min(current.width, window.innerWidth - 16)
+        const height = panelRef.current?.getBoundingClientRect().height || 370
+        return { ...current, width,
+          left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+          top: window.innerHeight - rect.bottom >= height + 6
+            ? rect.bottom + 6 : Math.max(8, rect.top - height - 6) }
+      })
+    }
+    window.addEventListener('resize', onMove)
+    window.addEventListener('scroll', onMove, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('resize', onMove)
+      window.removeEventListener('scroll', onMove, true)
+    }
+  }, [open, single])
 
   // A quick choice applies straight away
   const pickPreset = (preset) => {
@@ -85,7 +117,13 @@ export default function DateRangePicker({ value, onChange, max }) {
 
   // First click starts the range, second click ends it and applies (the same day again = that one day)
   const pickDay = (key) => {
+    if (single && !rangeSelection) {
+      onChange({ from: key, to: key })
+      close()
+      return
+    }
     if (!draft.picking) {
+      setHover('')
       setDraft({ from: key, to: key, picking: true })
       return
     }
@@ -105,6 +143,7 @@ export default function DateRangePicker({ value, onChange, max }) {
   const monthTitle = first.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
   const shiftMonth = (n) => setMonth(dayKey(new Date(yy, mm - 1 + n, 1)).slice(0, 7))
   const canNext = !max || dayKey(new Date(yy, mm, 1)) <= max
+  const canPrev = !min || dayKey(new Date(yy, mm - 1, 0)) >= min
   // The one day in the grid reached with Tab (arrow keys move from there)
   const inMonth = (key) => key && key.slice(0, 7) === month
   const focusDay = inMonth(draft.to) ? draft.to : inMonth(max) ? max : cells[lead]
@@ -112,7 +151,7 @@ export default function DateRangePicker({ value, onChange, max }) {
   // While the second day of a range is being chosen, the hovered day previews the end
   const end = draft.picking && hover ? hover : draft.to
   const lo = draft.picking && hover && hover < draft.from ? hover : draft.from
-  const hi = draft.picking && hover && hover < draft.from ? draft.from : end
+  const hi = single && !rangeSelection ? draft.from : draft.picking && hover && hover < draft.from ? draft.from : end
 
   const onPanelKeyDown = (e) => {
     if (e.key === 'Escape') {
@@ -126,25 +165,15 @@ export default function DateRangePicker({ value, onChange, max }) {
     if (!day || !step) return
     e.preventDefault()
     const next = addDays(day, step)
-    if (max && next > max) return
+    if ((max && next > max) || (min && next < min)) return
     if (next.slice(0, 7) !== month) setMonth(next.slice(0, 7))
-    requestAnimationFrame(() => panelRef.current?.querySelector(`[data-day="${next}"]`)?.focus())
+    requestAnimationFrame(() => panelRef.current?.querySelector(`[data-day="${next}"]`)?.focus({ preventScroll: true }))
   }
 
-  return (
-    <div className={`drp${open ? ' drp--open' : ''}`} ref={rootRef}>
-      <button ref={buttonRef} type="button" className="drp-trigger" aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => (open ? close() : show())}>
-        <CalendarIcon width={17} height={17} aria-hidden="true" />
-        <span className="drp-trigger__label">{label}</span>
-        {value.preset && <span className="drp-trigger__range">{rangeText(value)}</span>}
-        <ChevronDownIcon width={16} height={16} aria-hidden="true" />
-      </button>
-
-      {open && (
-        <div className="drp-panel" ref={panelRef} role="dialog" aria-label={t('date.title')} onKeyDown={onPanelKeyDown}>
-          <ul className="drp-presets" aria-label={t('date.quick')}>
-            {PRESETS.map((p) => (
+  const panel = open && (
+        <div className="drp-panel" style={single ? position : undefined} ref={panelRef} role="dialog" aria-label={triggerLabel || t('date.title')} onKeyDown={onPanelKeyDown}>
+          {!single && <ul className="drp-presets" aria-label={t('date.quick')}>
+            {(allowAll ? ['all', ...PRESETS] : PRESETS).map((p) => (
               <li key={p}>
                 <button type="button" aria-pressed={value.preset === p} className={value.preset === p ? 'is-on' : ''}
                   onClick={() => pickPreset(p)}>
@@ -152,11 +181,20 @@ export default function DateRangePicker({ value, onChange, max }) {
                 </button>
               </li>
             ))}
-          </ul>
+          </ul>}
 
-          <div className="drp-main">
+          {shortcuts && <div className="drp-duration">
+            <div className="drp-duration__title">{shortcuts.label}</div>
+            <ul className="drp-presets" aria-label={shortcuts.label}>
+              {shortcuts.options.map((option) => <li key={option.value}>
+                <button type="button" disabled={shortcuts.isDisabled(draft.from, option.value)}
+                  onClick={() => { shortcuts.onSelect(draft.from, option.value); close() }}>{option.label}</button>
+              </li>)}
+            </ul>
+          </div>}
+          <div className="drp-main" style={single ? { width: shortcuts ? undefined : '100%', boxSizing: 'border-box', minWidth: 0 } : undefined}>
             <div className="drp-month">
-              <button type="button" className="drp-nav" aria-label={t('date.prevMonth')} onClick={() => shiftMonth(-1)}>
+              <button type="button" className="drp-nav" aria-label={t('date.prevMonth')} disabled={!canPrev} onClick={() => shiftMonth(-1)}>
                 <ChevronLeftIcon width={18} height={18} />
               </button>
               <span className="drp-month__title" aria-live="polite">{monthTitle}</span>
@@ -169,7 +207,7 @@ export default function DateRangePicker({ value, onChange, max }) {
               {weekdays.map((w) => <span key={w} className="drp-weekday" aria-hidden="true">{w}</span>)}
               {cells.map((key, i) => {
                 if (!key) return <span key={`x${i}`} />
-                const disabled = Boolean(max && key > max)
+                const disabled = Boolean((max && key > max) || (min && key < min))
                 const start = key === lo
                 const stop = key === hi
                 const inside = key > lo && key < hi
@@ -190,7 +228,21 @@ export default function DateRangePicker({ value, onChange, max }) {
             <span className="visually-hidden" aria-live="polite">{draft.picking ? t('date.pickEnd') : ''}</span>
           </div>
         </div>
-      )}
+      )
+
+  return (
+    <div className={single ? 'calendar-picker' : `drp${open ? ' drp--open' : ''}`} ref={rootRef}>
+      <button ref={buttonRef} type="button" className={single ? 'calendar-picker__trigger' : 'drp-trigger'} disabled={disabled}
+        aria-label={single ? triggerLabel || t('date.title') : undefined} aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => (open ? close() : show())}>
+        <CalendarIcon width={17} height={17} aria-hidden="true" />
+        {!single && <>
+          <span className="drp-trigger__label">{label}</span>
+          {value.preset && value.preset !== 'all' && <span className="drp-trigger__range">{rangeText(value)}</span>}
+          <ChevronDownIcon width={16} height={16} aria-hidden="true" />
+        </>}
+      </button>
+      {single ? open && createPortal(panel, document.body) : panel}
     </div>
   )
 }

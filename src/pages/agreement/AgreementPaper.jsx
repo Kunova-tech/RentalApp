@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../../components/icons'
 import {
-  defaultTitle,
   findMachine,
   formatMoney,
   machineTypeName,
@@ -390,7 +389,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
       <td className="agr-items__no">{index + 1}</td>
       <td>
         <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
-          {equipmentLocked ? <span>{item.unit}</span> : <input
+          {m ? <span>{machineTypeName(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
             autoComplete="off"
             className="agr-unit__input"
             list={`${pre}-units`}
@@ -402,24 +401,14 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
         </div>
-        {m && <PrintValue value={item.unit} className="agr-print--unit" />}
+        {m && <PrintValue value={machineTypeName(m.type)} className="agr-print--unit" />}
         {m ? (
           <>
-            {equipmentLocked ? <span className="agr-desc">{item.title || defaultTitle(m)}</span> : <input
-              autoComplete="off"
-              className="agr-desc"
-              aria-label={t('agreement.description', { n: index + 1 })}
-              value={item.title || defaultTitle(m)}
-              onChange={(e) => onItem(item.id, 'title', e.target.value)}
-            />}
-            <PrintValue value={item.title || defaultTitle(m)} className="agr-print--title" />
-            <p className="agr-desc-meta">
-              Model {m.model} · Serial {m.serialNo || '—'} · Unit {m.unitNo}
-            </p>
-            {item.process && <div className="agr-desc-meta">
-              <div>TES {m.tesNo || '-'} · Engine {m.engineNo || '-'}</div>
-              <div>Rental: {formatDate(item.process.rentalDate)} - Return: {formatDate(item.process.endDate) || '-'}</div>
-            </div>}
+            <div className="agr-desc-meta agr-machine-details">
+              <span>Model</span><span>: </span><span>{m.model}</span>
+              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
+              <span>Unit No.</span><span>: </span><span>{m.unitNo}</span>
+            </div>
           </>
         ) : (
           item.unit && (
@@ -458,7 +447,8 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             </option>
           ))}
         </select>
-        <PrintValue value={item.rate ? `${item.rate} / ${item.per}` : ''} />
+        <PrintValue value={item.rate} />
+        <PrintValue value={item.rate ? `/ ${item.per}` : ''} className="agr-per--print" />
       </td>
       <td className="agr-num agr-items__qty">
         <input
@@ -478,6 +468,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
 }
 
 export default function AgreementPaper({
+  printLayout = false,
   scope = 'agr',
   readOnly = false,
   equipmentLocked = false,
@@ -494,8 +485,8 @@ export default function AgreementPaper({
   onItem,
   customizing,
   adding,
-  drag,
-  on,
+  drag = { section: null, moving: null, over: null },
+  on = {},
 }) {
   const { t } = useLanguage()
   const pre = `${scope}-${kind}`
@@ -698,16 +689,16 @@ export default function AgreementPaper({
       <ReadOnly.Provider value={readOnly}>
       <article
         ref={paperRef}
-        className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printPlan ? ' agr-print-layout' : ''}`}
+        className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printLayout ? ' agr-print-layout' : ''}${paged ? ' agr-paged-layout' : ''}`}
       >
         {paged ? (
-          // Printing: one sheet per planned page, each starting with the heading.
+          // Screen and print: one sheet per planned page, starting with the heading.
           // The last sheet ends with the closing part at its bottom.
           printPlan.map((rows, p) => {
             const last = p === printPlan.length - 1
             return (
               <div key={p} className="agr-sheet">
-                {headPart}
+                <IdPrefix.Provider value={`${pre}-page-${p}`}>{headPart}</IdPrefix.Provider>
                 {p === 0 && cardsPart}
                 {(rows.length > 0 || last) && (
                   <div className="agr-items-wrap">

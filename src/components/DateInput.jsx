@@ -1,4 +1,4 @@
-import { CalendarIcon } from './icons'
+import CalendarPicker from './CalendarPicker'
 import { dateFromInput, dateInputValue } from '../utils/dates'
 import '../styles/DateInput.css'
 
@@ -12,9 +12,8 @@ export default function DateInput({ value, onChange, className = '', ...props })
         if (next !== null) onChange({ target: { value: next } })
       }} />
     <span className="fixed-date-input__picker">
-      <CalendarIcon width={16} height={16} aria-hidden="true" />
-      <input type="date" aria-label={props['aria-label'] || 'dd/mm/yyyy'} disabled={props.disabled}
-        value={/^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? value : ''} onChange={onChange} />
+      <CalendarPicker label={props['aria-label']} disabled={props.disabled}
+        min={props.min} max={props.max} value={value} onChange={onChange} />
     </span>
   </span>
 }

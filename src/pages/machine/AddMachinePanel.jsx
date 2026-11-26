@@ -3,7 +3,7 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
-import { AlertIcon, CartIcon, MachineIcon, PlusIcon, WrenchIcon } from '../../components/icons'
+import { AlertIcon, MachineIcon, PlusIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineOptionApi } from '../../api/machineOptionApi'
@@ -241,18 +241,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
           </div>
         )}
 
-        <section className="form-section" aria-labelledby="section-detail">
-          <div className="form-section__head">
-            <span className="form-section__icon form-section__icon--teal" aria-hidden="true">
-              <WrenchIcon width={20} height={20} />
-            </span>
-            <div>
-              <h3 className="form-section__title" id="section-detail">
-                {t('addMachine.section.detail')}
-              </h3>
-              <p className="form-section__note">{t('addMachine.section.detailNote')}</p>
-            </div>
-          </div>
+        <section className="form-section form-grid" aria-label={t('addMachine.section.detail')}>
           <div className="form-grid form-grid--2">
             <FormField
               ref={firstFieldRef}
@@ -307,21 +296,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
               aria-describedby="machine-broken-hint" className="machine-broken-switch" disabled={saving}
               onClick={() => setBroken((current) => !current)}><span /></button>
           </div>}
-        </section>
-
-        <section className="form-section" aria-labelledby="section-purchase">
-          <div className="form-section__head">
-            <span className="form-section__icon form-section__icon--blue" aria-hidden="true">
-              <CartIcon width={20} height={20} />
-            </span>
-            <div>
-              <h3 className="form-section__title" id="section-purchase">
-                {t('addMachine.section.purchase')}
-              </h3>
-              <p className="form-section__note">{t('addMachine.section.purchaseNote')}</p>
-            </div>
-          </div>
-          <div className="form-grid">
+          <div className="form-subgroup form-grid">
             <FormField {...field('supplier', { placeholder: t('machineField.supplier.ph') })} />
             <div className="form-grid form-grid--2">
               <SegmentedField

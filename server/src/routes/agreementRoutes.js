@@ -40,7 +40,7 @@ export function createAgreementRoutes(repository) {
           throw Object.assign(new Error('Invalid agreement data. Include number, fields, header and machine items.'), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
-        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults) })
+        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults, req.user) })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true
     }

@@ -1,8 +1,14 @@
 import { createHash } from 'node:crypto'
 import { agreementDefaults } from '../models/agreementDefaults.js'
 
+const SAVED_AGREEMENTS = '(SELECT * FROM agreements UNION ALL SELECT * FROM return_agreements) AS saved_agreements'
+const tableFor = (kind) => {
+  if (!['rental', 'return'].includes(kind)) throw Object.assign(new Error('Invalid agreement type.'), { status: 400 })
+  return kind === 'return' ? 'return_agreements' : 'agreements'
+}
+
 async function nextSavedNumber(db) {
-  const [rows] = await db.execute('SELECT number FROM agreements')
+  const [rows] = await db.execute(`SELECT number FROM ${SAVED_AGREEMENTS}`)
   let last = 0n
   for (const row of rows) {
     if (/^\d+$/.test(row.number) && BigInt(row.number) > last) last = BigInt(row.number)
@@ -18,7 +24,7 @@ export function createAgreementRepository(db) {
       return typeof config === 'string' ? JSON.parse(config) : config ?? null
     },
     async processLinks() {
-      const [rows] = await db.execute('SELECT id, kind, number, snapshot FROM agreements ORDER BY created_at DESC, id')
+      const [rows] = await db.execute(`SELECT id, kind, number, snapshot FROM ${SAVED_AGREEMENTS} ORDER BY created_at DESC, id`)
       return rows.flatMap((row) => {
         const snapshot = typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot
         const processIds = [...new Set(snapshot.items.map((item) => item.process?.id).filter(Boolean))]
@@ -29,20 +35,21 @@ export function createAgreementRepository(db) {
       return nextSavedNumber(db)
     },
     async forProcess(processId) {
-      const [rows] = await db.execute(`SELECT id, kind, number FROM agreements
+      const [rows] = await db.execute(`SELECT id, kind, number FROM ${SAVED_AGREEMENTS}
         WHERE JSON_CONTAINS(snapshot, ?, '$.items') ORDER BY created_at DESC, id`,
       [JSON.stringify([{ process: { id: processId } }])])
       return rows
     },
     async get(id) {
-      const [rows] = await db.execute('SELECT id, kind, number, snapshot, created_at, updated_at FROM agreements WHERE id = ?', [id])
+      const [rows] = await db.execute(`SELECT id, kind, number, snapshot, created_at, updated_at FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
       if (!rows[0]) return null
       const row = rows[0]
       return { id: row.id, kind: row.kind, number: row.number,
         snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
-    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false) {
+    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null) {
+      const table = tableFor(kind)
       const connection = await db.getConnection()
       let locked = false
       let lockName
@@ -63,7 +70,9 @@ export function createAgreementRepository(db) {
         await connection.beginTransaction()
         inTransaction = true
         stage = 'read-agreement'
-        const [existing] = await connection.execute('SELECT id, kind, number FROM agreements WHERE id = ?', [id])
+        const [reports] = await connection.execute('SELECT deleted_at FROM agreement_reports WHERE id = ? FOR UPDATE', [id])
+        if (reports[0]?.deleted_at) throw Object.assign(new Error('This agreement has been deleted.'), { status: 409 })
+        const [existing] = await connection.execute(`SELECT id, kind, number FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
         if (existing[0] && existing[0].kind !== kind) {
           throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
         }
@@ -72,11 +81,20 @@ export function createAgreementRepository(db) {
         const savedSnapshot = { ...snapshot, values: { ...snapshot.values, no: number } }
         stage = existing[0] ? 'update-agreement' : 'insert-agreement'
         if (existing[0]) {
-          await connection.execute('UPDATE agreements SET number = ?, snapshot = ?, updated_by = ? WHERE id = ?',
+          await connection.execute(`UPDATE ${table} SET number = ?, snapshot = ?, updated_by = ? WHERE id = ?`,
             [number, JSON.stringify(savedSnapshot), userId, id])
         } else {
-          await connection.execute('INSERT INTO agreements (id, kind, number, snapshot, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)',
+          await connection.execute(`INSERT INTO ${table} (id, kind, number, snapshot, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)`,
             [id, kind, number, JSON.stringify(savedSnapshot), userId, userId])
+        }
+        stage = 'save-report'
+        if (existing[0]) {
+          await connection.execute('UPDATE agreement_reports SET number = ?, snapshot = ? WHERE id = ? AND deleted_at IS NULL',
+            [number, JSON.stringify(savedSnapshot), id])
+        } else {
+          await connection.execute(`INSERT INTO agreement_reports (id, kind, number, snapshot, created_by, created_at)
+            SELECT id, kind, number, snapshot, ?, created_at FROM ${table} WHERE id = ?`,
+          [JSON.stringify({ id: userId, name: user?.name || '' }), id])
         }
         if (saveDefaults) {
           stage = 'save-defaults'
@@ -115,7 +133,7 @@ export function createAgreementRepository(db) {
     },
     async reserveNumber(requestId, kind) {
       // Compatibility for older clients: previews no longer reserve or consume numbers.
-      const [rows] = await db.execute('SELECT number, kind FROM agreements WHERE id = ?', [requestId])
+      const [rows] = await db.execute(`SELECT number, kind FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [requestId])
       if (rows[0] && rows[0].kind !== kind) throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
       return rows[0]?.number ?? nextSavedNumber(db)
     },

@@ -5,6 +5,7 @@ import { initializeProcessSchema } from './processSchema.js'
 import { initializeReportSchema } from './reportSchema.js'
 import { initializeMachineOptionSchema } from './machineOptionSchema.js'
 import { initializeAgreementSchema } from './agreementSchema.js'
+import { initializeAgreementReportSchema } from './agreementReportSchema.js'
 
 export async function initializeDatabase(db) {
   await initializeCustomerSchema(db)
@@ -14,4 +15,5 @@ export async function initializeDatabase(db) {
   await initializeReportSchema(db)
   await initializeAgreementSchema(db)
   await initializeEmployeeSchema(db)
+  await initializeAgreementReportSchema(db)
 }

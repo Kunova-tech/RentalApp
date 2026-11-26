@@ -26,7 +26,7 @@ export default function ProcessPage() {
   const [processes, setProcesses] = useState([])
   const [agreementLinks, setAgreementLinks] = useState([])
   const [agreementLinksError, setAgreementLinksError] = useState(false)
-  const [showToday, setShowToday] = useState(Boolean(state?.showToday))
+  const [agreementMode, setAgreementMode] = useState(state?.agreementMode || (state?.showToday ? 'rental' : ''))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -98,14 +98,11 @@ export default function ProcessPage() {
     const controller = new AbortController()
     // StrictMode cleans up its initial development effect before this request starts.
     const timer = setTimeout(() => {
-      if (import.meta.env.DEV) {
-        setAgreementLinksError(false)
-        agreementApi.processLinks(controller.signal)
-          .then((links) => { if (!controller.signal.aborted) setAgreementLinks(links) })
-          .catch(() => { if (!controller.signal.aborted) setAgreementLinksError(true) })
-      }
-      processApi.list(controller.signal)
-        .then((rows) => { if (!controller.signal.aborted) setProcesses(rows) })
+      setAgreementLinksError(false)
+      Promise.all([processApi.list(controller.signal), agreementApi.processLinks(controller.signal)])
+        .then(([rows, links]) => {
+          if (!controller.signal.aborted) { setProcesses(rows); setAgreementLinks(links) }
+        })
         .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 0)
@@ -116,15 +113,19 @@ export default function ProcessPage() {
   const columns = [
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
-    { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
-    ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
-      if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
-      const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)
-      return linked.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px' }}>
-        {linked.map((agreement) => <Link key={agreement.id} to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: row.id }}
-          title={`${t(`agreement.tab.${agreement.kind}`)} · ${agreement.id}`} onClick={(event) => event.stopPropagation()}>{agreement.number}</Link>)}
-      </div> : <Clip text="" />
-    } }] : []),
+    // { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
+    // ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
+    //   if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
+    //   const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)
+    //     .sort((a, b) => Number(a.kind === 'return') - Number(b.kind === 'return'))
+    //   return linked.length ? <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+    //     {linked.map((agreement, index) => <span key={agreement.id} style={{ display: 'inline-flex' }}>
+    //       {index > 0 && <span>/</span>}
+    //       <Link to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: row.id }}
+    //       title={`${t(`agreement.tab.${agreement.kind}`)} · ${agreement.id}`} onClick={(event) => event.stopPropagation()}>{agreement.number}</Link>
+    //     </span>)}
+    //   </div> : <Clip text="" />
+    // } }] : []),
     { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
     { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={row.rentalDate}>{formatDate(row.rentalDate)}</time> },
     { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => row.endDate ? <time dateTime={row.endDate}>{formatDate(row.endDate)}</time> : <Clip text="" /> },
@@ -152,13 +153,16 @@ export default function ProcessPage() {
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
     ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
   ]
-  if (showToday) return <TodayProcesses rows={rows} columns={columns} initialSelected={state?.selectedProcessIds}
+  if (agreementMode) return <TodayProcesses key={agreementMode} kind={agreementMode} rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
     loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
-    onBack={() => setShowToday(false)} />
+    onBack={() => setAgreementMode('')} />
   return <>
     <TableCard table={table} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={t('process.add')} onAdd={() => setForm({})}
-      toolbarActions={<button type="button" className="btn" onClick={() => setShowToday(true)} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>}
+      toolbarActions={<>
+        <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>
+        <button type="button" className="btn" onClick={() => setAgreementMode('return')} disabled={loading || Boolean(error)}>{t('process.returnAgreementCreation')}</button>
+      </>}
       empty={{ icon: RefreshIcon, title: t('process.empty'), text: t('process.emptyText') }} filterEmpty={{ title: t('process.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} />
     </TableCard>
