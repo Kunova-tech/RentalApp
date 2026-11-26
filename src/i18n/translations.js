@@ -6,7 +6,7 @@ export const translations = {
     'process.agreedCount': '{count} with rental agreements · {selected} selected',
     'process.agreedEmpty': 'No processes with saved rental agreements match the current filters',
     'rentalPeriod.duration': 'Rental duration',
-    'rentalPeriod.manual': 'Manual / no return date',
+    'rentalPeriod.manual': 'Manual',
     'rentalPeriod.oneMonth': '1 month',
     'rentalPeriod.months': '{count} months',
     'rentalPeriod.hint': 'Choose the rental date first. A monthly period ends the day before the same date in the following month; you can also enter the return date manually.',

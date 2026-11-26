@@ -113,19 +113,19 @@ export default function ProcessPage() {
   const columns = [
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
-    { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
-    ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
-      if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
-      const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)
-        .sort((a, b) => Number(a.kind === 'return') - Number(b.kind === 'return'))
-      return linked.length ? <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-        {linked.map((agreement, index) => <span key={agreement.id} style={{ display: 'inline-flex' }}>
-          {index > 0 && <span>/</span>}
-          <Link to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: row.id }}
-          title={`${t(`agreement.tab.${agreement.kind}`)} · ${agreement.id}`} onClick={(event) => event.stopPropagation()}>{agreement.number}</Link>
-        </span>)}
-      </div> : <Clip text="" />
-    } }] : []),
+    // { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
+    // ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
+    //   if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
+    //   const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)
+    //     .sort((a, b) => Number(a.kind === 'return') - Number(b.kind === 'return'))
+    //   return linked.length ? <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+    //     {linked.map((agreement, index) => <span key={agreement.id} style={{ display: 'inline-flex' }}>
+    //       {index > 0 && <span>/</span>}
+    //       <Link to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: row.id }}
+    //       title={`${t(`agreement.tab.${agreement.kind}`)} · ${agreement.id}`} onClick={(event) => event.stopPropagation()}>{agreement.number}</Link>
+    //     </span>)}
+    //   </div> : <Clip text="" />
+    // } }] : []),
     { key: 'price', label: t('process.price'), sortable: true, render: (row) => row.price == null ? <Clip text="" /> : row.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' }) },
     { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => <time dateTime={row.rentalDate}>{formatDate(row.rentalDate)}</time> },
     { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => row.endDate ? <time dateTime={row.endDate}>{formatDate(row.endDate)}</time> : <Clip text="" /> },
