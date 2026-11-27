@@ -2,6 +2,7 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'process.id': 'Process ID',
     'process.returnAgreementCreation': 'Return Agreement',
     'process.agreedCount': '{count} with rental agreements · {selected} selected',
     'process.agreedEmpty': 'No processes with saved rental agreements match the current filters',
@@ -538,6 +539,7 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'process.id': '流程 ID',
     'process.returnAgreementCreation': '归还协议',
     'process.agreedCount': '{count} 个已有租借协议 · 已选 {selected} 个',
     'process.agreedEmpty': '当前筛选条件下没有已保存租借协议的 Process',

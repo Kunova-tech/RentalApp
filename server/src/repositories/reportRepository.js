@@ -1,14 +1,16 @@
+import { formatProcessNumber } from '../utils/processNumbers.js'
+
 export function reportJson(row) {
   const snapshot = typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot
   return {
     ...snapshot,
     id: row.id,
+    processNumber: formatProcessNumber(row.process_number),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
     deletedAt: row.deleted_at instanceof Date ? row.deleted_at.toISOString() : row.deleted_at ?? null,
     deletedBy: typeof row.deleted_by === 'string' ? JSON.parse(row.deleted_by) : row.deleted_by ?? null,
   }
 }
-
 export async function deleteProcessWithReport(db, id, requireReport = false, user = null) {
   const connection = await db.getConnection()
   try {

@@ -1,9 +1,11 @@
 import { machineJson } from './machineModel.js'
+import { formatProcessNumber } from '../utils/processNumbers.js'
 
 export function processJson(row) {
   const machine = machineJson(row)
   return {
     id: row.process_id,
+    processNumber: formatProcessNumber(row.process_number),
     status: row.process_status ?? 'enable',
     machineId: machine.id,
     machine,

@@ -16,7 +16,7 @@ import { displayNameOf } from '../../utils/customers'
 import { reportApi } from '../../api/reportApi'
 import '../../styles/ReportPage.css'
 
-const SEARCH_FIELDS = ['unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'employeeLabel', 'deletedByLabel']
+const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'employeeLabel', 'deletedByLabel']
 
 // A daily log for the boss: what was submitted in the chosen days, and by whom
 export default function ReportPage() {
@@ -78,6 +78,7 @@ export default function ReportPage() {
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
 
   const columns = [
+    { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
     // When it was submitted: the date, and the time in a bubble on hover (like the other lists)
     { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
       ? <HoverTip tip={timeText(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>

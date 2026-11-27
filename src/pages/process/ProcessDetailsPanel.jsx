@@ -35,6 +35,7 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   return <SidePanel open title={t('process.view')} icon={RefreshIcon} onRequestClose={onClose} actions={{ onCancel: onClose, cancelLabel: t('form.close'), primary: process ? { label: t('row.edit'), icon: PencilIcon, onClick: () => onEdit(process) } : undefined }}>
     {error ? <div role="alert"><p>{error}</p><button className="btn" type="button" onClick={() => { setError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div> : !process ? <p role="status">{t('process.loading')}</p> : <>
       <DetailSection icon={RefreshIcon} title={t('nav.process')}>
+        <DetailRow label={t('process.id')} value={process.processNumber} copy />
         <DetailRow label={t('process.machineUnitNo')} value={process.machine.unitNo} copy />
         <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy />
         <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />

@@ -21,7 +21,7 @@ function fixture(t, authenticated = true) {
     CREATE TABLE processes (id TEXT PRIMARY KEY, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
       status TEXT DEFAULT 'enable', created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
-    CREATE TABLE process_reports (id TEXT PRIMARY KEY, snapshot TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, deleted_by TEXT);
+    CREATE TABLE process_reports (process_number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, snapshot TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, deleted_by TEXT);
     INSERT INTO machines (id, tes_no, unit_no, brand, model) VALUES (1, 'TES0001', 'UNIT001', 'Brand', 'Model');
   `)
   db.prepare('INSERT INTO customers (id, name, company) VALUES (?, ?, ?)').run(customerId, 'Chan', 'Rental Co')
@@ -64,6 +64,8 @@ test('creating a process records its full original snapshot once, unaffected by 
   const reports = (await request('/api/reports')).body.data
   assert.equal(reports.length, 1)
   assert.equal(reports[0].id, process.id)
+  assert.equal(process.processNumber, 'P-00001')
+  assert.equal(reports[0].processNumber, process.processNumber)
   assert.equal(reports[0].machine.unitNo, 'UNIT001')
   assert.equal(reports[0].customer.name, 'Chan')
   assert.equal(reports[0].price, 200.5)
@@ -74,6 +76,20 @@ test('creating a process records its full original snapshot once, unaffected by 
   db.exec("UPDATE machines SET unit_no = 'CHANGED'; UPDATE customers SET name = 'Changed'")
   assert.equal((await request(`/api/processes/${process.id}`, 'PUT', { ...input, price: '400' })).status, 200)
   assert.deepEqual((await request('/api/reports')).body.data, reports)
+  assert.equal((await request(`/api/processes/${process.id}`)).body.data.processNumber, process.processNumber)
+})
+
+test('process numbers are unique, survive deletion and cannot be overridden by the client', async (t) => {
+  const { request } = fixture(t)
+  const first = (await request('/api/processes', 'POST', { ...input, processNumber: 'P-99999' })).body.data
+  assert.equal(first.processNumber, 'P-00001')
+  assert.equal((await request(`/api/processes/${first.id}`, 'PUT', { ...input, processNumber: 'P-88888' })).body.data.processNumber, first.processNumber)
+  assert.equal((await request(`/api/processes/${first.id}`, 'DELETE')).status, 200)
+  const second = (await request('/api/processes', 'POST', input)).body.data
+  assert.equal(second.processNumber, 'P-00002')
+  const reports = (await request('/api/reports')).body.data
+  assert.equal(reports.find((row) => row.id === first.id).processNumber, first.processNumber)
+  assert.equal(reports.find((row) => row.id === second.id).processNumber, second.processNumber)
 })
 
 test('unreturned machines block creates on all dates and become selectable after confirmation', async (t) => {
