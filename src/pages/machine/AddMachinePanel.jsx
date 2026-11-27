@@ -255,6 +255,8 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
                       type="button"
                       className="form-hint-btn"
                       disabled={saving}
+                      // Keep blur validation from moving the button before the click.
+                      onPointerDown={(event) => event.preventDefault()}
                       onClick={() => {
                         set('tesNo', suggestedTes)
                         setErrors((er) => ({ ...er, tesNo: null }))

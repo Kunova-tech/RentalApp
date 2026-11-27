@@ -8,6 +8,7 @@ async function request(path = '', { body, ...options } = {}) {
   return result.data
 }
 export const processApi = {
+  nextNumber: (signal) => request('/next-number', { signal }),
   confirmReturn: (id) => request(`/${encodeURIComponent(id)}/return`, { method: 'PATCH' }),
   list: (signal) => request('', { signal }),
   status: (id, status) => request(`/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),

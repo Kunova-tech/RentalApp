@@ -15,6 +15,7 @@ import RentalPeriodFields from '../../components/RentalPeriodFields'
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const { t } = useLanguage()
   const initial = { machineId: process?.machineId ?? '', customerId: process?.customerId ?? '', price: process?.price == null ? '' : String(process.price), rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '' }
+  initial.processNumber = process?.processNumber ?? ''
   const [values, setValues] = useState(initial)
   const [machines, setMachines] = useState([])
   const [customers, setCustomers] = useState([])
@@ -22,6 +23,9 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [suggestedNumber, setSuggestedNumber] = useState('')
+  const [numberError, setNumberError] = useState(false)
+  const [numberRetry, setNumberRetry] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [fields, setFields] = useState({})
@@ -29,6 +33,14 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const saving = useRef(false)
   const firstField = useRef(null)
   const dirty = Object.keys(initial).some((key) => values[key] !== initial[key])
+  useEffect(() => {
+    const controller = new AbortController()
+    setNumberError(false)
+    processApi.nextNumber(controller.signal)
+      .then((number) => { if (!controller.signal.aborted) setSuggestedNumber(number) })
+      .catch(() => { if (!controller.signal.aborted) setNumberError(true) })
+    return () => controller.abort()
+  }, [numberRetry])
   useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(() => {
@@ -118,7 +130,23 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
         {error && <p role="alert">{error}</p>}
         {loadError && <div role="alert"><p>{loadError}</p><button type="button" className="btn" onClick={() => { setLoading(true); setLoadError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>}
 
-        <RentalPeriodFields ref={firstField} idPrefix="process" rentalDate={values.rentalDate} endDate={values.endDate}
+        <FormField ref={firstField} id="process-processNumber" label={t('process.id')} required maxLength={64}
+          value={values.processNumber} onChange={change('processNumber')} disabled={busy}
+          placeholder={suggestedNumber || 'P-00001'} error={fields.processNumber ? t(fields.processNumber) : ''}
+          keepHint hint={numberError ? <>
+            {t('process.number.loadError')} <button type="button" className="form-hint-btn" disabled={busy}
+              onPointerDown={(event) => event.preventDefault()} onClick={() => setNumberRetry((n) => n + 1)}>{t('customer.retry')}</button>
+          </> : suggestedNumber ? <>
+            {t('process.number.next', { number: suggestedNumber })}
+            <button type="button" className="form-hint-btn" disabled={busy}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setValues((current) => ({ ...current, processNumber: suggestedNumber }))
+                setFields((current) => ({ ...current, processNumber: undefined }))
+                firstField.current?.focus()
+              }}>{t('machineField.tesNo.use')}</button>
+          </> : null} />
+        <RentalPeriodFields idPrefix="process" rentalDate={values.rentalDate} endDate={values.endDate}
           onChange={changePeriod} disabled={busy} errors={fields} />
         <FormField id="process-machineId" label={t('process.selectMachine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError) || !periodReady} error={fields.machineId ? t(fields.machineId) : ''}
           placeholder={machine ? `${machine.unitNo} / ${machine.tesNo} - ${machine.brand} ${machine.model}` : t('process.selectMachine')}>

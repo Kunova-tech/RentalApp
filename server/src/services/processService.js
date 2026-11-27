@@ -11,6 +11,7 @@ export function createProcessService(repository) {
   }
   return {
     get,
+    nextNumber: () => repository.nextNumber(),
     async confirmReturn(id) {
       const process = await get(id)
       if (process.returnedAt) return process
