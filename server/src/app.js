@@ -25,7 +25,7 @@ import { createAgreementRoutes } from './routes/agreementRoutes.js'
 import { createAgreementReportRoutes } from './routes/agreementReportRoutes.js'
 import { createAgreementReportRepository } from './repositories/agreementReportRepository.js'
 
-export function createApp(db, { authenticate } = {}) {
+export function createApp(db, { authenticate, handlePage } = {}) {
   const accounts = createAccountService(db)
   const accountRoutes = createAccountRoutes(accounts)
   const requireUser = authenticate || ((req) => accounts.authenticate(req))
@@ -42,6 +42,7 @@ export function createApp(db, { authenticate } = {}) {
 
   return createServer(async (req, res) => {
     try {
+      if (handlePage && await handlePage(req, res)) return
       const path = new URL(req.url, 'http://localhost').pathname
       if (req.method === 'GET' && path === '/api/health') return await health(req, res)
       if (await accountRoutes(req, res, path)) return
