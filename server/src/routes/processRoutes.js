@@ -10,7 +10,7 @@ export function createProcessRoutes(service) {
     }
     if (path === '/api/processes') {
       if (req.method === 'GET') json(res, 200, { data: await service.list() })
-      else if (req.method === 'POST') json(res, 201, { data: await service.create(await readJson(req)) })
+      else if (req.method === 'POST') json(res, 201, { data: await service.create(await readJson(req), req.user) })
       else json(res, 405, { error: 'Method not allowed.' })
       return true
     }

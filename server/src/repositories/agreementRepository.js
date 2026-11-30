@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { agreementDefaults } from '../models/agreementDefaults.js'
+import { agreementProcessIds } from '../utils/agreementProcesses.js'
 
 const SAVED_AGREEMENTS = '(SELECT * FROM agreements UNION ALL SELECT * FROM return_agreements) AS saved_agreements'
 const tableFor = (kind) => {
@@ -88,13 +89,14 @@ export function createAgreementRepository(db) {
             [id, kind, number, JSON.stringify(savedSnapshot), userId, userId])
         }
         stage = 'save-report'
+        const processIds = JSON.stringify(await agreementProcessIds(connection, savedSnapshot))
         if (existing[0]) {
-          await connection.execute('UPDATE agreement_reports SET number = ?, snapshot = ? WHERE id = ? AND deleted_at IS NULL',
-            [number, JSON.stringify(savedSnapshot), id])
+          await connection.execute('UPDATE agreement_reports SET number = ?, snapshot = ?, process_ids = ? WHERE id = ? AND deleted_at IS NULL',
+            [number, JSON.stringify(savedSnapshot), processIds, id])
         } else {
-          await connection.execute(`INSERT INTO agreement_reports (id, kind, number, snapshot, created_by, created_at)
-            SELECT id, kind, number, snapshot, ?, created_at FROM ${table} WHERE id = ?`,
-          [JSON.stringify({ id: userId, name: user?.name || '' }), id])
+          await connection.execute(`INSERT INTO agreement_reports (id, kind, number, snapshot, process_ids, created_by, created_at)
+            SELECT id, kind, number, snapshot, ?, ?, created_at FROM ${table} WHERE id = ?`,
+          [processIds, JSON.stringify({ id: userId, name: user?.name || '' }), id])
         }
         if (saveDefaults) {
           stage = 'save-defaults'

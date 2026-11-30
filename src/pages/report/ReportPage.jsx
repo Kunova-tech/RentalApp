@@ -16,9 +16,9 @@ import { displayNameOf } from '../../utils/customers'
 import { reportApi } from '../../api/reportApi'
 import '../../styles/ReportPage.css'
 
-const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'employeeLabel', 'deletedByLabel']
+const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'customerName', 'rentalDate', 'endDate', 'createdByLabel', 'deletedByLabel']
 
-// A daily log for the boss: what was submitted in the chosen days, and by whom
+// A daily log of processes submitted in the chosen days.
 export default function ReportPage() {
   const { t, lang } = useLanguage()
   const [reports, setReports] = useState([])
@@ -64,13 +64,12 @@ export default function ReportPage() {
     machineLabel: [row.machine?.brand, row.machine?.model].filter(Boolean).join(' '),
     customerLabel: row.customer ? displayNameOf(row.customer) : '', customerName: row.customer?.name ?? '',
     recordState: row.deletedAt ? 'deleted' : 'active',
-    // Who submitted the process: filled in once the server records it
-    employeeLabel: row.createdBy?.name || '',
+    createdByLabel: row.createdBy?.name || '',
     deletedByLabel: row.deletedBy?.name || '',
     day: row.createdAt ? dayKey(new Date(row.createdAt)) : '',
   })).filter((row) => row.day >= from && row.day <= to)
-  const employees = [...new Set(rows.map((row) => row.employeeLabel).filter(Boolean))].sort()
-  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
+  const creators = [...new Set(rows.map((row) => row.createdByLabel).filter(Boolean))].sort()
+  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['createdByLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
 
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const dayText = formatDate
@@ -83,7 +82,7 @@ export default function ReportPage() {
     { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
       ? <HoverTip tip={timeText(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
       : <Clip text="" /> },
-    { key: 'employeeLabel', label: t('report.employee'), sortable: true, render: (row) => <Clip text={row.employeeLabel} /> },
+    { key: 'createdByLabel', label: t('report.createdBy'), sortable: true, render: (row) => <Clip text={row.createdByLabel} /> },
     // Only the Unit No; a deleted record also says who deleted it and when
     { key: 'unitNo', label: t('machine.col.unitNo'), sortable: true, render: (row) => <div className="report-cell">
       <Clip text={row.unitNo} />
@@ -93,7 +92,7 @@ export default function ReportPage() {
           : t('report.deletedLine', { time: timeText(row.deletedAt) })}
       </span>}
     </div> },
-    { key: 'customerLabel', label: t('process.customer'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customerLabel} /> },
+    { key: 'customerLabel', label: t('customer.col.company'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customerLabel} /> },
     { key: 'rentalDate', label: t('report.rentFrom'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.rentalDate) || '—'}</span> },
     // A dash when no return date was set
     { key: 'endDate', label: t('report.returnDate'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.endDate) || '—'}</span> },
@@ -111,7 +110,7 @@ export default function ReportPage() {
       search={{ placeholder: t('report.search'), label: t('report.search') }} count={(count) => t('report.count', { count })}
       filters={<>
         <DateRangePicker value={period} max={today} onChange={(next) => { setPeriod(next); table.setPage(1) }} />
-        {employees.length > 0 && <FilterPill icon={UserIcon} label={t('report.employee')} {...table.filter('employeeLabel', employees)} />}
+        {creators.length > 0 && <FilterPill icon={UserIcon} label={t('report.createdBy')} {...table.filter('createdByLabel', creators)} />}
         <FilterPill icon={FileCheckIcon} label={t('report.recordStatus')} {...table.filter('recordState', ['active', 'deleted'], (value) => t(value === 'deleted' ? 'report.recordDeleted' : 'report.recordActive'))} />
       </>}
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('report.emptyDayText') }} filterEmpty={{ title: t('report.empty') }}>

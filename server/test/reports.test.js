@@ -79,6 +79,21 @@ test('creating a process records its full original snapshot once, unaffected by 
   assert.equal((await request(`/api/processes/${process.id}`)).body.data.processNumber, process.processNumber)
 })
 
+test('process reports record the authenticated creator, ignore supplied creators and preserve the name across edits and deletion', async (t) => {
+  const { request, setActor } = fixture(t)
+  const created = await request('/api/processes', 'POST', { ...input, createdBy: { id: 'fake', name: 'Fake' } })
+  assert.equal(created.status, 201)
+  const id = created.body.data.id
+  const expected = { id: deletingAccount.id, name: deletingAccount.name }
+  assert.deepEqual((await request('/api/reports')).body.data[0].createdBy, expected)
+  setActor({ id: '00000000-0000-4000-8000-000000000004', name: 'Editor' })
+  assert.equal((await request(`/api/processes/${id}`, 'PUT', input)).status, 200)
+  assert.equal((await request(`/api/processes/${id}`, 'DELETE')).status, 200)
+  const report = (await request('/api/reports')).body.data[0]
+  assert.deepEqual(report.createdBy, expected)
+  assert.equal(report.deletedBy.name, 'Editor')
+})
+
 test('user-entered process IDs persist on edit and report, reject duplicates and survive deletion', async (t) => {
   const { request } = fixture(t)
   const first = (await request('/api/processes', 'POST', { ...input, processNumber: 'P-99999' })).body.data

@@ -49,7 +49,7 @@ export function createProcessRepository(db) {
       const [rows] = await db.execute(`${SELECT} WHERE p.id = ?`, [id])
       return rows[0]
     },
-    async save(id, values, editing = false) {
+    async save(id, values, editing = false, user = null) {
       const connection = await db.getConnection()
       try {
         await connection.beginTransaction()
@@ -91,7 +91,8 @@ export function createProcessRepository(db) {
         let processLabel = values.processNumber
         if (!editing) {
           const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
-          const [inserted] = await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(processJson(rows[0]))])
+          const snapshot = { ...processJson(rows[0]), createdBy: user ? { id: user.id, name: user.name || '' } : null }
+          const [inserted] = await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(snapshot)])
           // Older API clients can still omit the public ID; reserve their default too.
           if (processLabel === undefined && inserted.insertId != null) processLabel = formatProcessNumber(inserted.insertId)
         }

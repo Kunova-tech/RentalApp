@@ -2,6 +2,7 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'report.createdBy': 'Created By',
     'process.number.next': 'Next free: {number}',
     'process.number.loadError': 'Could not load the suggested Process ID.',
     'process.id': 'Process ID',
@@ -543,6 +544,7 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'report.createdBy': '创建人',
     'process.number.next': '下一个可用编号：{number}',
     'process.number.loadError': '无法加载建议的 Process ID。',
     'process.id': '流程 ID',
