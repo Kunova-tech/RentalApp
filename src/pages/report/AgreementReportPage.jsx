@@ -91,8 +91,8 @@ export default function AgreementReportPage() {
       </span>}
     </div> },
     { key: 'kind', label: t('agreementReport.type'), sortable: true, render: (row) => <span className={`badge ${row.kind === 'return' ? 'badge--grey' : 'badge--green'}`}>{kindText(row.kind)}</span> },
-    { key: 'customer', label: t('process.customer'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customer} /> },
-    { key: 'unitsLabel', label: t('machine.col.unitNo'), sortable: true, priority: 'wide', render: (row) => <Clip text={row.unitsLabel} /> },
+    { key: 'customer', label: t('process.customer'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customer} tip /> },
+    { key: 'unitsLabel', label: t('machine.col.unitNo'), sortable: true, priority: 'wide', render: (row) => <Clip text={row.unitsLabel} tip /> },
     { key: 'hireFrom', label: t('agreementReport.hireFrom'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.hireFrom) || '—'}</span> },
     { key: 'hireTo', label: t('agreementReport.hireTo'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.hireTo) || '—'}</span> },
     { key: 'total', label: t('agreementReport.total'), sortable: true, align: 'right', render: (row) => row.total == null ? <Clip text="" /> : <span className="report-amount">{money(row.total)}</span> },

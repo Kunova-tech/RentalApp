@@ -7,11 +7,15 @@ import '../styles/HoverTip.css'
 // e.g. the time behind a date in a table.
 // The bubble is drawn on top of the page so table edges never cut it off.
 // Screen readers get the tip as part of the text instead.
-export default function HoverTip({ tip, icon = 'clock', multiline = false, children }) {
+// `cut`: the child is a one-line cell cut with "…"; the bubble shows only when
+// the text is really cut, and holds the full text.
+export default function HoverTip({ tip, icon = 'clock', multiline = false, cut = false, children }) {
   const ref = useRef(null)
   const [pos, setPos] = useState(null)
 
   const show = () => {
+    const clipped = ref.current.firstElementChild
+    if (cut && clipped && clipped.scrollWidth <= clipped.clientWidth) return
     const r = ref.current.getBoundingClientRect()
     const x = r.left + r.width / 2
     setPos({ x: multiline ? Math.max(156, Math.min(window.innerWidth - 156, x)) : x, y: r.top })
@@ -33,10 +37,10 @@ export default function HoverTip({ tip, icon = 'clock', multiline = false, child
 
   return (
     <>
-      <span ref={ref} className="hover-tip" onMouseEnter={show} onMouseLeave={hide}
+      <span ref={ref} className={`hover-tip${cut ? ' hover-tip--cut' : ''}`} onMouseEnter={show} onMouseLeave={hide}
         onFocus={show} onBlur={hide} onKeyDown={(event) => { if (event.key === 'Escape') hide() }}>
         {children}
-        <span className="visually-hidden">{`, ${tip}`}</span>
+        {!cut && <span className="visually-hidden">{`, ${tip}`}</span>}
       </span>
       {pos &&
         createPortal(

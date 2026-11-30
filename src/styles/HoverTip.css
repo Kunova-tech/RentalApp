@@ -10,6 +10,16 @@
   border-bottom-color: var(--border-strong);
 }
 
+/* Around a cut table cell: fills the cell so the "…" still works, no dotted line */
+.hover-tip--cut {
+  display: block;
+  min-width: 0;
+}
+
+.hover-tip--cut:hover {
+  border-bottom-color: transparent;
+}
+
 .hover-tip__bubble {
   position: fixed;
   z-index: 80;
