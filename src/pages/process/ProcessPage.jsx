@@ -19,7 +19,7 @@ import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
 import { formatDate, formatDateTime } from '../../utils/dates'
 
-const SEARCH_FIELDS = ['id', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
+const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
   const { state } = useLocation()
   const { t, lang } = useLanguage()
@@ -111,6 +111,7 @@ export default function ProcessPage() {
   const rows = processes.map((row) => ({ ...row, customerLabel: row.customer ? displayNameOf(row.customer) : '', unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
   const columns = [
+    { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
     // { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },

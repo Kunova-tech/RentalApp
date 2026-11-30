@@ -11,6 +11,7 @@ export function createProcessService(repository) {
   }
   return {
     get,
+    nextNumber: () => repository.nextNumber(),
     async confirmReturn(id) {
       const process = await get(id)
       if (process.returnedAt) return process
@@ -26,10 +27,10 @@ export function createProcessService(repository) {
       return { id }
     },
     async list() { return (await repository.list()).map(processJson) },
-    async create(body) {
+    async create(body, user) {
       const values = validateProcess(body)
       const id = randomUUID()
-      await repository.save(id, values)
+      await repository.save(id, values, false, user)
       return get(id)
     },
     async update(id, body) {

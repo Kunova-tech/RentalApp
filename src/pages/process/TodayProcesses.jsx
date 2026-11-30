@@ -11,7 +11,7 @@ import { customerApi } from '../../api/customerApi'
 import { agreementApi } from '../../api/agreementApi'
 import { agreedProcesses, malaysiaDate, processAgreementDrafts, returnAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
 
-const SEARCH_FIELDS = ['unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
+const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
 const FILTER_KEYS = ['customerId']
 
 export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, columns, onBack, initialSelected = [], loading, loadError, onRetry }) {

@@ -7,6 +7,12 @@
 .report-row--deleted .cell-clip,
 .report-row--deleted .cell-empty,
 .report-row--deleted .sub { color: #b42318; }
+.data-table tbody tr.report-row--deleted td {
+  background: rgba(220, 38, 38, 0.09);
+}
+.data-table tbody tr.report-row--deleted:hover td {
+  background: rgba(220, 38, 38, 0.14);
+}
 /* A deleted row is crossed out by one red line running across the whole row.
    Each cell draws its piece edge to edge, so the pieces join into one line. */
 .report-row--deleted td { position: relative; }

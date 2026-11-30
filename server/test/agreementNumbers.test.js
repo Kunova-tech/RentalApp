@@ -26,8 +26,9 @@ function fixture(t) {
     created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number))`)
   sqlite.exec(`CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL,
-    snapshot TEXT NOT NULL, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    snapshot TEXT NOT NULL, process_ids TEXT, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     deleted_at TEXT, deleted_by TEXT)`)
+  sqlite.exec('CREATE TABLE process_reports (id TEXT PRIMARY KEY, process_label TEXT)')
   let queue = Promise.resolve()
   const db = {
     async execute(sql, params = []) {
@@ -269,7 +270,13 @@ test('return documents save and update only in their own table and retain proces
 function migrationDatabase(db) {
   return {
     getConnection: () => db.getConnection(),
-    execute: (sql, params) => /^(CREATE TABLE|DROP TABLE)/.test(sql) ? Promise.resolve([[]]) : db.execute(sql, params),
+    execute: (sql, params) => {
+      if (/^(CREATE TABLE|DROP TABLE)/.test(sql)) return Promise.resolve([[]])
+      if (sql === 'SHOW COLUMNS FROM agreement_reports') {
+        return db.execute('SELECT name AS Field FROM pragma_table_info(\'agreement_reports\')')
+      }
+      return db.execute(sql, params)
+    },
   }
 }
 
@@ -434,6 +441,41 @@ test('agreement reports persist both kinds, real totals and units, and the origi
   assert.equal(rental.total, 0)
   assert.equal(rows.find((row) => row.id === returnId).total, null)
   assert.equal((await reports.list()).length, 2)
+})
+
+test('agreement reports store multiple user-facing process IDs and retain them after source deletion', async (t) => {
+  const { db, sqlite, repository } = fixture(t)
+  sqlite.prepare('INSERT INTO process_reports VALUES (?, ?)').run('legacy-process', 'CUSTOM/002')
+  const snapshot = { ...autoSnapshot, items: [
+    { process: { id: 'process-1', processNumber: '00123' } },
+    { process: { id: 'legacy-process' } },
+    { process: { id: 'process-1', processNumber: '00123' } },
+  ] }
+  const ids = [randomUUID(), randomUUID()]
+  for (const [index, kind] of ['rental', 'return'].entries()) {
+    await repository.save(ids[index], kind, snapshot, 'employee')
+    assert.deepEqual(JSON.parse(sqlite.prepare('SELECT process_ids FROM agreement_reports WHERE id = ?').get(ids[index]).process_ids), ['00123', 'CUSTOM/002'])
+  }
+  sqlite.exec('DELETE FROM process_reports')
+  const reports = createAgreementReportRepository(db)
+  await reports.remove(ids[0], { id: 'employee', name: 'Employee' })
+  assert.ok((await reports.list()).every((row) => JSON.stringify(row.processIds) === JSON.stringify(['00123', 'CUSTOM/002'])))
+  await repository.save(ids[1], 'return', { ...autoSnapshot, items: [{ process: { id: 'process-2', processNumber: '00999' } }] }, 'employee')
+  assert.deepEqual((await reports.list()).find((row) => row.id === ids[1]).processIds, ['00999'])
+})
+
+test('agreement report process ID migration backfills existing deleted reports only once', async (t) => {
+  const { db, sqlite } = fixture(t)
+  sqlite.exec('ALTER TABLE agreement_reports DROP COLUMN process_ids')
+  sqlite.exec('CREATE TABLE employees (id TEXT PRIMARY KEY, name TEXT)')
+  sqlite.prepare('INSERT INTO process_reports VALUES (?, ?)').run('process-1', 'USER-001')
+  sqlite.prepare(`INSERT INTO agreement_reports (id, kind, number, snapshot, deleted_at)
+    VALUES ('old', 'rental', '00001', ?, CURRENT_TIMESTAMP)`).run(JSON.stringify({ items: [{ process: { id: 'process-1' } }] }))
+  await initializeAgreementReportSchema(migrationDatabase(db))
+  assert.deepEqual((await createAgreementReportRepository(db).list())[0].processIds, ['USER-001'])
+  sqlite.exec("UPDATE process_reports SET process_label = 'CHANGED'")
+  await initializeAgreementReportSchema(migrationDatabase(db))
+  assert.deepEqual((await createAgreementReportRepository(db).list())[0].processIds, ['USER-001'])
 })
 
 test('agreement report deletion removes the correct source and keeps its first authenticated audit after reload', async (t) => {

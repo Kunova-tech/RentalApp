@@ -15,7 +15,7 @@ import { useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
 import '../../styles/ReportPage.css'
 
-const SEARCH_FIELDS = ['number', 'customer', 'unitsLabel', 'employeeLabel', 'deletedByLabel']
+const SEARCH_FIELDS = ['number', 'processIdsLabel', 'customer', 'unitsLabel', 'employeeLabel', 'deletedByLabel']
 
 // A log for the boss of the agreements submitted from processes: when, by whom,
 // for which customer and machines, and the total. Laid out like Process Report.
@@ -60,6 +60,7 @@ export default function AgreementReportPage() {
   const { from, to } = period
 
   const rows = agreements.map((row) => ({ ...row,
+    processIdsLabel: (row.processIds || []).join(', '),
     unitsLabel: (row.units || []).join(', '),
     employeeLabel: row.createdBy?.name || '',
     deletedByLabel: row.deletedBy?.name || '',
@@ -80,7 +81,7 @@ export default function AgreementReportPage() {
     { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
       ? <HoverTip tip={timeText(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
       : <Clip text="" /> },
-    { key: 'employeeLabel', label: t('report.employee'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.employeeLabel} /> },
+    { key: 'employeeLabel', label: t('report.createdBy'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.employeeLabel} /> },
     // A deleted agreement also says who deleted it and when
     { key: 'number', label: t('agreementReport.number'), sortable: true, render: (row) => <div className="report-cell">
       <Clip text={row.number} />
@@ -90,8 +91,9 @@ export default function AgreementReportPage() {
           : t('report.deletedLine', { time: timeText(row.deletedAt) })}
       </span>}
     </div> },
+    { key: 'processIdsLabel', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processIdsLabel} tip /> },
     { key: 'kind', label: t('agreementReport.type'), sortable: true, render: (row) => <span className={`badge ${row.kind === 'return' ? 'badge--grey' : 'badge--green'}`}>{kindText(row.kind)}</span> },
-    { key: 'customer', label: t('process.customer'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customer} tip /> },
+    { key: 'customer', label: t('customer.col.company'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customer} tip /> },
     { key: 'unitsLabel', label: t('machine.col.unitNo'), sortable: true, priority: 'wide', render: (row) => <Clip text={row.unitsLabel} tip /> },
     { key: 'hireFrom', label: t('agreementReport.hireFrom'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.hireFrom) || '—'}</span> },
     { key: 'hireTo', label: t('agreementReport.hireTo'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.hireTo) || '—'}</span> },
@@ -110,7 +112,7 @@ export default function AgreementReportPage() {
       filters={<>
         <DateRangePicker value={period} max={today} onChange={(next) => { setPeriod(next); table.setPage(1) }} />
         <FilterPill icon={FileCheckIcon} label={t('agreementReport.type')} {...table.filter('kind', ['rental', 'return'], kindText)} />
-        {employees.length > 0 && <FilterPill icon={UserIcon} label={t('report.employee')} {...table.filter('employeeLabel', employees)} />}
+        {employees.length > 0 && <FilterPill icon={UserIcon} label={t('report.createdBy')} {...table.filter('employeeLabel', employees)} />}
         <FilterPill icon={FileCheckIcon} label={t('report.recordStatus')} {...table.filter('recordState', ['active', 'deleted'], (value) => t(value === 'deleted' ? 'report.recordDeleted' : 'report.recordActive'))} />
       </>}
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('agreementReport.emptyText') }} filterEmpty={{ title: t('report.empty') }}>

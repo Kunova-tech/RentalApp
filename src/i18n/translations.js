@@ -2,6 +2,12 @@
 // Add new keys to both languages so nothing shows up blank.
 export const translations = {
   en: {
+    'report.createdBy': 'Created By',
+    'process.number.next': 'Next free: {number}',
+    'process.number.loadError': 'Could not load the suggested Process ID.',
+    'process.id': 'Process ID',
+    'process.error.number': 'Enter a Process ID (up to 64 letters, numbers, dots, hyphens, underscores or slashes).',
+    'process.error.numberDuplicate': 'This Process ID is already in use, including deleted records.',
     'process.returnAgreementCreation': 'Return Agreement',
     'process.agreedCount': '{count} with rental agreements · {selected} selected',
     'process.agreedEmpty': 'No processes with saved rental agreements match the current filters',
@@ -538,6 +544,12 @@ export const translations = {
     'error.eitherCompany': 'Enter the company name, or fill in Customer Details below instead.',
   },
   zh: {
+    'report.createdBy': '创建人',
+    'process.number.next': '下一个可用编号：{number}',
+    'process.number.loadError': '无法加载建议的 Process ID。',
+    'process.id': '流程 ID',
+    'process.error.number': '请输入流程 ID（最多 64 个英文字母、数字、点、横线、下划线或斜线）。',
+    'process.error.numberDuplicate': '此流程 ID 已被使用（包括已删除的记录）。',
     'process.returnAgreementCreation': '归还协议',
     'process.agreedCount': '{count} 个已有租借协议 · 已选 {selected} 个',
     'process.agreedEmpty': '当前筛选条件下没有已保存租借协议的 Process',

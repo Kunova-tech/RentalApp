@@ -1,7 +1,8 @@
 import { processJson } from '../models/processModel.js'
 import { deleteProcessWithReport } from './reportRepository.js'
+import { formatProcessNumber } from '../utils/processNumbers.js'
 
-const SELECT = `SELECT m.*, p.id AS process_id,
+const SELECT = `SELECT m.*, p.id AS process_id, pr.process_number, pr.process_label,
   p.status AS process_status,
   p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
@@ -9,10 +10,21 @@ const SELECT = `SELECT m.*, p.id AS process_id,
   p.rental_time, p.return_time, p.returned_at,
   p.created_at AS process_created_at, p.updated_at AS process_updated_at
   FROM processes p JOIN machines m ON m.id = p.machine_id
-  LEFT JOIN customers c ON c.id = p.customer_id`
+  LEFT JOIN customers c ON c.id = p.customer_id
+  LEFT JOIN process_reports pr ON pr.id = p.id`
 
 export function createProcessRepository(db) {
   return {
+    async nextNumber() {
+      // Reports retain IDs even after deletion, so suggestions never reuse them.
+      const [rows] = await db.execute('SELECT process_label FROM process_reports')
+      const highest = rows.reduce((max, row) => {
+        const match = /^P-(\d+)$/i.exec(row.process_label || '')
+        const number = match ? BigInt(match[1]) : 0n
+        return number > max ? number : max
+      }, 0n)
+      return formatProcessNumber(highest + 1n)
+    },
     async confirmReturn(id) {
       const [result] = await db.execute(`UPDATE processes SET
         end_date = CASE WHEN returned_at IS NULL THEN DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR)) ELSE end_date END,
@@ -37,7 +49,7 @@ export function createProcessRepository(db) {
       const [rows] = await db.execute(`${SELECT} WHERE p.id = ?`, [id])
       return rows[0]
     },
-    async save(id, values, editing = false) {
+    async save(id, values, editing = false, user = null) {
       const connection = await db.getConnection()
       try {
         await connection.beginTransaction()
@@ -76,13 +88,23 @@ export function createProcessRepository(db) {
         if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
         if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
         if (editing) await connection.execute('UPDATE processes SET updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [id])
+        let processLabel = values.processNumber
         if (!editing) {
           const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
-          await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(processJson(rows[0]))])
+          const snapshot = { ...processJson(rows[0]), createdBy: user ? { id: user.id, name: user.name || '' } : null }
+          const [inserted] = await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(snapshot)])
+          // Older API clients can still omit the public ID; reserve their default too.
+          if (processLabel === undefined && inserted.insertId != null) processLabel = formatProcessNumber(inserted.insertId)
+        }
+        if (processLabel !== undefined) {
+          await connection.execute('UPDATE process_reports SET process_label = ? WHERE id = ?', [processLabel, id])
         }
         await connection.commit()
       } catch (error) {
         await connection.rollback()
+        if ((error.code === 'ER_DUP_ENTRY' && error.message?.includes('process_reports_label_unique')) || error.message?.includes('UNIQUE constraint failed: process_reports.process_label')) {
+          throw Object.assign(new Error('This Process ID is already in use.'), { status: 409, fields: { processNumber: 'process.error.numberDuplicate' } })
+        }
         throw error
       } finally { connection.release() }
     },

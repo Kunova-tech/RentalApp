@@ -7,6 +7,7 @@ export function agreementReportJson(row) {
   const total = snapshot.totals?.total
   return {
     id: row.id, kind: row.kind, number: row.number,
+    processIds: jsonValue(row.process_ids) ?? [...new Set((snapshot.items || []).map((item) => item.process?.processNumber).filter(Boolean))],
     customer: values.customer || '',
     units: [...new Set((snapshot.items || []).map((item) => item.unit).filter(Boolean))],
     hireFrom: values.hireFrom || '', hireTo: values.hireTo || '',

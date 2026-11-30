@@ -24,6 +24,7 @@ export function machineHasRentalConflict(machineId, _values, processes, excludeI
 
 export function processErrors(values) {
   const errors = {}
+  if (values.processNumber !== undefined && (typeof values.processNumber !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/.test(values.processNumber.trim()))) errors.processNumber = 'process.error.number'
   if (!validRentalDate(values.rentalDate)) errors.rentalDate = 'process.error.rentalDate'
   if (values.endDate != null && values.endDate !== '' && !validRentalDate(values.endDate)) errors.endDate = 'process.error.endDate'
   if (values.endDate && !errors.rentalDate && !errors.endDate && values.endDate < values.rentalDate) errors.endDate = 'process.error.dateOrder'
