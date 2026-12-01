@@ -124,11 +124,11 @@ test('return drafts inherit saved rental values and selected items without chang
   assert.equal(combined.values.remarks, '')
 })
 
-test('agreements reject different customer accounts even with matching names', () => {
-  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: 'c2' }]), /same customer\/company/)
-  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: null }]), /same customer\/company/)
+test('agreements reject different company accounts even with matching names', () => {
+  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: 'c2' }]), /same company/)
+  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: null }]), /same company/)
   assert.throws(() => processAgreementDrafts([
     { ...process, customerId: null }, { ...process, id: 'p2', customerId: null },
-  ]), /same customer\/company/)
+  ]), /same company/)
   assert.equal(processAgreementDrafts([{ ...process, customerId: null, customer: null }]).length, 1)
 })
