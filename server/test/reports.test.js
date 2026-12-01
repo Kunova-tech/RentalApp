@@ -22,7 +22,7 @@ function fixture(t, authenticated = true) {
   })
   db.exec(`
     CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT, snapshot TEXT);
-    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, is_broken INTEGER DEFAULT 0, status TEXT DEFAULT 'enable', deleted_at TEXT);
+    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
@@ -63,6 +63,41 @@ function fixture(t, authenticated = true) {
     .run(processId, 'rental', JSON.stringify({ items: [{ process: { id: processId } }] }))
   return { db, request, saveRental, machines: createMachineRepository({ execute }), setActor(user) { actor = user } }
 }
+
+test('Checking and Scrap persist, block rental writes, and clearing them restores automatic availability', async (t) => {
+  const { db, request, machines } = fixture(t)
+  for (const column of ['supplier', 'machine_condition', 'cost', 'machine_type', 'frp_value', 'engine_no', 'serial_no']) {
+    db.exec(`ALTER TABLE machines ADD COLUMN ${column} TEXT`)
+  }
+  for (const availability of ['checking', 'scrap']) {
+    const changed = await request('/api/machines/1/availability', 'PATCH', { availability })
+    assert.equal(changed.status, 200)
+    assert.equal(changed.body.data.availability, availability)
+    assert.equal((await machines.find(1)).availability, availability)
+    assert.equal((await request('/api/processes', 'POST', input)).status, 409)
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 0)
+  }
+  const cleared = await request('/api/machines/1/availability', 'PATCH', { availability: 'in_stock' })
+  assert.equal(cleared.body.data.availability, 'in_stock')
+  const created = await request('/api/processes', 'POST', input)
+  assert.equal(created.status, 201)
+  for (const availability of ['checking', 'scrap']) {
+    assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability })).status, 409)
+    const edited = await request('/api/machines/1', 'PUT', {
+      supplier: 'Supplier', condition: 'new', cost: 1000, type: 'genset', brand: 'Brand',
+      model: 'Changed', tesNo: 'TES0001', unitNo: 'UNIT001', availability,
+    })
+    assert.equal(edited.status, 409)
+    assert.equal(db.prepare('SELECT model FROM machines WHERE id = 1').get().model, 'Model')
+    assert.equal((await machines.find(1)).availability, 'rented_out')
+  }
+  // Legacy overrides still block rental edits until cleared.
+  db.exec("UPDATE machines SET availability_override = 'checking' WHERE id = 1")
+  assert.equal((await request(`/api/processes/${created.body.data.id}`, 'PUT', input)).status, 409)
+  const restored = await request('/api/machines/1/availability', 'PATCH', { availability: 'in_stock' })
+  assert.equal(restored.body.data.availability, 'rented_out')
+  assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability: 'rented_out' })).status, 400)
+})
 
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
   const { db, request } = fixture(t)

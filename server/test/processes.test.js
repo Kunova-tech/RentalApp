@@ -188,7 +188,7 @@ test('rental and return times are independently optional and cleared times persi
       async execute(sql, params) {
         queries.push({ sql, params })
         if (sql.includes('FROM processes p JOIN machines')) return [[{ id: 1, process_id: id }]]
-        return [sql.startsWith('SELECT id FROM machines') ? [{ id: 1 }] : []]
+        return [sql.startsWith('SELECT id, availability_override FROM machines') ? [{ id: 1 }] : []]
       },
     }
     await createProcessRepository({ getConnection: async () => connection }).save(id, values)
@@ -230,7 +230,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         assert.equal(params.length, 2)
         return [bookings]
       }
-      if (sql.startsWith('SELECT id FROM machines')) {
+      if (sql.startsWith('SELECT id, availability_override FROM machines')) {
         assert.deepEqual(params, [1])
         assert.match(sql, /deleted_at IS NULL FOR UPDATE/)
         return [missingMachine ? [] : [{ id: 1 }]]

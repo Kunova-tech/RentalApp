@@ -2,6 +2,13 @@ import { machineJson } from '../models/machineModel.js'
 import { validateMachine, validateMachineCondition } from '../validators/machineValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
 
+function validateAvailability(body) {
+  if (!['in_stock', 'checking', 'scrap'].includes(body?.availability)) {
+    throw Object.assign(new Error('Availability must be in_stock, checking or scrap. Rented out is calculated automatically.'), { status: 400 })
+  }
+  return body.availability === 'in_stock' ? null : body.availability
+}
+
 export function createMachineService(repository) {
   const notFound = () => Object.assign(new Error('Machine not found.'), { status: 404 })
   const get = async (id, activeOnly = true) => {
@@ -9,10 +16,17 @@ export function createMachineService(repository) {
     if (!row) throw notFound()
     return machineJson(row)
   }
+  const availabilityFailure = async (id, availability) => {
+    if (availability) {
+      await get(id)
+      throw Object.assign(new Error('Rented out machines cannot be changed to Scrap or Checking. Confirm the return first.'), { status: 409 })
+    }
+    throw notFound()
+  }
   return {
-    async changeBroken(id, body) {
-      if (typeof body?.broken !== 'boolean') throw Object.assign(new Error('Broken must be true or false.'), { status: 400 })
-      if (!await repository.changeBroken(id, body.broken)) throw notFound()
+    async changeAvailability(id, body) {
+      const availability = validateAvailability(body)
+      if (!await repository.changeAvailability(id, availability)) await availabilityFailure(id, availability)
       return get(id)
     },
     async list() { return (await repository.list()).map(machineJson) },
@@ -35,8 +49,8 @@ export function createMachineService(repository) {
       return get(id, false)
     },
     async update(id, body) {
-      if (body?.broken !== undefined && typeof body.broken !== 'boolean') throw Object.assign(new Error('Broken must be true or false.'), { status: 400 })
-      if (!await repository.update(id, validateMachine(body), body.broken)) throw notFound()
+      const availability = body?.availability === undefined ? undefined : validateAvailability(body)
+      if (!await repository.update(id, validateMachine(body), availability)) await availabilityFailure(id, availability)
       return get(id)
     },
     async changeCondition(id, body) {

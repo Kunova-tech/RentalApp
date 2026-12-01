@@ -54,7 +54,7 @@ test('custom type, brand and model save on create and edit and remain readable',
     { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [row(edited)] },
     { sql: /^SELECT [\s\S]+ FROM machines WHERE deleted_at IS NULL/, result: [row(edited)] },
   ])
-  assert.deepEqual((await request('', 'POST', custom)).body.data, { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...custom })
+  assert.deepEqual((await request('', 'POST', custom)).body.data, { id: '1', status: 'enable', availability: 'in_stock', ...custom })
   assert.equal((await request('/1', 'PUT', edited)).body.data.type, '挖掘机')
   assert.equal((await request('')).body.data[0].model, 'Other Model')
 })
@@ -70,23 +70,20 @@ test('machine validation rejects missing, malformed, excessive and unsupported v
   for (const id of ['0', 'C-1001', 'M-1 OR 1=1', 'M-99999999999999999999']) assert.throws(() => machineId(id))
 })
 
-test('machine edits save Broken together with machine details and restore rental availability after repair', async (t) => {
+test('machine edits save Checking and Scrap and restore automatic rental availability', async (t) => {
   const request = fixture(t, [
-    { sql: /^UPDATE machines SET supplier[\s\S]+is_broken = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateMachine(machine), true, 1], result: { affectedRows: 1 } },
-    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [{ ...row(), is_broken: 1, availability: 'broken' }] },
-    { sql: /^UPDATE machines SET supplier[\s\S]+is_broken = \? WHERE id = \? AND deleted_at IS NULL$/, params: [...validateMachine(machine), false, 1], result: { affectedRows: 1 } },
-    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [{ ...row(), is_broken: 0, availability: 'rented_out' }] },
+    ...['checking', 'scrap', null].flatMap((availability) => [
+      { sql: /^UPDATE machines SET supplier[\s\S]+availability_override = \? WHERE id = \? AND deleted_at IS NULL/, params: [...validateMachine(machine), availability, 1], result: { affectedRows: 1 } },
+      { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [{ ...row(), availability_override: availability, availability: availability ?? 'rented_out' }] },
+    ]),
   ])
-  const broken = await request('/1', 'PUT', { ...machine, broken: true })
-  assert.equal(broken.status, 200)
-  assert.equal(broken.body.data.broken, true)
-  assert.equal(broken.body.data.availability, 'broken')
-  const repaired = await request('/1', 'PUT', { ...machine, broken: false })
-  assert.equal(repaired.status, 200)
-  assert.equal(repaired.body.data.broken, false)
-  assert.equal(repaired.body.data.availability, 'rented_out')
-  for (const invalid of ['true', 1, null]) {
-    assert.equal((await request('/1', 'PUT', { ...machine, broken: invalid })).status, 400)
+  for (const availability of ['checking', 'scrap', 'in_stock']) {
+    const result = await request('/1', 'PUT', { ...machine, availability })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.data.availability, availability === 'in_stock' ? 'rented_out' : availability)
+  }
+  for (const availability of ['broken', 'pending', 'rented_out', true, null]) {
+    assert.equal((await request('/1', 'PUT', { ...machine, availability })).status, 400)
   }
 })
 
@@ -120,16 +117,16 @@ test('machine API creates, lists, reads, updates, patches condition, deletes and
     { sql: /^UPDATE machines SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [1], result: { affectedRows: 1 } },
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
   ])
-  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...machine } } })
+  assert.deepEqual(await request('', 'POST', machine), { status: 201, body: { data: { id: '1', status: 'enable', availability: 'in_stock', ...machine } } })
   assert.equal((await request('')).body.data.length, 1)
   assert.equal((await request('/1')).body.data.unitNo, machine.unitNo)
   const updated = await request('/1', 'PUT', edited)
   assert.equal(updated.body.data.model, 'Updated')
   const patched = await request('/1/condition', 'PATCH', { condition: 'used', model: 'Ignored' })
-  assert.deepEqual(patched.body.data, { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...used })
+  assert.deepEqual(patched.body.data, { id: '1', status: 'enable', availability: 'in_stock', ...used })
   assert.equal((await request('/1', 'DELETE')).status, 204)
   assert.equal((await request('/1')).status, 404)
-  assert.deepEqual((await request('/1/restore', 'POST')).body.data, { id: '1', status: 'enable', availability: 'in_stock', broken: false, ...used })
+  assert.deepEqual((await request('/1/restore', 'POST')).body.data, { id: '1', status: 'enable', availability: 'in_stock', ...used })
 })
 
 test('machine status can be disabled and re-enabled and persists when listing', async (t) => {
@@ -160,7 +157,7 @@ test('machine status rejects invalid values and missing or deleted records', asy
 
 test('machine status migration adds the default once and preserves existing records', async () => {
   const { initializeMachineSchema } = await import('../src/database/machineSchema.js')
-  let columns = [{ Field: 'id' }, { Field: 'price_per_month' }, { Field: 'is_broken' }]
+  let columns = [{ Field: 'id' }, { Field: 'price_per_month' }, { Field: 'availability_override' }]
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns]

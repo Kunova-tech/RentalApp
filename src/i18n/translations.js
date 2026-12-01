@@ -24,7 +24,6 @@ export const translations = {
     'agreement.saveError': 'Unable to save agreement. Please retry.',
     'agreement.loadError': 'Unable to load agreement. Please retry.',
     'agreement.numberError': 'Unable to generate the agreement number. Please retry.',
-    'machine.brokenHint': 'Turn on for a faulty machine. Turn off after repair; availability follows its rental status. Click Save to apply.',
     'process.updatedAt': 'Updated at',
     'employee.error.nameRequired': 'Please enter the employee name.',
     'employee.error.nameLength': 'Employee name must not exceed 120 characters.',
@@ -332,12 +331,12 @@ export const translations = {
     "machine.availability.in_stock": "In Stock",
 
     "machine.availability.rented_out": "Rented out",
+    "machine.availability.rentedHint": "Checking and Scrap are unavailable while this machine is rented out.",
 
-    "machine.availability.pending": "Pending",
+    "machine.availability.checking": "Checking",
 
-    "machine.availability.broken": "Broken",
+    "machine.availability.scrap": "Scrap",
 
-    "machine.availability.auto": "Automatic (repaired)",
 
     'machine.col.tesNo': 'TES No',
     'machine.col.unitNo': 'Unit No',
@@ -567,7 +566,6 @@ export const translations = {
     'agreement.saveError': '无法保存协议，请重试。',
     'agreement.loadError': '无法加载协议，请重试。',
     'agreement.numberError': '无法生成 Agreement 编号，请重试。',
-    'machine.brokenHint': '开启标记机器故障。维修后关闭，Availability 会按实际租借状态更新。点击保存后生效。',
     'process.updatedAt': '更新时间',
     'employee.error.nameRequired': '请输入员工姓名。',
     'employee.error.nameLength': '员工姓名不能超过 120 个字符。',
@@ -872,15 +870,15 @@ export const translations = {
 
     "machine.availability": "可用状态",
 
-    "machine.availability.in_stock": "In Stock",
+    "machine.availability.in_stock": "在库",
 
-    "machine.availability.rented_out": "Rented out",
+    "machine.availability.rented_out": "已租出",
+    "machine.availability.rentedHint": "机器已租出，暂时无法切换为检查中或报废。",
 
-    "machine.availability.pending": "Pending",
+    "machine.availability.checking": "检查中",
 
-    "machine.availability.broken": "Broken",
+    "machine.availability.scrap": "报废",
 
-    "machine.availability.auto": "自动判断（已修复）",
 
     'machine.col.tesNo': 'TES 编号',
     'machine.col.unitNo': '机器编号',

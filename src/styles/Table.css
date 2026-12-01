@@ -1033,3 +1033,5 @@ th[aria-sort='descending'] .sort-btn svg {
   accent-color: var(--primary);
   cursor: pointer;
 }
+
+.badge--red { background: #fee2e2; color: #b91c1c; }

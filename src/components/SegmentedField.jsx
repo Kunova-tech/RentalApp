@@ -1,9 +1,12 @@
+import { useId } from 'react'
+
 // A labelled choice shown as side-by-side buttons (e.g. Condition: New | Used).
 // Built from radio buttons, so arrow keys move between the choices.
 // options: [{ value, label, tone }] — tone picks the colour when chosen (green / blue)
-export default function SegmentedField({ name, label, options, value, onChange, disabled = false }) {
+export default function SegmentedField({ name, label, options, value, onChange, disabled = false, hint }) {
+  const hintId = useId()
   return (
-    <fieldset className="form-field form-segmented" disabled={disabled}>
+    <fieldset className="form-field form-segmented" disabled={disabled} aria-describedby={hint ? hintId : undefined}>
       <legend>{label}</legend>
       <div className="form-segmented__track">
         {options.map((o) => (
@@ -19,6 +22,7 @@ export default function SegmentedField({ name, label, options, value, onChange, 
           </label>
         ))}
       </div>
+      {hint && <p id={hintId} className="form-segmented__hint">{hint}</p>}
     </fieldset>
   )
 }

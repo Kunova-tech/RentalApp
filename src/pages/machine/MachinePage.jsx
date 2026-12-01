@@ -11,6 +11,7 @@ import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
+import { translations } from '../../i18n/translations'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
@@ -67,8 +68,11 @@ export default function MachinePage() {
     return () => clearTimeout(timer)
   }, [newId])
 
-  // Every machine with its type name in the current language (for search and sort)
-  const withLabels = useCallback((list) => list.map((m) => ({ ...m, typeLabel: machineTypeLabel(m.type, t) })), [t])
+  // Use the same English type names for display, search, and sorting.
+  const withLabels = useCallback((list) => list.map((m) => ({
+    ...m,
+    typeLabel: machineTypeLabel(m.type, (key) => translations.en[key]),
+  })), [])
   const all = useMemo(() => withLabels(machines), [machines, withLabels])
 
   const table = useTableState({
@@ -164,7 +168,7 @@ export default function MachinePage() {
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
-      const tone = { in_stock: 'green', rented_out: 'blue', pending: 'grey', broken: 'orange' }[availability] || 'grey'
+      const tone = { in_stock: 'green', rented_out: 'blue', checking: 'orange', scrap: 'red' }[availability] || 'grey'
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}

@@ -56,8 +56,9 @@ export function createProcessRepository(db) {
       const connection = await db.getConnection()
       try {
         await connection.beginTransaction()
-        const [machines] = await connection.execute('SELECT id FROM machines WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [values.machineId])
+        const [machines] = await connection.execute('SELECT id, availability_override FROM machines WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [values.machineId])
         if (!machines[0]) throw Object.assign(new Error('Please select an available machine.'), { status: 400, fields: { machineId: 'process.error.machine' } })
+        if (machines[0].availability_override) throw Object.assign(new Error('This machine is unavailable for rental.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
         let existingCustomerId = null
         if (editing) {
           const [rows] = await connection.execute('SELECT id, customer_id FROM processes WHERE id = ? FOR UPDATE', [id])

@@ -1,20 +1,18 @@
 import { MACHINE_COLUMNS } from '../models/machineModel.js'
 
-// Rental dates are inclusive and interpreted in Malaysia's calendar timezone.
-const TODAY = 'DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))'
+const NO_ACTIVE_RENTAL = ` AND NOT EXISTS (SELECT 1 FROM processes p
+  WHERE p.machine_id = machines.id AND p.status = 'enable' AND p.returned_at IS NULL)`
+
 const SELECT = `SELECT machines.*, CASE
-  WHEN machines.is_broken = 1 THEN 'broken'
+  WHEN machines.availability_override IS NOT NULL THEN machines.availability_override
   WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
-    AND p.status = 'enable' AND p.returned_at IS NULL
-    AND (p.end_date IS NULL OR p.rental_date <= ${TODAY})) THEN 'rented_out'
-  WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
-    AND p.status = 'enable' AND p.returned_at IS NULL AND p.rental_date > ${TODAY}) THEN 'pending'
+    AND p.status = 'enable' AND p.returned_at IS NULL) THEN 'rented_out'
   ELSE 'in_stock' END AS availability FROM machines`
 
 export function createMachineRepository(db) {
   return {
-    async changeBroken(id, broken) {
-      const [result] = await db.execute('UPDATE machines SET is_broken = ? WHERE id = ? AND deleted_at IS NULL', [broken, id])
+    async changeAvailability(id, availability) {
+      const [result] = await db.execute(`UPDATE machines SET availability_override = ? WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [availability, id])
       return result.affectedRows
     },
     async changeStatus(id, status) {
@@ -38,9 +36,9 @@ export function createMachineRepository(db) {
       const [result] = await db.execute(`INSERT INTO machines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values)
       return result.insertId
     },
-    async update(id, values, broken) {
-      const columns = [...Object.values(MACHINE_COLUMNS), ...(broken === undefined ? [] : ['is_broken'])]
-      const [result] = await db.execute(`UPDATE machines SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL`, [...values, ...(broken === undefined ? [] : [broken]), id])
+    async update(id, values, availability) {
+      const columns = [...Object.values(MACHINE_COLUMNS), ...(availability === undefined ? [] : ['availability_override'])]
+      const [result] = await db.execute(`UPDATE machines SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [...values, ...(availability === undefined ? [] : [availability]), id])
       return result.affectedRows
     },
     async changeCondition(id, condition) {

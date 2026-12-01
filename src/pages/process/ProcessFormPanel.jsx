@@ -65,7 +65,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const conflicts = (machineId, period = values) => machineHasRentalConflict(machineId, period, rentals, process?.id)
   const optionConflicts = (machineId) => {
     const machine = machines.find((row) => row.id === machineId)
-    return machine?.status === 'disable' || ['rented_out', 'pending', 'broken'].includes(machine?.availability) || machineHasRentalConflict(machineId, values, rentals)
+    return machine?.status === 'disable' || ['rented_out', 'checking', 'scrap'].includes(machine?.availability) || machineHasRentalConflict(machineId, values, rentals)
   }
   const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
   const changePeriod = (period) => {
