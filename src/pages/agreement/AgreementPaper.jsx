@@ -456,9 +456,9 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
           className="agr-input agr-input--money"
           inputMode="numeric"
           aria-label={t('agreement.qtyLabel', { n: index + 1 })}
-          readOnly={item.readOnly}
+            readOnly
+            disabled
           value={item.qty}
-          onChange={(e) => onItem(item.id, 'qty', e.target.value)}
         />
         <PrintValue value={item.qty} />
       </td>

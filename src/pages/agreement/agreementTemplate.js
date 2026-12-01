@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState } from 'react'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import { translations } from '../../i18n/translations'
 
 // Which fields an agreement has, in which group and order (layout "Modern clean").
 // Users can add, delete, rename and move fields; their layout is remembered in
-// the database on Save and used for new agreements. Browser storage is a local cache.
+// the database on Save and used for new agreements. Unsaved edits stay in memory.
 // Labels are the words printed on the agreement, so they stay as typed.
 
 // place: where the group sits on the paper
@@ -73,13 +73,6 @@ const DEFAULT_TEMPLATE = [
   },
 ]
 
-// Each contract (rental / return) keeps its own layout. The rental one keeps the
-// name it already had, so a layout saved before the Return tab existed is kept.
-const TEMPLATE_KEYS = {
-  rental: 'rentalapp.agreementTemplate.v2',
-  return: 'rentalapp.returnTemplate.v1',
-}
-
 // A layout saved before a built-in field could wrap (e.g. the address) gets the
 // built-in number of lines, and loses removed built-in fields; anything else the
 // user changed is kept
@@ -97,28 +90,14 @@ const withLines = (template) =>
       .map((f) => (f.lines || !DEFAULT_LINES[f.id] ? f : { ...f, lines: DEFAULT_LINES[f.id] })),
   }))
 
-function readTemplate(kind) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(TEMPLATE_KEYS[kind]))
-    return Array.isArray(saved) && saved.length ? withLines(saved) : DEFAULT_TEMPLATE
-  } catch {
-    return DEFAULT_TEMPLATE
-  }
-}
-
-// [template, setTemplate] for one contract: every change is remembered straight away
-export function useAgreementTemplate(kind = 'rental') {
-  const [template, setTemplateState] = useState(() => readTemplate(kind))
+// Start each document with built-in defaults; AgreementPage loads database defaults.
+export function useAgreementTemplate() {
+  const [template, setTemplateState] = useState(() => structuredClone(DEFAULT_TEMPLATE))
   const setTemplate = useCallback((update) =>
     setTemplateState((current) => {
       const next = typeof update === 'function' ? update(current) : update
-      try {
-        localStorage.setItem(TEMPLATE_KEYS[kind], JSON.stringify(next))
-      } catch {
-        // Storage can be blocked; the layout just won't be remembered
-      }
-      return next
-    }), [kind])
+      return withLines(next)
+    }), [])
   return [template, setTemplate]
 }
 
@@ -155,11 +134,10 @@ const DEFAULT_COMPANY = {
   name: 'HENG WEI CONSTRUCTION EQUIPMENT SDN. BHD.',
   number: '202401024258 (1570107-H)',
   sst: '',
-  address: 'No.19, Jalan Permatang 23, Taman Desa Jaya, 81100 Johor Bahru, Johor, Malaysia',
+  address: 'No.17, Jalan Maju 5, Taman Perindustrian Cemerlang, 81100 Ulu Tiram, Johor',
   phone: '017-996 4603',
   email: '',
 }
-const COMPANY_KEYS = Object.keys(DEFAULT_COMPANY)
 
 const DEFAULT_TERMS = [
   'The Hirer shall check and refill lubrication oil, diesel and water every day before use.',
@@ -169,65 +147,18 @@ const DEFAULT_TERMS = [
   'Payment is due within the stated terms. Full terms and conditions overleaf form part of this Agreement.',
 ].join('\n')
 
-// Title and terms belong to each contract; the company is shared by both
+// Built-in titles and terms for each contract.
 const DOC_DEFAULTS = {
   rental: { title: 'RENTAL AGREEMENT', terms: DEFAULT_TERMS },
   return: { title: 'RETURN AGREEMENT', terms: DEFAULT_TERMS },
 }
 
-// The rental contract and the company stay under the name they already had
-const HEADER_KEY = 'rentalapp.agreementHeader.v2'
-const RETURN_HEADER_KEY = 'rentalapp.returnHeader.v1'
-
-const readJson = (key) => {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? {}
-  } catch {
-    return {}
-  }
-}
-const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]))
-
-function loadHeaders() {
-  const rental = readJson(HEADER_KEY)
-  const ret = readJson(RETURN_HEADER_KEY)
-  return {
-    company: { ...DEFAULT_COMPANY, ...pick(rental, COMPANY_KEYS) },
-    docs: {
-      rental: { ...DOC_DEFAULTS.rental, ...pick(rental, ['title', 'terms']) },
-      return: { ...DOC_DEFAULTS.return, ...pick(ret, ['title', 'terms']) },
-    },
-  }
-}
-
-// One shared store, so a company change in one tab shows in the other straight away
-let headers = loadHeaders()
-const listeners = new Set()
-const subscribe = (listener) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function saveHeaders() {
-  try {
-    localStorage.setItem(HEADER_KEY, JSON.stringify({ ...headers.company, ...headers.docs.rental }))
-    localStorage.setItem(RETURN_HEADER_KEY, JSON.stringify(headers.docs.return))
-  } catch {
-    // Storage can be blocked; the heading just won't be remembered
-  }
-}
-
-// [header, setHeader] for one contract: company lines are shared, title and terms are its own
+// Document-local state prevents earlier previews or unsaved edits overriding defaults.
 export function useAgreementHeader(kind = 'rental') {
-  const snapshot = useSyncExternalStore(subscribe, () => headers)
-  const header = useMemo(() => ({ ...snapshot.company, ...snapshot.docs[kind] }), [snapshot, kind])
+  const [header, setHeaderState] = useState(() => ({ ...DEFAULT_COMPANY, ...DOC_DEFAULTS[kind] }))
   const setHeader = useCallback((key, value) => {
-    headers = COMPANY_KEYS.includes(key)
-      ? { ...headers, company: { ...headers.company, [key]: value } }
-      : { ...headers, docs: { ...headers.docs, [kind]: { ...headers.docs[kind], [key]: value } } }
-    saveHeaders()
-    listeners.forEach((listener) => listener())
-  }, [kind])
+    setHeaderState((current) => ({ ...current, [key]: value }))
+  }, [])
   return [header, setHeader]
 }
 

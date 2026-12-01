@@ -80,7 +80,7 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 
 // One contract (rental or return), filled in directly on a page that looks like the print.
 // Both have the same layout; each keeps its own values, field layout, title and terms,
-// while the company heading is shared. "Customize Fields" lets the user add, delete and
+// loaded from the database for each kind. "Customize Fields" lets the user add, delete and
 // move fields; that layout is remembered for new agreements. Typing a Unit No in an item
 // fills in the machine's model, serial no and full replacement value.
 function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreement, scope = 'agr' }) {
@@ -93,7 +93,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const numberEdited = useRef(Boolean(savedAgreement))
   const numberResolved = useRef(false)
   const [numberRetry, setNumberRetry] = useState(0)
-  const [editableTemplate, setDefaultTemplate] = useAgreementTemplate(kind)
+  const [editableTemplate, setDefaultTemplate] = useAgreementTemplate()
   const [editableHeader, setDefaultHeader] = useAgreementHeader(kind)
   const [documentTemplate, setDocumentTemplate] = useState(() => savedAgreement?.snapshot.template)
   const [documentHeader, setDocumentHeader] = useState(() => savedAgreement?.snapshot.header)
@@ -322,6 +322,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   // ---------- items ----------
   const changeItem = (id, key, value) => {
     if (!canSaveAgreement) return
+    if (key === 'qty') return
     if ((equipmentLocked || draft) && (key === 'unit' || key === 'title')) return
     setItems((list) =>
       list.map((it) => {
