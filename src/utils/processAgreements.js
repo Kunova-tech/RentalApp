@@ -57,7 +57,7 @@ export function returnAgreementDrafts(processes, agreements, now = new Date()) {
 export function processAgreementDrafts(processes, customers = [], now = new Date()) {
   if (!processes.length) return []
   if (!processes.every((row) => sameAgreementCustomer(processes[0], row))) {
-    throw new Error('Agreement processes must belong to the same customer/company.')
+    throw new Error('Agreement processes must belong to the same company.')
   }
   const rows = processes
     const first = rows[0]

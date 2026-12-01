@@ -3,7 +3,7 @@ import { validateCustomer } from '../validators/customerValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
 
 export function createCustomerService(repository) {
-  const notFound = (message = 'Customer not found.') => Object.assign(new Error(message), { status: 404 })
+  const notFound = (message = 'Company not found.') => Object.assign(new Error(message), { status: 404 })
   const get = async (id, activeOnly = true) => {
     const row = await repository.find(id, activeOnly)
     if (!row) throw notFound()
@@ -28,7 +28,7 @@ export function createCustomerService(repository) {
       if (!await repository.remove(id)) throw notFound()
     },
     async restore(id) {
-      if (!await repository.restore(id)) throw notFound('Deleted customer not found.')
+      if (!await repository.restore(id)) throw notFound('Deleted company not found.')
       return get(id)
     },
   }
