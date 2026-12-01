@@ -6,7 +6,7 @@ async function request(path = '', { body, ...options } = {}) {
   if (response.status === 204) return null
   const result = await response.json()
   if (!response.ok) {
-    throw Object.assign(new Error(result.error || 'Customer request failed.'), { fields: result.fields, status: response.status })
+    throw Object.assign(new Error(result.error || 'Company request failed.'), { fields: result.fields, status: response.status })
   }
   return result.data
 }

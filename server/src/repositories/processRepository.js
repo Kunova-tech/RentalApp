@@ -74,7 +74,7 @@ export function createProcessRepository(db) {
           const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])
           const customer = customers[0]
           if (!customer || (existingCustomerId !== values.customerId && (customer.status !== 'enable' || customer.deleted_at))) {
-            throw Object.assign(new Error('Please select an enabled customer.'), { status: 400, fields: { customerId: 'process.error.customer' } })
+            throw Object.assign(new Error('Please select an enabled company.'), { status: 400, fields: { customerId: 'process.error.customer' } })
           }
         }
         if (editing) {
