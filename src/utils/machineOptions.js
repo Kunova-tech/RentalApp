@@ -1,6 +1,6 @@
-import { MACHINE_TYPES } from '../constants/machineTypes.js'
+import { MACHINE_TYPE_LABELS } from '../constants/machineTypes.js'
 
-export const machineTypeLabel = (type, t) => MACHINE_TYPES.includes(type) ? t(`machine.type.${type}`) : type
+export const machineTypeLabel = (type) => Object.hasOwn(MACHINE_TYPE_LABELS, type) ? MACHINE_TYPE_LABELS[type] : type
 
 export function machineOptionNames(kind, options, machines = [], current = '', legacyTypes = []) {
   const values = [

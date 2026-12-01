@@ -1,5 +1,5 @@
 // Demo data for the Machine page (design only), following the machine spreadsheet.
-// condition: new | used. type: one of MACHINE_TYPES. cost and frpValue are in RM.
+// condition: new | used. type: key from MACHINE_TYPE_LABELS. cost and frpValue are in RM.
 // The backend team will replace this with real data.
 
 export const DEMO_MACHINES = [

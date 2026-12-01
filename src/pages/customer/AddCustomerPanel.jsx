@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import ConfirmDialog from '../../components/ConfirmDialog'
-import FormField from '../../components/FormField'
+import CompanyFormFields from './CompanyFormFields'
 import SidePanel from '../../components/SidePanel'
-// import { UserIcon } from '../../components/icons' // Restore with the Customer Details sections below.
-import { AlertIcon, BuildingIcon, UserPlusIcon } from '../../components/icons'
+import { AlertIcon, UserPlusIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { COMPANY_FIELDS, COMPANY_REQUIRED_FIELDS, CUSTOMER_FIELD_LIMITS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, problemWith } from '../../utils/customers'
+import { COMPANY_FIELDS, CUSTOMER_FORM_FIELD_ORDER as FIELD_ORDER, problemWith } from '../../utils/customers'
 import '../../styles/Form.css'
 
 const EMPTY = {
@@ -103,19 +102,6 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
     }
   }
 
-  const field = (name, extra = {}) => ({
-    id: `customer-${name}`,
-    name,
-    required: COMPANY_REQUIRED_FIELDS.includes(name) && COMPANY_FIELDS.some((key) => values[key].trim()),
-    disabled: saving,
-    maxLength: CUSTOMER_FIELD_LIMITS[name],
-    value: values[name],
-    onChange: change(name),
-    onBlur: blur(name),
-    error: errors[name] ? t(errors[name]) : '',
-    ...extra,
-  })
-
   const labelOf = (name) => t(`field.${name}`)
 
   return (
@@ -132,7 +118,7 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
       }}
     >
       <form id="add-customer-form" onSubmit={submit} noValidate>
-          {saveError && <div className="form-summary" role="alert" ref={summaryRef} tabIndex={-1}>{t('customer.error.save')}</div>}
+        {saveError && <div className="form-summary" role="alert" ref={summaryRef} tabIndex={-1}>{t('customer.error.save')}</div>}
         {showSummary && errorKeys.length > 0 && (
           <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">
             <AlertIcon width={20} height={20} />
@@ -159,94 +145,8 @@ export default function AddCustomerPanel({ open, onClose, onSaved }) {
           </div>
         )}
 
-        <section className="form-section" aria-labelledby="section-company">
-          <div className="form-grid">
-            <FormField
-              ref={firstFieldRef}
-              {...field('company', {
-                label: labelOf('company'),
-                autoComplete: 'organization',
-                placeholder: t('field.company.ph'),
-              })}
-            />
-            <FormField
-              {...field('companyNo', {
-                label: labelOf('companyNo'),
-                placeholder: t('field.companyNo.ph'),
-                hint: t('field.companyNo.hint'),
-              })}
-            />
-            <FormField
-              {...field('companyLocation', {
-                multiline: true,
-                autoComplete: 'street-address',
-                label: labelOf('companyLocation'),
-                placeholder: t('field.companyLocation.ph'),
-              })}
-            />
-            {/* Contact person: grouped so the short labels still make sense */}
-            <fieldset className="form-subgroup">
-              <legend>{t('field.repGroup')}</legend>
-              <div className="form-grid">
-                <FormField
-                  {...field('rep', {
-                    label: t('field.rep.short'),
-                    optional: true,
-                    autoComplete: 'off',
-                    placeholder: t('field.rep.ph'),
-                  })}
-                />
-                <FormField
-                  {...field('repPhone', {
-                    label: t('field.repPhone.short'),
-                    optional: true,
-                    type: 'tel',
-                    inputMode: 'tel',
-                    placeholder: t('field.phone.ph'),
-                  })}
-                />
-              </div>
-            </fieldset>
-          </div>
-        </section>
-
-        {/* Customer Details
-        <section className="form-section" aria-labelledby="section-customer">
-          <div className="form-section__head">
-            <span className="form-section__icon form-section__icon--blue" aria-hidden="true">
-              <UserIcon width={20} height={20} />
-            </span>
-            <div>
-              <h3 className="form-section__title" id="section-customer">
-                {t('addCustomer.section.customer')}
-              </h3>
-              <p className="form-section__note">{t('addCustomer.section.customerNote')}</p>
-            </div>
-          </div>
-          <div className="form-grid">
-            <FormField
-              {...field('name', { label: labelOf('name'), autoComplete: 'name', placeholder: t('field.name.ph') })}
-            />
-            <FormField
-              {...field('phone', {
-                label: labelOf('phone'),
-                type: 'tel',
-                inputMode: 'tel',
-                autoComplete: 'tel',
-                placeholder: t('field.phone.ph'),
-                hint: t('field.phone.hint'),
-              })}
-            />
-            <FormField
-              {...field('location', {
-                label: labelOf('location'),
-                autoComplete: 'address-level2',
-                placeholder: t('field.location.ph'),
-              })}
-            />
-          </div>
-        </section>
-        */}
+        <CompanyFormFields idPrefix="customer" values={values} errors={errors} saving={saving}
+          change={change} blur={blur} firstFieldRef={firstFieldRef} />
       </form>
 
       <ConfirmDialog

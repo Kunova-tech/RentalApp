@@ -11,7 +11,6 @@ import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
-import { translations } from '../../i18n/translations'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
@@ -71,7 +70,7 @@ export default function MachinePage() {
   // Use the same English type names for display, search, and sorting.
   const withLabels = useCallback((list) => list.map((m) => ({
     ...m,
-    typeLabel: machineTypeLabel(m.type, (key) => translations.en[key]),
+    typeLabel: machineTypeLabel(m.type),
   })), [])
   const all = useMemo(() => withLabels(machines), [machines, withLabels])
 

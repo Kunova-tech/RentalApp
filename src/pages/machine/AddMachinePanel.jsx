@@ -77,7 +77,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     if (summaryRequest) summaryRef.current?.focus()
   }, [summaryRequest])
 
-  const suggestedTes = reservedTes || nextTesNo(machines)
+  const suggestedTes = machine ? '' : reservedTes || nextTesNo(machines)
 
   const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
   const optionNames = (kind, includeCurrent = true) => machineOptionNames(kind, options,
@@ -196,7 +196,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
       disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}><PlusIcon width={20} height={20} /></button>,
   })}>
     <option value="" disabled>{t(`machineField.${kind}.ph`)}</option>
-    {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name, t) : name}</option>)}
+    {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name) : name}</option>)}
   </FormField>
 
   return (
@@ -246,9 +246,9 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             <FormField
               ref={firstFieldRef}
               {...field('tesNo', {
-                placeholder: suggestedTes,
+                placeholder: suggestedTes || undefined,
                 keepHint: true,
-                hint: (
+                hint: !machine && (
                   <>
                     {t('machineField.tesNo.next', { tes: suggestedTes })}
                     <button
@@ -279,7 +279,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
               loading={optionsLoading}
               loadError={optionsError}
               onRetry={() => { setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}
-              existingNames={new Set(optionNames(addingOption, false).flatMap((name) => [name.toLowerCase(), (addingOption === 'type' ? machineTypeLabel(name, t) : name).toLowerCase()]))}
+              existingNames={new Set(optionNames(addingOption, false).flatMap((name) => [name.toLowerCase(), (addingOption === 'type' ? machineTypeLabel(name) : name).toLowerCase()]))}
               onAdd={addOptions}
               onDelete={deleteOption}
               onCancel={() => { setAddingOption(''); document.getElementById(`machine-${addingOption}`)?.focus() }}

@@ -92,7 +92,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
     setNotice('')
     try {
       await onDelete(name)
-      setNotice(t('machineOption.deleted', { name: kind === 'type' ? machineTypeLabel(name, t) : name }))
+      setNotice(t('machineOption.deleted', { name: kind === 'type' ? machineTypeLabel(name) : name }))
     } catch { setSaveError(t('machineOption.deleteError')) }
     finally { savingRef.current = false; setSaving(false) }
   }
@@ -176,7 +176,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
             : loadError ? <div role="alert">{t('machineOption.loadError')} <button type="button" className="btn" onClick={onRetry} disabled={saving}>{t('customer.retry')}</button></div>
               : options.length ? <ul className="type-dialog__option-list">
                 {options.map((name) => {
-                  const label = kind === 'type' ? machineTypeLabel(name, t) : name
+                  const label = kind === 'type' ? machineTypeLabel(name) : name
                   return <li key={name}><span>{label}</span><button type="button" className="type-dialog__remove"
                     aria-label={t('machineOption.deleteLabel', { name: label })} title={t('row.delete')}
                     disabled={saving} onClick={() => removeOption(name)}><TrashIcon width={17} height={17} /></button></li>

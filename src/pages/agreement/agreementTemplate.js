@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
-import { translations } from '../../i18n/translations'
+import { machineTypeLabel } from '../../utils/machineOptions'
 
 // Which fields an agreement has, in which group and order (layout "Modern clean").
 // Users can add, delete, rename and move fields; their layout is remembered in
@@ -174,9 +174,6 @@ export const toNumber = (value) => {
 
 export const formatMoney = (n) => money.format(n)
 
-// Machine type in English, as printed on the agreement (e.g. "Lighting Tower")
-export const machineTypeName = (type) => translations.en[`machine.type.${type}`] ?? type
-
 // "800" → "800.00"; anything that isn't a number is left as typed
 export const tidyMoney = (value) => {
   const n = Number(String(value).replace(/[,\s]/g, ''))
@@ -188,4 +185,4 @@ export const findMachine = (unit, machines = DEMO_MACHINES) =>
   machines.find((m) => m.unitNo.toLowerCase() === String(unit).trim().toLowerCase())
 
 // Default description: brand + type, e.g. "Denyo Genset" (can be changed per agreement)
-export const defaultTitle = (m) => `${m.brand} ${machineTypeName(m.type)}`
+export const defaultTitle = (m) => `${m.brand} ${machineTypeLabel(m.type)}`

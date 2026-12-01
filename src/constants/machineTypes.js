@@ -1,1 +1,7 @@
-export const MACHINE_TYPES = ['lightingTower', 'genset', 'roller', 'forklift', 'airCompressor']
+export const MACHINE_TYPE_LABELS = {
+  lightingTower: 'Lighting Tower',
+  genset: 'Genset',
+  roller: 'Roller',
+  forklift: 'Forklift',
+  airCompressor: 'Air Compressor',
+}

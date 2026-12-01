@@ -53,6 +53,7 @@ const SAMPLE_MACHINE = {
 function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
   const { t } = useLanguage()
   const onKeyDown = (e) => {
+    if (!onSwitch) return
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
     onSwitch(KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length])
@@ -67,9 +68,10 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
           role="tab"
           className="agr-tabs__tab"
           aria-selected={k === kind}
-          aria-controls={`${scope}-panel-${k}`}
+          aria-controls={onSwitch || k === kind ? `${scope}-panel-${k}` : undefined}
+          disabled={!onSwitch && k !== kind}
           tabIndex={k === kind ? 0 : -1}
-          onClick={() => k !== kind && onSwitch(k)}
+          onClick={() => k !== kind && onSwitch?.(k)}
         >
           {t(`agreement.tab.${k}`)}
         </button>
@@ -135,6 +137,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [printing, setPrinting] = useState(false)
   // Shared by the on-screen A4 sheets and printing: each page lists its row indexes.
   const [printPlan, setPrintPlan] = useState(null)
+  const canPrint = active && ready && !loading && !saving && !editing && Boolean(values.no.trim())
   useEffect(() => {
     if (!active || savedAgreement) return
     const controller = new AbortController()
@@ -223,7 +226,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }, [active, ready, customizing, editing, values, items, header, template, machines])
 
   useEffect(() => {
-    if (!active) return
+    if (!canPrint) return
     const before = () => flushSync(() => {
       setCustomizing(false)
       setAdding(null)
@@ -236,7 +239,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       window.removeEventListener('beforeprint', before)
       window.removeEventListener('afterprint', after)
     }
-  }, [active])
+  }, [canPrint])
 
   const hideToast = useCallback(() => {
     setToast('')
@@ -372,7 +375,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }
 
   // The page gets ready for printing in the "beforeprint" step above
-  const print = () => window.print()
+  const print = () => {
+    if (canPrint && !savingRef.current) window.print()
+  }
 
   const toggleCustomize = () => {
     if (!customizing) defaultsEdited.current = true
@@ -420,7 +425,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     <>
       <section
         id={`${scope}-panel-${kind}`}
-        className="agr-card"
+        className={canPrint ? 'agr-card' : 'agr-card agr-card--print-locked'}
         role={savedAgreement ? 'region' : 'tabpanel'}
         aria-label={savedAgreement ? `${t(`agreement.tab.${kind}`)} ${values.no}` : undefined}
         aria-labelledby={savedAgreement ? undefined : `${scope}-tab-${kind}-${kind}`}
@@ -449,7 +454,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
           </button>}
-          <button type="button" className="btn" onClick={print} disabled={loading || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
+          <button type="button" className="btn" onClick={print} disabled={!canPrint}
+            title={editing && canSaveAgreement ? t('agreement.printAfterSave') : undefined}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
@@ -529,16 +535,17 @@ function NewAgreementPage() {
   const { state } = useLocation()
   const navigate = useNavigate()
   const drafts = state?.processAgreementDrafts
+  const requestedKind = state?.agreementKind === 'return' ? 'return' : 'rental'
   const goBack = () => navigate('/process', { state: drafts?.length ? {
     agreementMode: state?.agreementMode || 'rental', selectedProcessIds: drafts.flatMap((draft) => draft.items.map((item) => item.id)),
   } : null })
-  const [tab, setTab] = useState(state?.agreementKind === 'return' ? 'return' : 'rental')
+  const [tab, setTab] = useState(requestedKind)
   const switched = useRef(false)
 
   // After switching, the focus moves to the chosen tab in the contract now on screen
   useEffect(() => {
-    if (!switched.current) return
-    document.getElementById(`${drafts?.length ? 'agr-batch-0' : 'agr'}-tab-${tab}-${tab}`)?.focus()
+    if (!switched.current || drafts?.length) return
+    document.getElementById(`agr-tab-${tab}-${tab}`)?.focus()
   }, [tab, drafts])
 
   const onSwitch = (kind) => {
@@ -546,9 +553,9 @@ function NewAgreementPage() {
     setTab(kind)
   }
 
-  if (drafts?.length) return KINDS.map((kind) => <AgreementDocument
-    key={`${drafts[0].id}-${kind}`} scope="agr-batch-0" draft={drafts[0]} kind={kind}
-    active={tab === kind} onSwitch={onSwitch} onBack={goBack} />)
+  if (drafts?.length) return <AgreementDocument
+    key={`${drafts[0].id}-${requestedKind}`} scope="agr-batch-0" draft={drafts[0]}
+    kind={requestedKind} active onBack={goBack} />
   return KINDS.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind} onSwitch={onSwitch} onBack={goBack} />)
 }
 
