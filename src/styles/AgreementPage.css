@@ -90,8 +90,13 @@
     box-shadow 0.15s;
 }
 
-.agr-tabs__tab:hover {
+.agr-tabs__tab:not(:disabled):hover {
   color: var(--primary);
+}
+
+.agr-tabs__tab:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .agr-tabs__tab[aria-selected='true'] {
@@ -1272,6 +1277,7 @@
   .agr-toolbar,
   .agr-batch-picker,
   .agr-card[hidden],
+  .agr-card--print-locked,
   .toast {
     display: none !important;
   }
@@ -1280,7 +1286,7 @@
   .app,
   .app__main,
   .app__content,
-  .agr-card:not([hidden]),
+  .agr-card:not([hidden]):not(.agr-card--print-locked),
   .agr-scroll {
     display: block !important;
     position: static !important;

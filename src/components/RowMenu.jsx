@@ -52,7 +52,7 @@ export default function RowMenu({ label, items }) {
   const choose = (item) => {
     setOpen(false)
     buttonRef.current?.focus()
-    item.onSelect?.()
+    if (!item.disabled) item.onSelect?.()
   }
 
   const renderItem = (item) => (
@@ -61,6 +61,8 @@ export default function RowMenu({ label, items }) {
       type="button"
       role="menuitem"
       className={`row-menu__item${item.danger ? ' row-menu__item--danger' : ''}`}
+      aria-disabled={item.disabled || undefined}
+      title={item.disabled ? item.disabledReason : undefined}
       onClick={() => choose(item)}
     >
       {item.label}

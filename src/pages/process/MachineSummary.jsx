@@ -8,7 +8,7 @@ export default function MachineSummary({ machine }) {
   const { t } = useLanguage()
   if (!machine) return null
   const valueOf = (key) => {
-    if (key === 'type') return machineTypeLabel(machine.type, t)
+    if (key === 'type') return machineTypeLabel(machine.type)
     if (key === 'condition') return t(`machine.condition.${machine[key]}`)
     if (MACHINE_MONEY.includes(key)) return machine[key] == null ? '' : `RM ${machineMoney.format(machine[key])}`
     return machine[key]

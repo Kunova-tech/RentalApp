@@ -1,6 +1,7 @@
 import { useLanguage } from '../contexts/LanguageContext'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import RowMenu from './RowMenu'
+import HoverTip from './HoverTip'
 
 // Action icons at the end of a table row.
 // label: what the row is (e.g. the customer's name), used in screen-reader names.
@@ -15,7 +16,7 @@ export default function RowActions({ actions, label }) {
     return (
       <RowMenu
         label={t('table.moreActions', { name: label })}
-        items={actions.map((a) => ({ label: a.label, onSelect: a.onClick, danger: a.danger }))}
+        items={actions.map((a) => ({ label: a.label, onSelect: a.onClick, danger: a.danger, disabled: a.disabled, disabledReason: a.disabledReason }))}
       />
     )
   }
@@ -23,18 +24,22 @@ export default function RowActions({ actions, label }) {
   const safe = actions.filter((a) => !a.danger)
   const danger = actions.filter((a) => a.danger)
 
-  const renderButton = ({ label: name, icon: Icon, onClick, danger: isDanger }) => (
-    <button
+  const renderButton = ({ label: name, icon: Icon, onClick, danger: isDanger, disabled, disabledReason }) => {
+    const button = <button
       key={name}
       type="button"
       className={`row-actions__btn${isDanger ? ' row-actions__btn--danger' : ''}`}
-      data-tip={name}
+      data-tip={disabled && disabledReason ? undefined : name}
       aria-label={`${name} – ${label}`}
-      onClick={onClick}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
     >
       <Icon width={18} height={18} />
     </button>
-  )
+    return disabled && disabledReason
+      ? <HoverTip key={name} tip={disabledReason} icon={null} multiline>{button}</HoverTip>
+      : button
+  }
 
   return (
     <div className="row-actions">

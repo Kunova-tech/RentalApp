@@ -15,8 +15,14 @@ function fixture(t, authenticated = true) {
   let actor = deletingAccount
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
+  db.function('JSON_CONTAINS', (source, candidate, path) => {
+    assert.equal(path, '$.items')
+    const id = JSON.parse(candidate)[0].process.id
+    return Number(JSON.parse(source).items.some((item) => item.process?.id === id))
+  })
   db.exec(`
-    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, is_broken INTEGER DEFAULT 0, status TEXT DEFAULT 'enable', deleted_at TEXT);
+    CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT, snapshot TEXT);
+    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
@@ -53,8 +59,45 @@ function fixture(t, authenticated = true) {
     let status
     app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
   })
-  return { db, request, machines: createMachineRepository({ execute }), setActor(user) { actor = user } }
+  const saveRental = (processId) => db.prepare('INSERT INTO agreements (id, kind, snapshot) VALUES (?, ?, ?)')
+    .run(processId, 'rental', JSON.stringify({ items: [{ process: { id: processId } }] }))
+  return { db, request, saveRental, machines: createMachineRepository({ execute }), setActor(user) { actor = user } }
 }
+
+test('Checking and Scrap persist, block rental writes, and clearing them restores automatic availability', async (t) => {
+  const { db, request, machines } = fixture(t)
+  for (const column of ['supplier', 'machine_condition', 'cost', 'machine_type', 'frp_value', 'engine_no', 'serial_no']) {
+    db.exec(`ALTER TABLE machines ADD COLUMN ${column} TEXT`)
+  }
+  for (const availability of ['checking', 'scrap']) {
+    const changed = await request('/api/machines/1/availability', 'PATCH', { availability })
+    assert.equal(changed.status, 200)
+    assert.equal(changed.body.data.availability, availability)
+    assert.equal((await machines.find(1)).availability, availability)
+    assert.equal((await request('/api/processes', 'POST', input)).status, 409)
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 0)
+  }
+  const cleared = await request('/api/machines/1/availability', 'PATCH', { availability: 'in_stock' })
+  assert.equal(cleared.body.data.availability, 'in_stock')
+  const created = await request('/api/processes', 'POST', input)
+  assert.equal(created.status, 201)
+  for (const availability of ['checking', 'scrap']) {
+    assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability })).status, 409)
+    const edited = await request('/api/machines/1', 'PUT', {
+      supplier: 'Supplier', condition: 'new', cost: 1000, type: 'genset', brand: 'Brand',
+      model: 'Changed', tesNo: 'TES0001', unitNo: 'UNIT001', availability,
+    })
+    assert.equal(edited.status, 409)
+    assert.equal(db.prepare('SELECT model FROM machines WHERE id = 1').get().model, 'Model')
+    assert.equal((await machines.find(1)).availability, 'rented_out')
+  }
+  // Legacy overrides still block rental edits until cleared.
+  db.exec("UPDATE machines SET availability_override = 'checking' WHERE id = 1")
+  assert.equal((await request(`/api/processes/${created.body.data.id}`, 'PUT', input)).status, 409)
+  const restored = await request('/api/machines/1/availability', 'PATCH', { availability: 'in_stock' })
+  assert.equal(restored.body.data.availability, 'rented_out')
+  assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability: 'rented_out' })).status, 400)
+})
 
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
   const { db, request } = fixture(t)
@@ -113,7 +156,7 @@ test('user-entered process IDs persist on edit and report, reject duplicates and
 })
 
 test('unreturned machines block creates on all dates and become selectable after confirmation', async (t) => {
-  const { request } = fixture(t)
+  const { request, saveRental } = fixture(t)
   const first = { ...input, endDate: '2026-11-20' }
   const booking = (await request('/api/processes', 'POST', first)).body.data
   const selected = { ...input, rentalDate: '2026-11-20', endDate: '2026-11-21', rentalTime: '23:00' }
@@ -126,6 +169,7 @@ test('unreturned machines block creates on all dates and become selectable after
   const later = { ...input, rentalDate: '2026-11-21', endDate: '2026-11-22' }
   assert.equal(machineHasRentalConflict('1', later, rentals), true)
   assert.equal((await request('/api/processes', 'POST', later)).status, 409)
+  saveRental(booking.id)
   assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 200)
   const returned = (await request('/api/processes')).body.data
   assert.equal(machineHasRentalConflict('1', later, returned), false)
@@ -136,10 +180,11 @@ test('unreturned machines block creates on all dates and become selectable after
 })
 
 test('rentals without a return date mark machines rented and block other creates and edits until returned', async (t) => {
-  const { request, machines } = fixture(t)
+  const { request, machines, saveRental } = fixture(t)
   const earlier = { ...input, rentalDate: '2026-11-01', endDate: '2026-11-02' }
   const existing = (await request('/api/processes', 'POST', earlier)).body.data
-  await request(`/api/processes/${existing.id}/return`, 'PATCH')
+  saveRental(existing.id)
+  assert.equal((await request(`/api/processes/${existing.id}/return`, 'PATCH')).status, 200)
   const open = { ...input, rentalDate: '2026-12-01', endDate: '' }
   const created = await request('/api/processes', 'POST', open)
   assert.equal(created.status, 201)
@@ -155,6 +200,7 @@ test('rentals without a return date mark machines rented and block other creates
   assert.equal((await request(`/api/processes/${booking.id}`, 'PUT', open)).status, 200)
   assert.equal(machineHasRentalConflict('1', earlier, [{ ...booking, status: 'disable' }]), false)
   assert.equal((await request(`/api/processes/${booking.id}`, 'PUT', { ...open, rentalDate: input.rentalDate })).status, 200)
+  saveRental(booking.id)
   assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 200)
   assert.equal((await machines.find(1)).availability, 'in_stock')
   const available = (await request('/api/processes')).body.data
@@ -254,10 +300,11 @@ test('legacy deleted reports keep an unknown deleting account on repeated delete
 })
 
 test('process update timestamps persist on edit, return and status changes while reports retain original snapshots', async (t) => {
-  const { db, request } = fixture(t)
+  const { db, request, saveRental } = fixture(t)
   const created = (await request('/api/processes', 'POST', input)).body.data
   assert.ok(created.updatedAt)
   const original = (await request('/api/reports')).body.data[0]
+  saveRental(created.id)
   const resetTimestamp = () => db.prepare("UPDATE processes SET updated_at = '2000-01-01 00:00:00' WHERE id = ?").run(created.id)
   for (const [path, method, body] of [
     [`/api/processes/${created.id}`, 'PUT', { ...input, price: '500', updatedAt: 'forged' }],
@@ -274,4 +321,28 @@ test('process update timestamps persist on edit, return and status changes while
     assert.equal((await request(`/api/processes/${created.id}`)).body.data.updatedAt, result.body.data.updatedAt)
   }
   assert.deepEqual((await request('/api/reports')).body.data[0], original)
+})
+
+test('confirm return requires a saved rental linked to the exact process and preserves data when rejected', async (t) => {
+  const { db, request, saveRental, machines } = fixture(t)
+  const booking = (await request('/api/processes', 'POST', input)).body.data
+  const originalReport = (await request('/api/reports')).body.data
+  const assertRejected = async () => {
+    const result = await request(`/api/processes/${booking.id}/return`, 'PATCH', { hasRentalAgreement: true })
+    assert.equal(result.status, 409)
+    assert.deepEqual((await request(`/api/processes/${booking.id}`)).body.data, booking)
+    assert.equal((await machines.find(1)).availability, 'rented_out')
+    assert.deepEqual((await request('/api/reports')).body.data, originalReport)
+  }
+  await assertRejected()
+  saveRental('another-process')
+  await assertRejected()
+  saveRental(booking.id)
+  db.prepare('DELETE FROM agreements WHERE id = ?').run(booking.id)
+  await assertRejected()
+  saveRental(booking.id)
+  const returned = await request(`/api/processes/${booking.id}/return`, 'PATCH')
+  assert.equal(returned.status, 200)
+  assert.ok(returned.body.data.returnedAt)
+  assert.equal((await machines.find(1)).availability, 'in_stock')
 })

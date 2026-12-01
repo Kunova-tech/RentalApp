@@ -20,7 +20,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     />
   )
   const valueOf = (field) => {
-    if (field === 'type') return machineTypeLabel(machine.type, t)
+    if (field === 'type') return machineTypeLabel(machine.type)
     if (field === 'condition') return t(`machine.condition.${machine.condition}`)
     if (MACHINE_MONEY.includes(field)) return machine[field] == null ? '' : `RM ${machineMoney.format(machine[field])}`
     return machine[field]

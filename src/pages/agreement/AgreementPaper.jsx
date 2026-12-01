@@ -3,7 +3,6 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIco
 import {
   findMachine,
   formatMoney,
-  machineTypeName,
   tidyMoney,
   toNumber,
 } from './agreementTemplate'
@@ -12,6 +11,7 @@ import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import companyLogo from '../../assets/hw-logo.png'
 import DateInput from '../../components/DateInput'
 import { formatDate } from '../../utils/dates'
+import { machineTypeLabel } from '../../utils/machineOptions'
 
 // The agreement in the "Modern clean" layout, filled in directly on the page.
 // Words printed on the agreement stay in English (it is printed for the hirer);
@@ -389,7 +389,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
       <td className="agr-items__no">{index + 1}</td>
       <td>
         <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
-          {m ? <span>{machineTypeName(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
+          {m ? <span>{machineTypeLabel(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
             autoComplete="off"
             className="agr-unit__input"
             list={`${pre}-units`}
@@ -401,13 +401,13 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
         </div>
-        {m && <PrintValue value={machineTypeName(m.type)} className="agr-print--unit" />}
+        {m && <PrintValue value={machineTypeLabel(m.type)} className="agr-print--unit" />}
         {m ? (
           <>
             <div className="agr-desc-meta agr-machine-details">
               <span>Model</span><span>: </span><span>{m.model}</span>
-              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
               <span>Unit No.</span><span>: </span><span>{m.unitNo}</span>
+              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
             </div>
           </>
         ) : (
@@ -456,9 +456,9 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
           className="agr-input agr-input--money"
           inputMode="numeric"
           aria-label={t('agreement.qtyLabel', { n: index + 1 })}
-          readOnly={item.readOnly}
+            readOnly
+            disabled
           value={item.qty}
-          onChange={(e) => onItem(item.id, 'qty', e.target.value)}
         />
         <PrintValue value={item.qty} />
       </td>
@@ -725,7 +725,7 @@ export default function AgreementPaper({
         <datalist id={`${pre}-units`}>
           {[...new Map(machines.map((m) => [m.unitNo, m])).values()].map((m) => (
             <option key={m.unitNo} value={m.unitNo}>
-              {`${m.brand} ${m.model} · ${machineTypeName(m.type)}`}
+              {`${m.brand} ${m.model} · ${machineTypeLabel(m.type)}`}
             </option>
           ))}
         </datalist>

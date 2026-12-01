@@ -119,9 +119,8 @@ test('option labels preserve custom names and merge legacy browser names without
   const options = [{ kind: 'type', name: 'Excavator' }, { kind: 'brand', name: 'Brand' }]
   assert.deepEqual(machineOptionNames('type', options, [{ type: 'excavator' }], 'Crane', [{ en: 'Legacy Type' }]),
     ['Crane', 'Excavator', 'Legacy Type'])
-  const t = (key) => ({ 'machine.type.genset': 'Generator' })[key]
-  assert.equal(machineTypeLabel('genset', t), 'Generator')
-  assert.equal(machineTypeLabel('Excavator', t), 'Excavator')
+  assert.equal(machineTypeLabel('genset'), 'Genset')
+  assert.equal(machineTypeLabel('Excavator'), 'Excavator')
 })
 
 test('a new option table imports existing machine names once without a deletion column', async () => {
