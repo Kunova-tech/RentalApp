@@ -58,6 +58,15 @@ test('return confirmation rejects missing, disabled, future rentals and invalid 
   assert.equal((await request(`/${id}`)).body.data.returnedAt, null)
 })
 
+test('return confirmation requires a saved rental agreement and ignores forged client approval', async () => {
+  const { request } = fixture({ hasRentalAgreement: false })
+  const before = (await request(`/${id}`)).body.data
+  const rejected = await request(`/${id}/return`, 'PATCH', { hasRentalAgreement: true })
+  assert.equal(rejected.status, 409)
+  assert.match(rejected.body.error, /saved rental agreement/)
+  assert.deepEqual((await request(`/${id}`)).body.data, before)
+})
+
 test('return confirmation migration defaults old records to unreturned and is a no-op on restart', async () => {
   const columns = ['updated_at', 'status', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
   const alterations = []
@@ -187,7 +196,7 @@ test('rental and return times are independently optional and cleared times persi
       [times.rentalTime || null, times.returnTime || null, id])
   }
 })
-function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [], endDate = input.endDate, futureRental = false } = {}) {
+function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [], endDate = input.endDate, futureRental = false, hasRentalAgreement = true } = {}) {
   let row = { id: 1, process_id: id, rental_date: input.rentalDate, end_date: input.endDate, process_created_at: '2026-11-19T09:00:00.000Z', tes_no: 'TES0001', unit_no: 'UNIT001' }
   if (existingCustomer) row = { ...row, customer_id: customerId, customer_name: 'Chan', customer_company: 'Rental Co', price: '150.50' }
   if (futureRental) row.rental_date = '9999-12-31'
@@ -261,8 +270,9 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         assert.match(sql, /COALESCE\(returned_at, CURRENT_TIMESTAMP\(3\)\)/)
         assert.match(sql, /status = 'enable'/)
         assert.match(sql, /rental_date <= DATE\(DATE_ADD\(UTC_TIMESTAMP\(\), INTERVAL 8 HOUR\)\)/)
-        assert.deepEqual(params, [id])
-        if (missingProcess || !row || row.process_status === 'disable' || futureRental) return [{ affectedRows: 0 }]
+        assert.deepEqual(params, [id, JSON.stringify([{ process: { id } }])])
+        assert.match(sql, /EXISTS \(SELECT 1 FROM agreements a WHERE a.kind = 'rental'/)
+        if (!hasRentalAgreement || missingProcess || !row || row.process_status === 'disable' || futureRental) return [{ affectedRows: 0 }]
         row = { ...row, end_date: row.returned_at ? row.end_date : '2026-11-23', returned_at: row.returned_at ?? new Date('2026-11-23T09:00:00Z') }
         return [{ affectedRows: 1 }]
       }

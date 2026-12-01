@@ -543,6 +543,12 @@ th[aria-sort='descending'] .sort-btn svg {
     color 0.15s;
 }
 
+.row-actions__btn[aria-disabled='true'],
+.row-menu__item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .row-actions__btn:hover {
   background: rgba(31, 107, 255, 0.08);
   color: var(--primary);
@@ -559,6 +565,10 @@ th[aria-sort='descending'] .sort-btn svg {
 }
 
 /* Name of the action, shown to the left of the icon (never cut off by the header) */
+.row-actions__btn:not([data-tip])::after {
+  display: none;
+}
+
 .row-actions__btn::after {
   content: attr(data-tip);
   position: absolute;

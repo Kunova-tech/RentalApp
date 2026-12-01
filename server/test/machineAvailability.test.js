@@ -8,8 +8,15 @@ import { createProcessRepository } from '../src/repositories/processRepository.j
 
 test('availability stays rented after the expected date until return confirmation, with future bookings and repairs preserved', async () => {
   const db = new DatabaseSync(':memory:')
+  db.function('JSON_CONTAINS', (source, candidate, path) => {
+    assert.equal(path, '$.items')
+    const id = JSON.parse(candidate)[0].process.id
+    return Number(JSON.parse(source).items.some((item) => item.process?.id === id))
+  })
   try {
     db.exec(`CREATE TABLE machines (id INTEGER PRIMARY KEY, is_broken INTEGER DEFAULT 0, deleted_at TEXT);
+      CREATE TABLE agreements (kind TEXT, snapshot TEXT);
+      INSERT INTO agreements VALUES ('rental', '{"items":[{"process":{"id":1}},{"process":{"id":3}},{"process":{"id":7}}]}');
       CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL, updated_at TEXT);
       INSERT INTO machines (id) VALUES (1), (2), (3), (4), (5), (6);
       INSERT INTO processes (id, machine_id, status, rental_date, end_date) VALUES

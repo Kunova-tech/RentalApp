@@ -143,7 +143,9 @@ export default function ProcessPage() {
     //   disabled={Boolean(statusBusyId) || deletingBusy || returnBusy} onChange={(status) => changeStatus(row, status)} /> },
     { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.machine.unitNo} actions={[
       ...(!row.returnedAt && row.rentalDate <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) ? [
-        { label: t('process.confirmReturn'), icon: CheckIcon, onClick: () => {
+        { label: t('process.confirmReturn'), icon: CheckIcon,
+          disabled: !agreementLinks.some((link) => link.processId === row.id && link.kind === 'rental'),
+          disabledReason: t('process.returnRequiresRental'), onClick: () => {
           if (mutation.current) return
           setReturnError('')
           setReturning(row)

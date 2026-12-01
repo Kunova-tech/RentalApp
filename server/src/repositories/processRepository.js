@@ -31,7 +31,10 @@ export function createProcessRepository(db) {
         returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3)),
         updated_at = CURRENT_TIMESTAMP(3)
         WHERE id = ? AND status = 'enable'
-        AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))`, [id])
+        AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))
+        AND EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental'
+          AND JSON_CONTAINS(a.snapshot, ?, '$.items'))`,
+      [id, JSON.stringify([{ process: { id } }])])
       return result.affectedRows
     },
     async changeStatus(id, status) {

@@ -406,8 +406,8 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
           <>
             <div className="agr-desc-meta agr-machine-details">
               <span>Model</span><span>: </span><span>{m.model}</span>
-              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
               <span>Unit No.</span><span>: </span><span>{m.unitNo}</span>
+              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
             </div>
           </>
         ) : (
