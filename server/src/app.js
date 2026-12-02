@@ -34,10 +34,11 @@ export function createApp(db, { authenticate } = {}) {
   const machineService = createMachineService(createMachineRepository(db))
   const customerRoutes = createCustomerRoutes(createCustomerController(customerService))
   const machineRoutes = createMachineRoutes(createMachineController(machineService))
-  const processRoutes = createProcessRoutes(createProcessService(createProcessRepository(db)))
+  const processService = createProcessService(createProcessRepository(db))
+  const processRoutes = createProcessRoutes(processService)
   const reportRoutes = createReportRoutes(createReportRepository(db))
   const machineOptionRoutes = createMachineOptionRoutes(createMachineOptionRepository(db))
-  const agreementRoutes = createAgreementRoutes(createAgreementRepository(db))
+  const agreementRoutes = createAgreementRoutes(createAgreementRepository(db), processService)
   const agreementReportRoutes = createAgreementReportRoutes(createAgreementReportRepository(db))
 
   return createServer(async (req, res) => {

@@ -21,10 +21,15 @@ function fixture(t, authenticated = true) {
     return Number(JSON.parse(source).items.some((item) => item.process?.id === id))
   })
   db.exec(`
-    CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT, snapshot TEXT);
+    CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT, number TEXT UNIQUE, snapshot TEXT,
+      created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
+    CREATE TABLE return_agreements (id TEXT PRIMARY KEY, kind TEXT, number TEXT UNIQUE, snapshot TEXT,
+      created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
+    CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT, number TEXT, snapshot TEXT,
+      process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT);
     CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
-    CREATE TABLE processes (id TEXT PRIMARY KEY, machine_id INTEGER, customer_id TEXT, price NUMERIC,
+    CREATE TABLE processes (id TEXT PRIMARY KEY, process_label TEXT, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
       status TEXT DEFAULT 'enable', created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE process_reports (process_number INTEGER PRIMARY KEY AUTOINCREMENT, process_label TEXT COLLATE NOCASE UNIQUE, id TEXT NOT NULL UNIQUE, snapshot TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, deleted_by TEXT);
@@ -32,6 +37,9 @@ function fixture(t, authenticated = true) {
   `)
   db.prepare('INSERT INTO customers (id, name, company) VALUES (?, ?, ?)').run(customerId, 'Chan', 'Rental Co')
   const execute = async (sql, params = []) => {
+    if (sql === 'SELECT DATABASE() AS database_name') return [[{ database_name: 'rentalapp' }]]
+    if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]]
+    if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]]
     // Run the production queries against SQLite with only dialect differences translated.
     const query = sql.replaceAll(' FOR UPDATE', '')
       .replaceAll('DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))', "'2026-11-23'")
@@ -99,11 +107,35 @@ test('Checking and Scrap persist, block rental writes, and clearing them restore
   assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability: 'rented_out' })).status, 400)
 })
 
+test('return template saves only eligible returned equipment and retries the same agreement', async (t) => {
+  const { db, request, saveRental } = fixture(t)
+  const { body: { data: process } } = await request('/api/processes', 'POST', input)
+  const snapshot = {
+    version: 2, values: { no: '00001' }, header: {}, template: [], machines: [],
+    items: [{ id: process.id, process, rate: '0.00' }],
+  }
+  const id = '00000000-0000-4000-8000-000000000010'
+  const save = (agreementId = id) => request(`/api/agreements/${agreementId}`, 'PUT', {
+    kind: 'return', verifyReturns: true, autoNumber: true, snapshot,
+  })
+
+  assert.equal((await save()).status, 409)
+  db.prepare("UPDATE processes SET returned_at = '2026-11-23 09:00:00' WHERE id = ?").run(process.id)
+  assert.equal((await save()).status, 409)
+  saveRental(process.id)
+  const created = await save()
+  assert.equal(created.status, 200)
+  assert.deepEqual((await save()).body, created.body)
+  assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+})
+
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
   const { db, request } = fixture(t)
   const created = await request('/api/processes', 'POST', input)
   assert.equal(created.status, 201)
   const process = created.body.data
+  assert.equal(db.prepare('SELECT process_label FROM processes WHERE id = ?').get(process.id).process_label, 'P-00001')
   const reports = (await request('/api/reports')).body.data
   assert.equal(reports.length, 1)
   assert.equal(reports[0].id, process.id)
@@ -122,6 +154,111 @@ test('creating a process records its full original snapshot once, unaffected by 
   assert.equal((await request(`/api/processes/${process.id}`)).body.data.processNumber, process.processNumber)
 })
 
+test('agreement batch creates one numbered process per machine and can be retried without duplicate reports', async (t) => {
+  const { db, request, machines } = fixture(t)
+  db.exec("INSERT INTO machines (id, unit_no, status) VALUES (2, 'UNIT002', 'disable')")
+  const items = [
+    { id: '00000000-0000-4000-8000-000000000004', machineId: '1' },
+    { id: '00000000-0000-4000-8000-000000000005', machineId: '2' },
+  ]
+  const body = { customerId, rentalDate: input.rentalDate, endDate: '', items }
+  const save = (values = body) => request('/api/processes/batch', 'POST', values)
+
+  assert.equal((await save({ ...body, items: [items[0], { ...items[1], machineId: '1' }] })).status, 400)
+  assert.equal((await save()).status, 409)
+  assert.equal((await request('/api/processes')).body.data.length, 0)
+  assert.equal((await request('/api/reports')).body.data.length, 0)
+  assert.equal((await machines.find(1)).availability, 'in_stock')
+
+  const previous = (await request('/api/processes', 'POST', { ...input, processNumber: 'P-00020' })).body.data
+  assert.equal((await request(`/api/processes/${previous.id}`, 'DELETE')).status, 200)
+  db.exec("UPDATE sqlite_sequence SET seq = 100 WHERE name = 'process_reports'; UPDATE machines SET status = 'enable' WHERE id = 2")
+  assert.equal((await request('/api/processes/next-number')).body.data, 'P-00021')
+  const created = await save()
+  assert.equal(created.status, 201)
+  assert.deepEqual(created.body.data.map(({ id, processNumber, customerId: company, endDate }) =>
+    [id, processNumber, company, endDate]), [
+    [items[0].id, 'P-00021', customerId, null],
+    [items[1].id, 'P-00022', customerId, null],
+  ])
+  const stored = db.prepare(`SELECT pr.process_number, pr.process_label, pr.snapshot, p.process_label AS live_label
+    FROM process_reports pr JOIN processes p ON p.id = pr.id WHERE p.id = ?`)
+  for (const { id, processNumber } of created.body.data) {
+    const row = stored.get(id)
+    assert.ok(row.process_number > 100)
+    assert.equal(row.process_label, processNumber)
+    assert.equal(row.live_label, processNumber)
+    assert.equal(JSON.parse(row.snapshot).processNumber, processNumber)
+  }
+  assert.equal((await request('/api/processes/next-number')).body.data, 'P-00023')
+  assert.deepEqual((await save()).body.data, created.body.data)
+  assert.equal((await save({ ...body, endDate: '2026-11-20' })).status, 409)
+  assert.deepEqual((await request('/api/reports')).body.data.map((row) => row.processNumber), ['P-00022', 'P-00021', 'P-00020'])
+  assert.equal((await machines.find(1)).availability, 'rented_out')
+  assert.equal((await machines.find(2)).availability, 'rented_out')
+})
+
+test('saving a new rental agreement commits processes and reports together and replays the saved document', async (t) => {
+  const { db, request } = fixture(t)
+  const id = '00000000-0000-4000-8000-000000000010'
+  const processId = '00000000-0000-4000-8000-000000000011'
+  const secondProcessId = '00000000-0000-4000-8000-000000000012'
+  db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002')")
+  const snapshot = {
+    version: 2,
+    values: { no: '00001', hireFrom: '2026-11-01', hireTo: '2026-11-29', customer: 'Rental Co', mobDemob: '20' },
+    items: [
+      { id: processId, machineId: '1', unit: 'old unit', rate: '800.00', per: 'month', qty: '1' },
+      { id: secondProcessId, machineId: '2', unit: 'UNIT002', rate: '75.00', per: 'rental', qty: '1' },
+    ],
+    machines: [], header: {}, template: [], totals: { rental: 848.33, total: 868.33 },
+  }
+  const save = (document = snapshot) => request(`/api/agreements/${id}`, 'PUT', {
+    kind: 'rental', processCompanyId: customerId, autoNumber: true, snapshot: document,
+  })
+  // A downstream write failure must undo the process and the agreement.
+  db.exec("CREATE TRIGGER reject_agreement_report BEFORE INSERT ON agreement_reports BEGIN SELECT RAISE(ABORT, 'report failure'); END")
+  assert.equal((await save()).status, 500)
+  for (const table of ['processes', 'process_reports', 'agreements', 'agreement_reports']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count, 0)
+  }
+  db.exec('DROP TRIGGER reject_agreement_report')
+  const result = await save()
+  assert.equal(result.status, 200)
+  assert.equal(result.body.data.number, '00001')
+  const document = result.body.data.snapshot
+  assert.equal(document.items[0].unit, 'UNIT001')
+  assert.equal(document.items[0].rate, '800.00')
+  assert.equal(document.items[0].process.id, processId)
+  assert.deepEqual(document.items.map((item) => item.process.processNumber), ['P-00001', 'P-00002'])
+  assert.deepEqual(document.items.map((item) => item.process.price), [773.33, 75])
+  assert.deepEqual(document.machines.map((machine) => machine.unitNo), ['UNIT001', 'UNIT002'])
+  assert.deepEqual((await request(`/api/agreements/${id}`)).body.data.snapshot, document)
+  assert.deepEqual(JSON.parse(db.prepare('SELECT process_ids FROM agreement_reports WHERE id = ?').get(id).process_ids), ['P-00001', 'P-00002'])
+
+  const replay = await save({ ...snapshot, values: { ...snapshot.values, customer: 'Changed after saving' } })
+  assert.deepEqual(replay.body, result.body)
+  const processes = (await request('/api/processes')).body.data
+  assert.equal(processes.length, 2)
+  assert.equal(processes.find((row) => row.id === processId).price, 773.33)
+  assert.equal(processes.find((row) => row.id === secondProcessId).price, 75)
+  assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
+
+  const edited = { ...document, items: [
+    { ...document.items[0], rate: '900' },
+    { ...document.items[1], rate: '' },
+  ] }
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 400)
+  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 773.33)
+  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 75)
+  edited.items[1].rate = '0.00'
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 200)
+  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 870)
+  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 0)
+  assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
+  assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 200)
+})
+
 test('process reports record the authenticated creator, ignore supplied creators and preserve the name across edits and deletion', async (t) => {
   const { request, setActor } = fixture(t)
   const created = await request('/api/processes', 'POST', { ...input, createdBy: { id: 'fake', name: 'Fake' } })
@@ -138,11 +275,14 @@ test('process reports record the authenticated creator, ignore supplied creators
 })
 
 test('user-entered process IDs persist on edit and report, reject duplicates and survive deletion', async (t) => {
-  const { request } = fixture(t)
+  const { db, request } = fixture(t)
+  const label = db.prepare('SELECT process_label FROM processes WHERE id = ?')
   const first = (await request('/api/processes', 'POST', { ...input, processNumber: 'P-99999' })).body.data
   assert.equal(first.processNumber, 'P-99999')
+  assert.equal(label.get(first.id).process_label, first.processNumber)
   const edited = (await request(`/api/processes/${first.id}`, 'PUT', { ...input, processNumber: 'CUSTOM/2026-01' })).body.data
   assert.equal(edited.processNumber, 'CUSTOM/2026-01')
+  assert.equal(label.get(first.id).process_label, edited.processNumber)
   assert.equal((await request(`/api/processes/${first.id}`, 'DELETE')).status, 200)
   const duplicate = await request('/api/processes', 'POST', { ...input, processNumber: 'custom/2026-01' })
   assert.equal(duplicate.status, 409)
@@ -150,6 +290,8 @@ test('user-entered process IDs persist on edit and report, reject duplicates and
   assert.equal((await request('/api/processes')).body.data.length, 0)
   const second = (await request('/api/processes', 'POST', { ...input, processNumber: ' NEW-002 ' })).body.data
   assert.equal(second.processNumber, 'NEW-002')
+  assert.equal((await request(`/api/processes/${second.id}`, 'PUT', { ...input, processNumber: edited.processNumber })).status, 409)
+  assert.equal(label.get(second.id).process_label, second.processNumber)
   const reports = (await request('/api/reports')).body.data
   assert.equal(reports.find((row) => row.id === first.id).processNumber, edited.processNumber)
   assert.equal(reports.find((row) => row.id === second.id).processNumber, second.processNumber)

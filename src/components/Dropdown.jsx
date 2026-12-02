@@ -1,4 +1,5 @@
 import { Children, Fragment, forwardRef, isValidElement, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronDownIcon } from './icons'
 import '../styles/Dropdown.css'
 
@@ -11,7 +12,7 @@ function readOptions(children) {
 }
 
 const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', options, children, placeholder,
-  onChange, onBlur, disabled, required, name, className = '', ...props }, ref) {
+  onChange, onBlur, disabled, required, name, compact = false, className = '', ...props }, ref) {
   const generatedId = useId()
   const controlId = id || generatedId
   const listId = `${controlId}-options`
@@ -30,7 +31,9 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
 
   useEffect(() => {
     if (!open) return
-    const outside = (event) => { if (!rootRef.current?.contains(event.target)) setOpen(false) }
+    const outside = (event) => {
+      if (!rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setOpen(false)
+    }
     const scroll = (event) => { if (!menuRef.current?.contains(event.target)) setOpen(false) }
     const resize = () => setOpen(false)
     document.addEventListener('pointerdown', outside)
@@ -53,7 +56,9 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
     const below = window.innerHeight - rect.bottom - 16
     const above = rect.top - 16
     const up = below < 240 && above > below
-    setPosition({ left: rect.left, width: rect.width, maxHeight: Math.min(280, Math.max(80, up ? above : below)),
+    const width = compact ? Math.min(Math.max(rect.width, 220), window.innerWidth - 16) : rect.width
+    const left = compact ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) : rect.left
+    setPosition({ left, width, maxHeight: Math.min(280, Math.max(80, up ? above : below)),
       ...(up ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }) })
     setActive(selected >= 0 && !choices[selected].disabled ? selected : choices.findIndex((option) => !option.disabled))
     setOpen(true)
@@ -79,7 +84,7 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
     <button {...props} ref={buttonRef} id={controlId} type="button" role="combobox" disabled={disabled}
       aria-haspopup="listbox" aria-expanded={open && !disabled} aria-controls={open && !disabled ? listId : undefined}
       aria-required={required || undefined} aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-      className={`dropdown__trigger${!currentValue ? ' dropdown__trigger--placeholder' : ''} ${className}`}
+      className={`dropdown__trigger${compact ? ' dropdown__trigger--compact' : ''}${!currentValue ? ' dropdown__trigger--placeholder' : ''} ${className}`}
       onClick={() => open ? setOpen(false) : show()}
       onBlur={(event) => { setOpen(false); onBlur?.(event) }}
       onKeyDown={(event) => {
@@ -103,18 +108,21 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
           if (match >= 0) setActive(match)
         }
       }}>
-      <span className="dropdown__value">{selected >= 0 ? choices[selected].label : placeholder || '—'}</span>
-      <ChevronDownIcon width={17} height={17} />
+      <span className="dropdown__value">
+        {selected >= 0 ? choices[selected].triggerLabel ?? choices[selected].label : placeholder || '—'}
+      </span>
+      <ChevronDownIcon width={compact ? 11 : 17} height={compact ? 11 : 17} />
     </button>
-    {open && !disabled && <div ref={menuRef} id={listId} role="listbox" aria-labelledby={controlId}
-      className="dropdown__menu" style={position} onMouseDown={(event) => event.preventDefault()}>
+    {/* Keep fixed positioning relative to the viewport, even inside blurred cards. */}
+    {open && !disabled && createPortal(<div ref={menuRef} id={listId} role="listbox" aria-labelledby={controlId}
+      className={compact ? 'dropdown__menu dropdown__menu--compact' : 'dropdown__menu'} style={position} onMouseDown={(event) => event.preventDefault()}>
       {choices.map((option, index) => <div key={option.value} id={`${listId}-${index}`} data-index={index}
         role="option" aria-selected={index === selected} aria-disabled={option.disabled || undefined}
         className={`dropdown__option${index === active ? ' dropdown__option--active' : ''}`}
         onPointerMove={() => { if (!option.disabled) setActive(index) }} onClick={() => choose(index)}>
         <span>{option.label}</span>{index === selected && <CheckIcon width={17} height={17} />}
       </div>)}
-    </div>}
+    </div>, document.body)}
   </div>
 })
 

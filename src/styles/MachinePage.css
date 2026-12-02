@@ -36,3 +36,12 @@
     width: 92px;
   }
 }
+.machine-visibility-filter {
+  width: 150px;
+}
+
+.machine-visibility-filter .dropdown .dropdown__trigger {
+  height: 46px;
+  font-size: 14px;
+  font-weight: 600;
+}

@@ -31,6 +31,7 @@ export default function RowActions({ actions, label }) {
       className={`row-actions__btn${isDanger ? ' row-actions__btn--danger' : ''}`}
       data-tip={disabled && disabledReason ? undefined : name}
       aria-label={`${name} – ${label}`}
+      aria-description={disabled ? disabledReason : undefined}
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onClick}
     >

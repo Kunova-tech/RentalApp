@@ -166,12 +166,6 @@ export function useAgreementHeader(kind = 'rental') {
 
 const money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// "1,500.00" → 1500; empty or not a number → 0
-export const toNumber = (value) => {
-  const n = Number(String(value ?? '').replace(/[,\s]/g, ''))
-  return Number.isFinite(n) ? n : 0
-}
-
 export const formatMoney = (n) => money.format(n)
 
 // "800" → "800.00"; anything that isn't a number is left as typed

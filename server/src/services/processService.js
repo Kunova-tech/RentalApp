@@ -1,7 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import { processJson } from '../models/processModel.js'
-import { validateProcess } from '../validators/processValidator.js'
+import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
+import { rentalProcessPrices } from '../utils/agreementProcesses.js'
+
+function batchEntries(body, prices = []) {
+  const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
+  if (!body?.customerId || !Array.isArray(body.items) || !body.items.length) throw invalid()
+  const { customerId, rentalDate, endDate } = body
+  const entries = body.items.map((item, index) => ({
+    id: processId(item?.id),
+    values: validateProcess({ machineId: item?.machineId, customerId, rentalDate, endDate, price: prices[index] }),
+  }))
+  if (new Set(entries.map(({ id }) => id)).size !== entries.length ||
+      new Set(entries.map(({ values }) => values.machineId)).size !== entries.length) throw invalid()
+  return entries
+}
 
 export function createProcessService(repository) {
   const get = async (id) => {
@@ -32,6 +46,36 @@ export function createProcessService(repository) {
       const id = randomUUID()
       await repository.save(id, values, false, user)
       return get(id)
+    },
+    async createBatch(body, user) {
+      return repository.createBatch(batchEntries(body), user)
+    },
+    prepareRentalAgreement(snapshot, customerId, user) {
+      const entries = batchEntries({
+        customerId, items: snapshot.items,
+        rentalDate: snapshot.values.hireFrom, endDate: snapshot.values.hireTo,
+      }, rentalProcessPrices(snapshot))
+      return async (connection) => {
+        const processes = await repository.saveBatch(connection, entries, user)
+        return {
+          ...snapshot,
+          items: snapshot.items.map((item, index) => {
+            const process = processes[index]
+            return { ...item, id: process.id, machineId: process.machineId, unit: process.machine.unitNo, process }
+          }),
+          machines: processes.map((process) => process.machine),
+        }
+      }
+    },
+    prepareReturnAgreement(snapshot) {
+      const ids = snapshot.items.map((item) => processId(item.process?.id))
+      if (new Set(ids).size !== ids.length) {
+        throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
+      }
+      return async (connection) => {
+        await repository.checkReturnedEquipment(connection, ids)
+        return snapshot
+      }
     },
     async update(id, body) {
       await repository.save(id, validateProcess(body), true)

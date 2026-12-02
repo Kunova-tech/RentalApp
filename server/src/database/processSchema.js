@@ -1,6 +1,7 @@
 export async function initializeProcessSchema(db) {
   await db.execute(`CREATE TABLE IF NOT EXISTS processes (
     id CHAR(36) NOT NULL PRIMARY KEY,
+    process_label VARCHAR(64) NULL,
     machine_id INT UNSIGNED NOT NULL,
     customer_id CHAR(36) NULL,
     price DECIMAL(12,2) NULL,

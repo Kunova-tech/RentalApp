@@ -359,11 +359,18 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   })
   const id = randomUUID()
   const path = `/api/agreements/${id}`
-  const snapshot = { values: { no: '00001', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{}], machines: [] }
+  const snapshot = { values: { no: '00001', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
   assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
   for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
     { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {
     assert.equal((await request(path, 'PUT', body)).status, 400)
+  }
+  for (const rate of [undefined, null, '', ' ', ',', 'abc', '-1']) {
+    const rejected = await request(path, 'PUT', {
+      kind: 'return', snapshot: { ...snapshot, items: [...snapshot.items, { rate }] },
+    })
+    assert.equal(rejected.status, 400)
+    assert.match(rejected.body.error, /equipment item 2/)
   }
   assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 200)
   assert.deepEqual((await request(path, 'GET')).body.data.snapshot, snapshot)

@@ -14,6 +14,7 @@ export const processApi = {
   status: (id, status) => request(`/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),
   get: (id) => request(`/${encodeURIComponent(id)}`),
   create: (body) => request('', { method: 'POST', body }),
+  createBatch: (body) => request('/batch', { method: 'POST', body }),
   update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   remove: (id) => request(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

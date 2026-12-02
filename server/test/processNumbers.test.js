@@ -8,7 +8,7 @@ import { createProcessRoutes } from '../src/routes/processRoutes.js'
 test('number suggestions include retained deleted reports and manual numbers without consuming a number', async () => {
   const rows = []
   const repository = createProcessRepository({ async execute(sql) {
-    assert.equal(sql, 'SELECT process_label FROM process_reports')
+    assert.equal(sql, 'SELECT process_label, process_number FROM process_reports')
     return [rows]
   } })
   assert.equal(await repository.nextNumber(), 'P-00001')
@@ -29,17 +29,32 @@ test('number suggestion route returns the preview before UUID validation and rej
 })
 
 test('number migration preserves existing numbers and backfills missing legacy processes only once', async () => {
-  let migrated = false
   const queries = []
+  const processColumns = []
+  const reportColumns = []
   const rows = [
-    { process_id: 'existing', process_number: 7, process_created_at: '2026-11-01' },
+    { process_id: 'existing', process_number: 7, process_label: 'RENT/2026-007', process_created_at: '2026-11-01' },
     { process_id: 'legacy', process_number: null, process_created_at: '2026-11-02' },
   ]
   const db = { async execute(sql, params) {
     queries.push(sql)
-    if (sql.startsWith('SHOW COLUMNS')) return [migrated ? [{ Field: 'process_number' }, { Field: 'process_label' }] : []]
-    if (sql.startsWith('ALTER TABLE')) { migrated = true; return [[]] }
-    if (sql.startsWith('UPDATE')) return [{ affectedRows: 0 }]
+    if (sql === 'SHOW COLUMNS FROM processes') return [processColumns]
+    if (sql === 'SHOW COLUMNS FROM process_reports') return [reportColumns]
+    if (sql.startsWith('ALTER TABLE')) {
+      const [, table, Field] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql)
+      const columns = table === 'processes' ? processColumns : reportColumns
+      columns.push({ Field })
+      return [[]]
+    }
+    if (sql.startsWith('UPDATE process_reports')) {
+      for (const row of rows) row.process_label ??= formatProcessNumber(row.process_number)
+      return [[]]
+    }
+    if (sql.startsWith('UPDATE processes')) {
+      assert.match(sql, /p\.updated_at = p\.updated_at\s+WHERE p\.process_label IS NULL/)
+      for (const row of rows) row.live_label ??= row.process_label
+      return [[]]
+    }
     if (sql.startsWith('SELECT')) return [rows]
     if (sql.startsWith('INSERT')) {
       assert.equal(params[0], 'legacy')
@@ -51,10 +66,11 @@ test('number migration preserves existing numbers and backfills missing legacy p
   } }
   await initializeProcessNumberSchema(db)
   await initializeProcessNumberSchema(db)
-  assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 2)
+  assert.equal(queries.filter((sql) => sql.startsWith('ALTER TABLE')).length, 3)
   assert.equal(queries.filter((sql) => sql.startsWith('INSERT')).length, 1)
-  assert.match(queries.find((sql) => sql.startsWith('ALTER TABLE')), /AUTO_INCREMENT UNIQUE/)
+  assert.match(queries.find((sql) => sql.startsWith('ALTER TABLE process_reports')), /AUTO_INCREMENT UNIQUE/)
   assert.equal(rows[0].process_number, 7)
+  assert.deepEqual(rows.map((row) => row.live_label), ['RENT/2026-007', 'P-00008'])
   assert.equal(formatProcessNumber(8), 'P-00008')
   assert.equal(formatProcessNumber(100000), 'P-100000')
 })

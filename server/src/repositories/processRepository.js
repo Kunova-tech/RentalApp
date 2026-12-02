@@ -2,7 +2,7 @@ import { processJson } from '../models/processModel.js'
 import { deleteProcessWithReport } from './reportRepository.js'
 import { formatProcessNumber } from '../utils/processNumbers.js'
 
-const SELECT = `SELECT m.*, p.id AS process_id, pr.process_number, pr.process_label,
+const SELECT = `SELECT m.*, p.id AS process_id, pr.process_number, COALESCE(p.process_label, pr.process_label) AS process_label,
   p.status AS process_status,
   p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
@@ -13,17 +13,153 @@ const SELECT = `SELECT m.*, p.id AS process_id, pr.process_number, pr.process_la
   LEFT JOIN customers c ON c.id = p.customer_id
   LEFT JOIN process_reports pr ON pr.id = p.id`
 
+async function nextProcessSequence(db, locking = false) {
+  const [rows] = await db.execute(`SELECT process_label, process_number FROM process_reports${locking ? ' FOR UPDATE' : ''}`)
+  // Deleted processes keep their reports and continue to reserve their IDs.
+  const highest = rows.reduce((max, row) => {
+    const label = row.process_label ?? formatProcessNumber(row.process_number)
+    const match = /^P-(\d+)$/i.exec(label)
+    const number = match ? BigInt(match[1]) : 0n
+    return number > max ? number : max
+  }, 0n)
+  return highest + 1n
+}
+
 export function createProcessRepository(db) {
+  async function lockMachine(connection, machineId, enabledOnly = false) {
+    const [rows] = await connection.execute(`SELECT id, availability_override FROM machines
+      WHERE id = ? AND deleted_at IS NULL${enabledOnly ? " AND status = 'enable'" : ''} FOR UPDATE`, [machineId])
+    return rows[0]
+  }
+
+  async function transaction(work) {
+    const connection = await db.getConnection()
+    try {
+      await connection.beginTransaction()
+      const result = await work(connection)
+      await connection.commit()
+      return result
+    } catch (error) {
+      await connection.rollback()
+      if ((error.code === 'ER_DUP_ENTRY' && error.message?.includes('process_reports_label_unique')) || error.message?.includes('UNIQUE constraint failed: process_reports.process_label')) {
+        throw Object.assign(new Error('This Process ID is already in use.'), { status: 409, fields: { processNumber: 'process.error.numberDuplicate' } })
+      }
+      throw error
+    } finally { connection.release() }
+  }
+
+  async function saveProcess(connection, machine, id, values, editing, user, allocateLabel) {
+    if (!machine) throw Object.assign(new Error('Please select an available machine.'), { status: 400, fields: { machineId: 'process.error.machine' } })
+    if (machine.availability_override) throw Object.assign(new Error('This machine is unavailable for rental.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
+    let existingCustomerId = null
+    if (editing) {
+      const [rows] = await connection.execute('SELECT id, customer_id FROM processes WHERE id = ? FOR UPDATE', [id])
+      if (!rows[0]) throw Object.assign(new Error('Process not found.'), { status: 404 })
+      existingCustomerId = rows[0].customer_id
+    }
+    const [bookings] = await connection.execute(`SELECT id,
+      DATE_FORMAT(rental_date, '%Y-%m-%d') AS rentalDate,
+      DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
+      rental_time AS rentalTime, return_time AS returnTime
+      FROM processes WHERE machine_id = ? AND status = 'enable' AND id <> ?
+      AND returned_at IS NULL FOR UPDATE`, [values.machineId, id])
+    if (bookings.length) {
+      throw Object.assign(new Error('This machine has not been returned yet.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
+    }
+    if (values.customerId) {
+      const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])
+      const customer = customers[0]
+      if (!customer || (existingCustomerId !== values.customerId && (customer.status !== 'enable' || customer.deleted_at))) {
+        throw Object.assign(new Error('Please select an enabled company.'), { status: 400, fields: { customerId: 'process.error.customer' } })
+      }
+    }
+    if (editing) {
+      await connection.execute('UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?', [values.machineId, values.rentalDate, values.endDate, id])
+    } else {
+      await connection.execute('INSERT INTO processes (id, machine_id, rental_date, end_date, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(3))', [id, values.machineId, values.rentalDate, values.endDate])
+    }
+    if (values.rentalTime !== undefined || values.returnTime !== undefined) {
+      await connection.execute('UPDATE processes SET rental_time = ?, return_time = ? WHERE id = ?', [values.rentalTime ?? null, values.returnTime ?? null, id])
+    }
+    if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
+    if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
+    if (editing) await connection.execute('UPDATE processes SET updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [id])
+    let processLabel = values.processNumber
+    if (!editing) {
+      if (allocateLabel) processLabel = await allocateLabel()
+      const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+      const snapshot = { ...processJson(rows[0]), createdBy: user ? { id: user.id, name: user.name || '' } : null }
+      if (processLabel !== undefined) snapshot.processNumber = processLabel
+      const [inserted] = await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(snapshot)])
+      // Older API clients can still omit the public ID; reserve their default too.
+      if (processLabel === undefined && inserted.insertId != null) processLabel = formatProcessNumber(inserted.insertId)
+    }
+    if (processLabel !== undefined) {
+      await connection.execute('UPDATE process_reports SET process_label = ? WHERE id = ?', [processLabel, id])
+      await connection.execute('UPDATE processes SET process_label = ?, updated_at = updated_at WHERE id = ?', [processLabel, id])
+    }
+  }
+
+  async function saveBatch(connection, entries, user) {
+    const machines = new Map()
+    const ordered = [...entries].sort((a, b) => a.values.machineId - b.values.machineId)
+    for (const { values } of ordered) {
+      machines.set(values.machineId, await lockMachine(connection, values.machineId, true))
+    }
+    const results = []
+    let sequence
+    const allocateLabel = async () => {
+      sequence ??= await nextProcessSequence(connection, true)
+      return formatProcessNumber(sequence++)
+    }
+    for (const { id, values } of entries) {
+      const [existing] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+      if (existing.length) {
+        const row = processJson(existing[0])
+        if (row.machineId !== String(values.machineId) || row.customerId !== values.customerId ||
+            row.rentalDate !== values.rentalDate || row.endDate !== values.endDate ||
+            row.returnedAt || row.status !== 'enable') {
+          throw Object.assign(new Error('This Process has already been saved with different details.'), { status: 409 })
+        }
+        if (values.price !== undefined) {
+          const price = values.price === null ? null : Number(values.price)
+          if (row.price !== price) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
+          row.price = price
+        }
+        results.push(row)
+        continue
+      }
+      const machine = machines.get(values.machineId)
+      if (!machine) {
+        throw Object.assign(new Error('Please select an available machine.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
+      }
+      await saveProcess(connection, machine, id, values, false, user, allocateLabel)
+      const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+      results.push(processJson(rows[0]))
+    }
+    return results
+  }
+
   return {
+    async checkReturnedEquipment(connection, ids) {
+      const invalid = () => Object.assign(new Error('One or more Processes are no longer available for this Return Agreement.'), {
+        status: 409, fields: { returnedEquipment: true },
+      })
+      let companyId
+      for (const id of [...ids].sort()) {
+        const item = JSON.stringify([{ process: { id } }])
+        const [rows] = await connection.execute(`SELECT p.customer_id,
+          EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
+          EXISTS (SELECT 1 FROM return_agreements a WHERE JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
+          FROM processes p WHERE p.id = ? AND p.returned_at IS NOT NULL FOR UPDATE`, [item, item, id])
+        const row = rows[0]
+        if (!row?.has_rental || row.has_return || (!row.customer_id && ids.length > 1)) throw invalid()
+        if (companyId !== undefined && companyId !== row.customer_id) throw invalid()
+        companyId = row.customer_id
+      }
+    },
     async nextNumber() {
-      // Reports retain IDs even after deletion, so suggestions never reuse them.
-      const [rows] = await db.execute('SELECT process_label FROM process_reports')
-      const highest = rows.reduce((max, row) => {
-        const match = /^P-(\d+)$/i.exec(row.process_label || '')
-        const number = match ? BigInt(match[1]) : 0n
-        return number > max ? number : max
-      }, 0n)
-      return formatProcessNumber(highest + 1n)
+      return formatProcessNumber(await nextProcessSequence(db))
     },
     async confirmReturn(id) {
       const [result] = await db.execute(`UPDATE processes SET
@@ -45,7 +181,7 @@ export function createProcessRepository(db) {
       return (await deleteProcessWithReport(db, id, false, user)).removed
     },
     async list() {
-      const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, p.id DESC`)
+      const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, pr.process_number DESC, p.id DESC`)
       return rows
     },
     async find(id) {
@@ -53,64 +189,21 @@ export function createProcessRepository(db) {
       return rows[0]
     },
     async save(id, values, editing = false, user = null) {
-      const connection = await db.getConnection()
+      await transaction(async (connection) => {
+        const machine = await lockMachine(connection, values.machineId)
+        await saveProcess(connection, machine, id, values, editing, user)
+      })
+    },
+    saveBatch,
+    async createBatch(entries, user) {
+      const attempt = () => transaction((connection) => saveBatch(connection, entries, user))
       try {
-        await connection.beginTransaction()
-        const [machines] = await connection.execute('SELECT id, availability_override FROM machines WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [values.machineId])
-        if (!machines[0]) throw Object.assign(new Error('Please select an available machine.'), { status: 400, fields: { machineId: 'process.error.machine' } })
-        if (machines[0].availability_override) throw Object.assign(new Error('This machine is unavailable for rental.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
-        let existingCustomerId = null
-        if (editing) {
-          const [rows] = await connection.execute('SELECT id, customer_id FROM processes WHERE id = ? FOR UPDATE', [id])
-          if (!rows[0]) throw Object.assign(new Error('Process not found.'), { status: 404 })
-          existingCustomerId = rows[0].customer_id
-        }
-        const [bookings] = await connection.execute(`SELECT id,
-          DATE_FORMAT(rental_date, '%Y-%m-%d') AS rentalDate,
-          DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
-          rental_time AS rentalTime, return_time AS returnTime
-          FROM processes WHERE machine_id = ? AND status = 'enable' AND id <> ?
-          AND returned_at IS NULL FOR UPDATE`, [values.machineId, id])
-        if (bookings.length) {
-          throw Object.assign(new Error('This machine has not been returned yet.'), { status: 409, fields: { machineId: 'process.error.machineConflict' } })
-        }
-        if (values.customerId) {
-          const [customers] = await connection.execute('SELECT id, status, deleted_at FROM customers WHERE id = ? FOR UPDATE', [values.customerId])
-          const customer = customers[0]
-          if (!customer || (existingCustomerId !== values.customerId && (customer.status !== 'enable' || customer.deleted_at))) {
-            throw Object.assign(new Error('Please select an enabled company.'), { status: 400, fields: { customerId: 'process.error.customer' } })
-          }
-        }
-        if (editing) {
-          await connection.execute('UPDATE processes SET machine_id = ?, rental_date = ?, end_date = ? WHERE id = ?', [values.machineId, values.rentalDate, values.endDate, id])
-        } else {
-          await connection.execute('INSERT INTO processes (id, machine_id, rental_date, end_date, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(3))', [id, values.machineId, values.rentalDate, values.endDate])
-        }
-        if (values.rentalTime !== undefined || values.returnTime !== undefined) {
-          await connection.execute('UPDATE processes SET rental_time = ?, return_time = ? WHERE id = ?', [values.rentalTime ?? null, values.returnTime ?? null, id])
-        }
-        if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
-        if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
-        if (editing) await connection.execute('UPDATE processes SET updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [id])
-        let processLabel = values.processNumber
-        if (!editing) {
-          const [rows] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
-          const snapshot = { ...processJson(rows[0]), createdBy: user ? { id: user.id, name: user.name || '' } : null }
-          const [inserted] = await connection.execute('INSERT INTO process_reports (id, snapshot) VALUES (?, ?)', [id, JSON.stringify(snapshot)])
-          // Older API clients can still omit the public ID; reserve their default too.
-          if (processLabel === undefined && inserted.insertId != null) processLabel = formatProcessNumber(inserted.insertId)
-        }
-        if (processLabel !== undefined) {
-          await connection.execute('UPDATE process_reports SET process_label = ? WHERE id = ?', [processLabel, id])
-        }
-        await connection.commit()
+        return await attempt()
       } catch (error) {
-        await connection.rollback()
-        if ((error.code === 'ER_DUP_ENTRY' && error.message?.includes('process_reports_label_unique')) || error.message?.includes('UNIQUE constraint failed: process_reports.process_label')) {
-          throw Object.assign(new Error('This Process ID is already in use.'), { status: 409, fields: { processNumber: 'process.error.numberDuplicate' } })
-        }
+        // Concurrent inserts can contend for the first number when the report table is empty.
+        if (error.code === 'ER_LOCK_DEADLOCK' || error.fields?.processNumber === 'process.error.numberDuplicate') return attempt()
         throw error
-      } finally { connection.release() }
+      }
     },
   }
 }

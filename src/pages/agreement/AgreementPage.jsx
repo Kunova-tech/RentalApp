@@ -2,20 +2,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { flushSync } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
+import Dropdown from '../../components/Dropdown'
+import DateInput from '../../components/DateInput'
 import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
   defaultTitle,
   findMachine,
-  toNumber,
   useAgreementHeader,
   useAgreementTemplate,
 } from './agreementTemplate'
-import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
 import { agreementApi } from '../../api/agreementApi'
+import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
+import { customerApi } from '../../api/customerApi'
+import { machineApi } from '../../api/machineApi'
+import { processApi } from '../../api/processApi'
 import { paginateAgreement } from '../../utils/agreementPagination'
+import { displayNameOf, placeOf } from '../../utils/customers'
+import { machineTypeLabel } from '../../utils/machineOptions'
+import { processErrors } from '../../utils/processes'
+import { agreedProcesses, malaysiaDate, returnAgreementDrafts } from '../../utils/processAgreements'
+import { formatRentalDays, rentalPeriodCalendar } from '../../utils/rentalPeriod'
 
 function numberRequestId(pageKey, scope, kind) {
   const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
@@ -29,6 +38,13 @@ function numberRequestId(pageKey, scope, kind) {
 }
 
 const PAGE_MM = 277
+function openEquipmentPicker(picker) {
+  picker.focus()
+  requestAnimationFrame(() => {
+    if (document.activeElement === picker) picker.click()
+  })
+}
+
 // One machine line: Unit No (fills in the machine), description, rate per day/week/month and quantity
 const newItem = (unit = '', extra = {}) => ({
   id: crypto.randomUUID(),
@@ -41,11 +57,15 @@ const newItem = (unit = '', extra = {}) => ({
 })
 
 const KINDS = ['rental', 'return']
-const SAMPLE_MACHINE = {
-  ...DEMO_MACHINES[0],
-  id: 'agreement-sample',
-  unitNo: 'SAMPLE-001',
-  tesNo: 'SAMPLE-TES-001',
+const PROCESS_DATES = new Set(['hireFrom', 'hireTo'])
+
+function equipmentLabel(unit, typeLabel) {
+  return typeLabel && typeLabel !== unit ? `${unit} · ${typeLabel}` : unit
+}
+
+function withHireDates(values, hireFrom, hireTo) {
+  if (hireFrom === (values.hireFrom ?? '') && hireTo === (values.hireTo ?? '')) return values
+  return { ...values, hireFrom, hireTo, terms: formatRentalDays(hireFrom, hireTo) }
 }
 
 // "Rental Agreement | Return Agreement" switch at the top left of the toolbar.
@@ -87,7 +107,6 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // fills in the machine's model, serial no and full replacement value.
 function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreement, scope = 'agr' }) {
   const { t } = useLanguage()
-  const canSaveAgreement = Boolean(draft || savedAgreement)
   const location = useLocation()
   const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(location.key, scope, kind))
   const [numberError, setNumberError] = useState(false)
@@ -110,8 +129,15 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     if (savedAgreement) setDocumentHeader((current) => ({ ...current, [key]: value }))
     else setDefaultHeader(key, value)
   }, [savedAgreement, setDefaultHeader])
-  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...draft?.values, no: '' }))
-  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [SAMPLE_MACHINE])
+  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? {
+    ...draft?.values,
+    no: '',
+    date: draft?.values?.date || malaysiaDate(),
+    terms: formatRentalDays(draft?.values?.hireFrom, draft?.values?.hireTo) || draft?.values?.terms || '',
+  })
+  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [])
+  const [snapshotVersion, setSnapshotVersion] = useState(() => savedAgreement ? savedAgreement.snapshot.version ?? 1 : 2)
+  const prorate = snapshotVersion >= 2
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
   const loaded = useRef(Boolean(savedAgreement))
@@ -122,15 +148,28 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const editSnapshot = useRef(null)
   const defaultsEdited = useRef(false)
   const [saveError, setSaveError] = useState('')
-  const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
-    newItem(SAMPLE_MACHINE.unitNo, { title: `${defaultTitle(SAMPLE_MACHINE)} (Sample)`, rate: '800.00', readOnly: true }),
-  ]))
+  const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? draft?.items.map((item) => ({ ...item })) ?? [])
+  const [companyId, setCompanyId] = useState('')
+  const [options, setOptions] = useState(null)
+  const [optionsError, setOptionsError] = useState(false)
+  const [optionsRetry, setOptionsRetry] = useState(0)
+  const [selectingReturn, setSelectingReturn] = useState(false)
+  const directRental = kind === 'rental' && !draft && !savedAgreement
+  const directReturn = kind === 'return' && !draft && !savedAgreement
+  const processesSaved = directRental && items.some((item) => item.process)
+  const canBuildProcesses = directRental && !equipmentLocked && !processesSaved
+  const canSelectReturns = directReturn && !equipmentLocked
+  const canPickEquipment = canBuildProcesses || canSelectReturns
+  const canSaveAgreement = Boolean(draft || savedAgreement || processesSaved || (directReturn && items.length))
+  const [addingEquipment, setAddingEquipment] = useState(true)
+  const showEmptyEquipmentRow = !draft && !savedAgreement && !equipmentLocked && addingEquipment
   const [customizing, setCustomizing] = useState(false)
   const [adding, setAdding] = useState(null) // group showing the "Add field" form
   const [drag, setDrag] = useState({ section: null, moving: null, over: null })
   const [toast, setToast] = useState('')
   const [undo, setUndo] = useState(null) // last deleted field, while Undo is offered
   const focusNext = useRef('') // element (data-focus) that gets the focus after the next render
+  const sectionRef = useRef(null)
   const paperRef = useRef(null)
   const measureRef = useRef(null)
   const editMeasureRef = useRef(null)
@@ -138,6 +177,37 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   // Shared by the on-screen A4 sheets and printing: each page lists its row indexes.
   const [printPlan, setPrintPlan] = useState(null)
   const canPrint = active && ready && !loading && !saving && !editing && Boolean(values.no.trim())
+  useEffect(() => {
+    if (!active || !canPickEquipment) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const equipment = kind === 'return'
+      ? Promise.all([processApi.list(signal), agreementApi.processLinks(signal)]).then(([processes, links]) => {
+        const rentals = new Map(links.filter((link) => link.kind === 'rental').map((link) => [link.processId, link.id]))
+        return { returns: agreedProcesses(processes, links), rentals }
+      })
+      : machineApi.list(signal).then((machines) => ({
+        machines: machines.filter((row) => row.status === 'enable' && row.availability === 'in_stock'),
+      }))
+    Promise.all([customerApi.list(signal), equipment])
+      .then(([companies, equipmentOptions]) => {
+        if (controller.signal.aborted) return
+        const availableCompanies = new Map(companies.filter((row) => kind === 'return' || row.status === 'enable').map((row) => [row.id, row]))
+        for (const process of equipmentOptions.returns ?? []) {
+          if (process.customerId && process.customer && !availableCompanies.has(process.customerId)) {
+            availableCompanies.set(process.customerId, process.customer)
+          }
+        }
+        setOptions({
+          companies: [...availableCompanies.values()],
+          ...equipmentOptions,
+        })
+        setOptionsError(false)
+      })
+      .catch(() => { if (!controller.signal.aborted) setOptionsError(true) })
+    return () => controller.abort()
+  }, [active, canPickEquipment, kind, optionsRetry])
+
   useEffect(() => {
     if (!active || savedAgreement) return
     const controller = new AbortController()
@@ -157,6 +227,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             setEquipmentLocked(true)
             setEditing(false)
             const snapshot = saved.snapshot
+            setSnapshotVersion(snapshot.version ?? 1)
             setValues(snapshot.values)
             setItems(snapshot.items)
             setMachines(snapshot.machines)
@@ -223,7 +294,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     observer.observe(paper)
     if (editMeasureRef.current) observer.observe(editMeasureRef.current)
     return () => observer.disconnect()
-  }, [active, ready, customizing, editing, values, items, header, template, machines])
+  }, [active, ready, customizing, editing, values, items, header, template, machines, showEmptyEquipmentRow])
 
   useEffect(() => {
     if (!canPrint) return
@@ -248,10 +319,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   // Keep the focus on a sensible control after moving, adding or deleting
   useEffect(() => {
-    if (!focusNext.current) return
-    const target = paperRef.current?.querySelector(`[data-focus="${focusNext.current}"]`)
+    const focusKey = focusNext.current
+    if (!focusKey) return
     focusNext.current = ''
-    target?.focus()
+    const focus = () => {
+      const target = paperRef.current?.querySelector(`[data-focus="${focusKey}"]`)
+      if (focusKey === 'add-equipment' && target) openEquipmentPicker(target)
+      else target?.focus()
+    }
+    // Equipment rows can move to a different sheet when the pagination plan updates.
+    if (focusKey === 'add-equipment' || focusKey.startsWith('unit-')) requestAnimationFrame(focus)
+    else focus()
   })
 
   const changeValue = (id, value) => {
@@ -324,9 +402,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   // ---------- items ----------
   const changeItem = (id, key, value) => {
-    if (!canSaveAgreement) return
+    if (!canSaveAgreement && !canPickEquipment) return
     if (key === 'qty') return
-    if ((equipmentLocked || draft) && (key === 'unit' || key === 'title')) return
+    if ((equipmentLocked || draft || canPickEquipment) && (key === 'unit' || key === 'title')) return
     setItems((list) =>
       list.map((it) => {
         if (it.id !== id) return it
@@ -339,8 +417,93 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     )
   }
 
+  const selectCompany = (event) => {
+    const company = options.companies.find((row) => row.id === event.target.value)
+    if (!company) return
+    setCompanyId(company.id)
+    setValues((current) => ({
+      ...current, customer: displayNameOf(company), hirerRegNo: company.companyNo || '', address: placeOf(company),
+    }))
+    setSaveError('')
+  }
+
+  const putEquipment = (next, machine, item) => {
+    const index = item ? items.findIndex((row) => row.id === item.id) : items.length
+    if (index < 0) return
+    setMachines(machines.toSpliced(index, item ? 1 : 0, machine))
+    setItems(items.toSpliced(index, item ? 1 : 0, next))
+    if (!item) setAddingEquipment(false)
+    focusNext.current = `unit-${next.id}`
+    setSaveError('')
+  }
+
+  const selectMachine = (event, item) => {
+    if (!companyId) return
+    const machine = options.machines.find((row) => row.id === event.target.value)
+    if (!machine || machines.some((row) => row.id === machine.id)) return
+    const next = newItem(machine.unitNo, {
+      title: defaultTitle(machine), machineId: machine.id,
+      ...(item ? { per: item.per } : {}),
+    })
+    putEquipment(next, machine, item)
+  }
+
+  const selectReturnedMachine = async (event, item) => {
+    const process = options.returns.find((row) => row.id === event.target.value)
+    if (!process || selectingReturn || !selectableReturns.some((row) => row.id === process.id)) return
+    setSelectingReturn(true)
+    setSaveError('')
+    try {
+      const source = await agreementApi.get(options.rentals.get(process.id))
+      const [returned] = returnAgreementDrafts([process], [source])
+      const [machine] = returned.machines
+      putEquipment({ ...returned.items[0], machineId: machine.id }, machine, item)
+    } catch {
+      setSaveError(t('agreement.returnEquipmentError'))
+    } finally {
+      setSelectingReturn(false)
+    }
+  }
+
+  const removeMachine = (id) => {
+    const remaining = items.filter((item) => item.id !== id)
+    setItems(remaining)
+    setMachines(machines.filter((_, index) => items[index].id !== id))
+    if (!remaining.length) setAddingEquipment(true)
+    setSaveError('')
+  }
+
+  const openAddMachine = useCallback(() => {
+    const picker = paperRef.current?.querySelector('[data-focus="add-equipment"]')
+    if (picker) {
+      openEquipmentPicker(picker)
+      return
+    }
+    focusNext.current = 'add-equipment'
+    setAddingEquipment(true)
+  }, [])
+
   const save = async () => {
-    if (!canSaveAgreement || !editing || savingRef.current || !loaded.current) return
+    if ((!canSaveAgreement && !canBuildProcesses) || !editing || selectingReturn || savingRef.current || !loaded.current || !values.no.trim()) return
+    const invalidRateIndex = items.findIndex((item) => !validAgreementRate(item.rate))
+    if (invalidRateIndex !== -1) {
+      setSaveError(t('agreement.rateRequired', { n: invalidRateIndex + 1 }))
+      paperRef.current?.querySelector(`[data-rate-index="${invalidRateIndex}"]`)?.focus()
+      return
+    }
+    let documentValues = { ...values, no: values.no.trim() }
+    if (canBuildProcesses) {
+      if (!companyId || !items.length) return
+      const rentalDate = values.hireFrom || values.deliveryDate || ''
+      const endDate = values.hireTo || ''
+      const errors = processErrors({ machineId: items[0].machineId, customerId: companyId, rentalDate, endDate })
+      const validationError = Object.values(errors)[0]
+      if (validationError) {
+        setSaveError(t(validationError))
+        return
+      }
+      documentValues = withHireDates(documentValues, rentalDate, endDate)
+    }
     savingRef.current = true
     setSaving(true)
     setSaveError('')
@@ -350,14 +513,21 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       return m && !it.title ? { ...it, title: defaultTitle(m) } : it
     })
     try {
-      const rental = described.reduce((sum, item) => sum + toNumber(item.rate) * toNumber(item.qty), 0)
+      const { rental, total } = agreementCharges(described, documentValues, prorate)
       const saved = await agreementApi.save(requestId, kind, {
-        version: 1, values: { ...values, no: values.no.trim() }, items: described,
+        version: snapshotVersion, values: documentValues, items: described,
         header, template, machines,
-        totals: { rental, total: rental + toNumber(values.mobDemob) },
-      }, !numberEdited.current, !equipmentLocked || defaultsEdited.current)
-      setValues((current) => ({ ...current, no: saved.number }))
-      setItems(described)
+        totals: { rental, total },
+      }, !numberEdited.current, !equipmentLocked || defaultsEdited.current, canBuildProcesses ? companyId : undefined,
+      kind === 'return' && !equipmentLocked ? true : undefined)
+      setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
+      setItems(saved.snapshot?.items ?? described)
+      if (saved.snapshot) {
+        setSnapshotVersion(saved.snapshot.version ?? 1)
+        setMachines(saved.snapshot.machines)
+        setTemplate(saved.snapshot.template)
+        Object.entries(saved.snapshot.header).forEach(([key, value]) => setHeader(key, value))
+      }
       setUndo(null)
       setCustomizing(false)
       setAdding(null)
@@ -365,9 +535,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setEditing(false)
       editSnapshot.current = null
       defaultsEdited.current = false
-      setToast(t('agreement.saved', { no: saved.number }))
+      setToast(t(canBuildProcesses ? 'agreement.rentalAndProcessesSaved' : 'agreement.saved', { no: saved.number }))
     } catch (error) {
-      setSaveError(error.message || t('agreement.saveError'))
+      setSaveError(error.fields?.machineId ? t('agreement.stockChanged') : error.message || t('agreement.saveError'))
+      if (error.fields?.machineId || error.fields?.returnedEquipment) setOptionsRetry((count) => count + 1)
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -421,18 +592,89 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     defaultsEdited.current = false
   }
 
+  const selectableMachines = companyId ? options?.machines?.filter((machine) =>
+    !machines.some((row) => row.id === machine.id)) ?? [] : []
+  const selectableReturns = companyId ? options?.returns?.filter((process) =>
+    process.customerId === companyId &&
+    !items.some((item) => item.process?.id === process.id),
+  ) ?? [] : []
+  const equipmentOptions = directReturn
+    ? selectableReturns.map(({ id, machine }) => ({ value: id, label: equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)) }))
+    : selectableMachines.map((machine) => ({ value: machine.id, label: equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)) }))
+  const keyboardAddEnabled = active && canPickEquipment && editing && ready && !loading && !saving &&
+    !selectingReturn && !customizing && equipmentOptions.length > 0
+  useEffect(() => {
+    if (!keyboardAddEnabled) return
+    const addOnEnter = (event) => {
+      if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+      const { target } = event
+      if (target !== document.body && target !== document.documentElement && !sectionRef.current?.contains(target)) return
+      if (target.closest?.('.fixed-date-input__picker')) return
+      // Agreement textareas prevent newlines, while open dropdowns consume Enter to choose an option.
+      if (event.defaultPrevented && !target.matches?.('textarea.agr-input--wrap')) return
+      event.preventDefault()
+      if (!event.repeat) openAddMachine()
+    }
+    document.addEventListener('keydown', addOnEnter)
+    return () => document.removeEventListener('keydown', addOnEnter)
+  }, [keyboardAddEnabled, openAddMachine])
+  const visibleFields = new Set(template.flatMap((section) => section.fields.map((field) => field.id)))
+  const { start, end } = rentalPeriodCalendar({
+    rentalDate: values.hireFrom || (!visibleFields.has('hireFrom') ? values.deliveryDate : '') || '',
+    endDate: values.hireTo ?? '',
+    onChange: ({ rentalDate, endDate }) => setValues((current) => withHireDates(current, rentalDate, endDate)),
+    t,
+  })
+  const hireDates = {
+    hireFrom: { ...start, anchorSelector: '.fixed-date-input' },
+    hireTo: { ...end, anchorSelector: '.fixed-date-input' },
+  }
+  const missingProcessDates = [
+    !visibleFields.has('hireFrom') && !visibleFields.has('deliveryDate') && ['hireFrom', 'process.rentalDate'],
+    !visibleFields.has('hireTo') && ['hireTo', 'process.endDate'],
+  ].filter(Boolean)
+  const selectEquipment = directReturn ? selectReturnedMachine : selectMachine
+  const equipmentPlaceholder = !companyId ? 'process.selectCustomer'
+    : options && !equipmentOptions.length ? (directReturn ? 'agreement.noReturnedMachines' : 'agreement.noStockMachines')
+      : 'agreement.addMachineShort'
+  const processControls = canPickEquipment && !customizing ? {
+    company: <Dropdown compact value={companyId} aria-label={t('process.selectCustomer')}
+      disabled={!options || saving || selectingReturn || (directReturn && items.length > 0)}
+      placeholder={t('process.selectCustomer')} onChange={selectCompany}
+      options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />,
+    equipment: <Dropdown compact value="" aria-label={t(directReturn ? 'agreement.addReturnedMachine' : 'agreement.addMachine')}
+      disabled={!equipmentOptions.length || saving || selectingReturn}
+      data-focus="add-equipment"
+      placeholder={t(equipmentPlaceholder)}
+      onChange={selectEquipment} options={equipmentOptions} />,
+    machinePicker: (item, label) => {
+      const selectedId = directReturn ? item.process.id : item.machineId
+      const selectedLabel = equipmentLabel(item.unit, label)
+      return <Dropdown compact value={selectedId} disabled={!options || saving || selectingReturn}
+        data-focus={`unit-${item.id}`}
+        aria-label={t('agreement.changeMachine', { unit: item.unit })}
+        aria-keyshortcuts={keyboardAddEnabled ? 'Enter' : undefined}
+        onChange={(event) => selectEquipment(event, item)}
+        options={[{ value: selectedId, label: selectedLabel, triggerLabel: label }, ...equipmentOptions]} />
+    },
+    removeMachine,
+    removeEmptyEquipment: () => setAddingEquipment(false),
+  } : null
+
   return (
     <>
       <section
+        ref={sectionRef}
         id={`${scope}-panel-${kind}`}
         className={canPrint ? 'agr-card' : 'agr-card agr-card--print-locked'}
-        role={savedAgreement ? 'region' : 'tabpanel'}
-        aria-label={savedAgreement ? `${t(`agreement.tab.${kind}`)} ${values.no}` : undefined}
-        aria-labelledby={savedAgreement ? undefined : `${scope}-tab-${kind}-${kind}`}
+        role={equipmentLocked ? 'region' : 'tabpanel'}
+        aria-labelledby={equipmentLocked ? `${scope}-title-${kind}` : `${scope}-tab-${kind}-${kind}`}
         hidden={!active}
       >
         <div className="agr-toolbar">
-          {savedAgreement ? <strong>{t(`agreement.tab.${kind}`)} {values.no}</strong> : <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />}
+          {equipmentLocked
+            ? <strong id={`${scope}-title-${kind}`}>{t(`agreement.tab.${kind}`)} {values.no}</strong>
+            : <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />}
           {customizing && (
             <p className="agr-toolbar__hint" role="status">
               <SlidersIcon width={16} height={16} />
@@ -440,7 +682,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             </p>
           )}
           <span className="agr-toolbar__spacer" />
-          <button type="button" className="btn" onClick={back} disabled={saving}>
+          <button type="button" className="btn" onClick={back} disabled={saving || selectingReturn}>
             <ChevronLeftIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.back')}</span>
           </button>
@@ -449,7 +691,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             className={`btn${customizing ? ' btn--on' : ''}`}
             aria-pressed={customizing}
             onClick={toggleCustomize}
-            disabled={loading || saving || !ready}
+            disabled={loading || saving || selectingReturn || !ready}
           >
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
@@ -459,7 +701,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
-          {canSaveAgreement && (editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
+          {canBuildProcesses && <button type="button" className="btn btn--primary" onClick={save}
+            aria-label={t(saving ? 'customer.saving' : 'agreement.saveProcess')}
+            disabled={loading || saving || !ready || customizing || !companyId || !items[0]?.machineId || !values.no.trim() || (numberError && !hasEditedNumber)}>
+            <CheckIcon width={18} height={18} />
+            <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.saveProcess')}</span>
+          </button>}
+          {canSaveAgreement && (editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || selectingReturn || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
           </button> : <button type="button" className="btn btn--primary" disabled={loading || saving || !ready}
@@ -471,12 +719,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
         {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" role="alert">{saveError}</div>}
+        {canPickEquipment && optionsError && <div className="form-summary" role="alert">{t('process.error.loadOptions')} <button type="button" className="btn" onClick={() => setOptionsRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         <div className="agr-scroll">
-          <fieldset disabled={!editing || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <fieldset disabled={!editing || loading || saving || selectingReturn || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          {canBuildProcesses && missingProcessDates.length > 0 && <div className="agr-process-dates">
+            {missingProcessDates.map(([field, label]) => <div key={field}>
+              <label htmlFor={`${scope}-process-${field}`}>{t(label)}</label>
+              <DateInput {...hireDates[field]} id={`${scope}-process-${field}`} aria-label={t(label)} value={values[field] ?? ''} />
+            </div>)}
+          </div>}
           <AgreementPaper
             scope={scope}
             readOnly={!editing || printing}
-            equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
+            equipmentLocked
+            processControls={processControls}
+            lockedFields={processesSaved ? PROCESS_DATES : undefined}
+            hireDates={hireDates}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
@@ -488,6 +746,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             values={values}
             onChange={changeValue}
             items={items}
+            prorate={prorate}
+            showEmptyEquipmentRow={showEmptyEquipmentRow && !printing}
             onItem={changeItem}
             customizing={customizing}
             adding={adding}
@@ -509,12 +769,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           {active && ready && !customizing && <div className="agr-measure" aria-hidden="true" inert>
             <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
               machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout
-              header={header} template={template} values={values} items={items}
+              header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
-              equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
+              equipmentLocked processControls={processControls}
+              lockedFields={processesSaved ? PROCESS_DATES : undefined}
+              hireDates={hireDates}
               machines={machines} kind={kind} paperRef={editMeasureRef}
-              header={header} template={template} values={values} items={items}
+              header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
           </div>}
         </div>

@@ -20,6 +20,22 @@ const monday = (key) => addDays(key, -((parseDay(key).getDay() + 6) % 7))
 
 // Quick choices on the left; weeks start on Monday
 const PRESETS = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', 'lastYear']
+
+function calendarPosition(anchor, hasShortcuts) {
+  const rect = anchor.getBoundingClientRect()
+  const margin = 8
+  const gap = 6
+  const width = Math.min(hasShortcuts ? 464 : 312, window.innerWidth - margin * 2)
+  const below = window.innerHeight - rect.bottom - gap - margin
+  const above = rect.top - gap - margin
+  const opensUp = below < 350 && above > below
+  return {
+    position: 'fixed', width, left: Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin)),
+    top: opensUp ? 'auto' : rect.bottom + gap, right: 'auto',
+    bottom: opensUp ? window.innerHeight - rect.top + gap : 'auto',
+    zIndex: 1000, maxHeight: Math.max(0, opensUp ? above : below), overflowY: 'auto',
+  }
+}
 export function presetRange(preset, today = dayKey(new Date())) {
   const t = parseDay(today)
   const y = t.getFullYear()
@@ -43,7 +59,7 @@ export function presetRange(preset, today = dayKey(new Date())) {
 // value:    { from, to, preset } (preset is the quick choice used, if any)
 // onChange: (value) => void
 // max:      last day that can be picked (usually today)
-export default function DateRangePicker({ value, onChange, min, max, allowAll = false, single = false, rangeSelection = false, shortcuts, disabled = false, label: triggerLabel }) {
+export default function DateRangePicker({ value, onChange, min, max, today = max, allowAll = false, single = false, rangeSelection = false, shortcuts, disabled = false, label: triggerLabel, anchorSelector }) {
   const { t, lang } = useLanguage()
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const [open, setOpen] = useState(false)
@@ -58,15 +74,13 @@ export default function DateRangePicker({ value, onChange, min, max, allowAll = 
   const dateText = formatDate
   const rangeText = ({ from, to }) => (from === to ? dateText(from) : `${dateText(from)} – ${dateText(to)}`)
   const label = value.preset ? t(`date.${value.preset}`) : rangeText(value)
+  const hasShortcuts = Boolean(shortcuts)
 
   const show = () => {
     if (single) {
-      const rect = buttonRef.current.getBoundingClientRect()
-      const width = Math.min(shortcuts ? 464 : 312, window.innerWidth - 16)
-      const below = window.innerHeight - rect.bottom
-      setPosition({ position: 'fixed', width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-        top: below >= 370 ? rect.bottom + 6 : Math.max(8, rect.top - 370), right: 'auto', bottom: 'auto', zIndex: 1000,
-        maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' })
+      const button = buttonRef.current
+      const anchor = (anchorSelector && button.closest(anchorSelector)) || button
+      setPosition(calendarPosition(anchor, hasShortcuts))
     }
     setDraft(value)
     setMonth(value.to.slice(0, 7))
@@ -86,19 +100,11 @@ export default function DateRangePicker({ value, onChange, min, max, allowAll = 
     }
     document.addEventListener('mousedown', onDown)
     const onMove = (event) => {
-      if (!single || panelRef.current?.contains(event.target)) return
-      const rect = buttonRef.current?.getBoundingClientRect()
-      if (!rect) return
-      // Keep an unfinished range open even if focusing a day scrolls the form.
-      setPosition((current) => {
-        if (!current) return current
-        const width = Math.min(current.width, window.innerWidth - 16)
-        const height = panelRef.current?.getBoundingClientRect().height || 370
-        return { ...current, width,
-          left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-          top: window.innerHeight - rect.bottom >= height + 6
-            ? rect.bottom + 6 : Math.max(8, rect.top - height - 6) }
-      })
+      if (!single || (event.target instanceof Node && panelRef.current?.contains(event.target))) return
+      const button = buttonRef.current
+      if (!button) return
+      const anchor = (anchorSelector && button.closest(anchorSelector)) || button
+      setPosition(calendarPosition(anchor, hasShortcuts))
     }
     window.addEventListener('resize', onMove)
     window.addEventListener('scroll', onMove, true)
@@ -107,7 +113,7 @@ export default function DateRangePicker({ value, onChange, min, max, allowAll = 
       window.removeEventListener('resize', onMove)
       window.removeEventListener('scroll', onMove, true)
     }
-  }, [open, single])
+  }, [open, single, anchorSelector, hasShortcuts])
 
   // A quick choice applies straight away
   const pickPreset = (preset) => {
@@ -211,11 +217,13 @@ export default function DateRangePicker({ value, onChange, min, max, allowAll = 
                 const start = key === lo
                 const stop = key === hi
                 const inside = key > lo && key < hi
-                const cls = ['drp-day', start && 'is-start', stop && 'is-end', inside && 'is-in', key === max && 'is-today'].filter(Boolean).join(' ')
+                const isToday = key === today
+                const cls = ['drp-day', start && 'is-start', stop && 'is-end', inside && 'is-in', isToday && 'is-today'].filter(Boolean).join(' ')
                 return (
                   <button key={key} type="button" data-day={key} className={cls} disabled={disabled}
                     aria-label={parseDay(key).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                     aria-pressed={start || stop || inside}
+                    aria-current={isToday ? 'date' : undefined}
                     tabIndex={key === focusDay ? 0 : -1}
                     onMouseEnter={() => setHover(key)} onClick={() => pickDay(key)}>
                     {Number(key.slice(8))}
