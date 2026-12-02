@@ -115,7 +115,7 @@ export default function ProcessPage() {
     { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
-    // { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
+    { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
     // ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
     //   if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
     //   const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)

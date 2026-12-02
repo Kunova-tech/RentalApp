@@ -1,8 +1,12 @@
 import { processErrors } from '../../../src/utils/processes.js'
 import { machineId } from './machineValidator.js'
 
+export function isProcessId(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
 export function processId(value) {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw Object.assign(new Error('Invalid process UUID.'), { status: 400 })
+  if (!isProcessId(value)) throw Object.assign(new Error('Invalid process UUID.'), { status: 400 })
   return value.toLowerCase()
 }
 

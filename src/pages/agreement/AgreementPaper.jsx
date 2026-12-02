@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../../components/icons'
 import {
-  agreementCharges,
   findMachine,
   formatMoney,
   tidyMoney,
 } from './agreementTemplate'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import companyLogo from '../../assets/hw-logo.png'
 import DateInput from '../../components/DateInput'
@@ -401,6 +401,7 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const pre = useContext(IdPrefix)
+  const readOnly = useContext(ReadOnly) || item.readOnly
   const missId = `${pre}-unit-miss-${item.id}`
 
   return (
@@ -446,10 +447,14 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
           inputMode="decimal"
           placeholder={machinePicker && item.machineId ? undefined : '0.00'}
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
-          readOnly={item.readOnly}
-          value={item.rate}
+          aria-required={!readOnly || undefined}
+          data-rate-index={index}
+          readOnly={readOnly}
+          value={item.rate ?? ''}
           onChange={(e) => onItem(item.id, 'rate', e.target.value)}
-          onBlur={item.readOnly ? undefined : (e) => onItem(item.id, 'rate', tidyMoney(e.target.value))}
+          onBlur={(e) => {
+            if (!readOnly && validAgreementRate(e.target.value)) onItem(item.id, 'rate', tidyMoney(e.target.value))
+          }}
         />
         <select
           className="agr-per"

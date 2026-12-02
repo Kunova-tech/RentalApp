@@ -2,14 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { processJson } from '../models/processModel.js'
 import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
+import { rentalProcessPrices } from '../utils/agreementProcesses.js'
 
-function batchEntries(body) {
+function batchEntries(body, prices = []) {
   const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
   if (!body?.customerId || !Array.isArray(body.items) || !body.items.length) throw invalid()
   const { customerId, rentalDate, endDate } = body
-  const entries = body.items.map((item) => ({
+  const entries = body.items.map((item, index) => ({
     id: processId(item?.id),
-    values: validateProcess({ machineId: item?.machineId, customerId, rentalDate, endDate }),
+    values: validateProcess({ machineId: item?.machineId, customerId, rentalDate, endDate, price: prices[index] }),
   }))
   if (new Set(entries.map(({ id }) => id)).size !== entries.length ||
       new Set(entries.map(({ values }) => values.machineId)).size !== entries.length) throw invalid()
@@ -53,7 +54,7 @@ export function createProcessService(repository) {
       const entries = batchEntries({
         customerId, items: snapshot.items,
         rentalDate: snapshot.values.hireFrom, endDate: snapshot.values.hireTo,
-      })
+      }, rentalProcessPrices(snapshot))
       return async (connection) => {
         const processes = await repository.saveBatch(connection, entries, user)
         return {

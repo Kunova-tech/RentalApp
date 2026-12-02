@@ -112,7 +112,7 @@ test('return template saves only eligible returned equipment and retries the sam
   const { body: { data: process } } = await request('/api/processes', 'POST', input)
   const snapshot = {
     version: 2, values: { no: '00001' }, header: {}, template: [], machines: [],
-    items: [{ id: process.id, process }],
+    items: [{ id: process.id, process, rate: '0.00' }],
   }
   const id = '00000000-0000-4000-8000-000000000010'
   const save = (agreementId = id) => request(`/api/agreements/${agreementId}`, 'PUT', {
@@ -205,12 +205,13 @@ test('saving a new rental agreement commits processes and reports together and r
   const secondProcessId = '00000000-0000-4000-8000-000000000012'
   db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002')")
   const snapshot = {
-    values: { no: '00001', hireFrom: input.rentalDate, hireTo: '', customer: 'Rental Co' },
+    version: 2,
+    values: { no: '00001', hireFrom: '2026-11-01', hireTo: '2026-11-29', customer: 'Rental Co', mobDemob: '20' },
     items: [
-      { id: processId, machineId: '1', unit: 'old unit', rate: '125.00', qty: '1' },
-      { id: secondProcessId, machineId: '2', unit: 'UNIT002', rate: '75.00', qty: '1' },
+      { id: processId, machineId: '1', unit: 'old unit', rate: '800.00', per: 'month', qty: '1' },
+      { id: secondProcessId, machineId: '2', unit: 'UNIT002', rate: '75.00', per: 'rental', qty: '1' },
     ],
-    machines: [], header: {}, template: [], totals: { rental: 200, total: 200 },
+    machines: [], header: {}, template: [], totals: { rental: 848.33, total: 868.33 },
   }
   const save = (document = snapshot) => request(`/api/agreements/${id}`, 'PUT', {
     kind: 'rental', processCompanyId: customerId, autoNumber: true, snapshot: document,
@@ -227,17 +228,34 @@ test('saving a new rental agreement commits processes and reports together and r
   assert.equal(result.body.data.number, '00001')
   const document = result.body.data.snapshot
   assert.equal(document.items[0].unit, 'UNIT001')
-  assert.equal(document.items[0].rate, '125.00')
+  assert.equal(document.items[0].rate, '800.00')
   assert.equal(document.items[0].process.id, processId)
   assert.deepEqual(document.items.map((item) => item.process.processNumber), ['P-00001', 'P-00002'])
+  assert.deepEqual(document.items.map((item) => item.process.price), [773.33, 75])
   assert.deepEqual(document.machines.map((machine) => machine.unitNo), ['UNIT001', 'UNIT002'])
   assert.deepEqual((await request(`/api/agreements/${id}`)).body.data.snapshot, document)
   assert.deepEqual(JSON.parse(db.prepare('SELECT process_ids FROM agreement_reports WHERE id = ?').get(id).process_ids), ['P-00001', 'P-00002'])
 
   const replay = await save({ ...snapshot, values: { ...snapshot.values, customer: 'Changed after saving' } })
   assert.deepEqual(replay.body, result.body)
-  assert.equal((await request('/api/processes')).body.data.length, 2)
-  assert.equal((await request('/api/reports')).body.data.length, 2)
+  const processes = (await request('/api/processes')).body.data
+  assert.equal(processes.length, 2)
+  assert.equal(processes.find((row) => row.id === processId).price, 773.33)
+  assert.equal(processes.find((row) => row.id === secondProcessId).price, 75)
+  assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
+
+  const edited = { ...document, items: [
+    { ...document.items[0], rate: '900' },
+    { ...document.items[1], rate: '' },
+  ] }
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 400)
+  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 773.33)
+  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 75)
+  edited.items[1].rate = '0.00'
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 200)
+  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 870)
+  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 0)
+  assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
   assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 200)
 })
 

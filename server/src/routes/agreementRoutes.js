@@ -1,4 +1,5 @@
 import { json, readJson } from '../utils/http.js'
+import { validAgreementRate } from '../../../src/utils/agreementCharges.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -40,6 +41,10 @@ export function createAgreementRoutes(repository, processService) {
           || !Array.isArray(snapshot.items) || !snapshot.items.length || !snapshot.items.every(object)
           || !Array.isArray(snapshot.machines) || !snapshot.machines.every(object)) {
           throw Object.assign(new Error('Invalid agreement data. Include number, fields, header and machine items.'), { status: 400 })
+        }
+        const invalidRateIndex = snapshot.items.findIndex((item) => !validAgreementRate(item.rate))
+        if (invalidRateIndex !== -1) {
+          throw Object.assign(new Error(`Enter a valid rate for equipment item ${invalidRateIndex + 1}.`), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
         const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)

@@ -121,6 +121,11 @@ export function createProcessRepository(db) {
             row.returnedAt || row.status !== 'enable') {
           throw Object.assign(new Error('This Process has already been saved with different details.'), { status: 409 })
         }
+        if (values.price !== undefined) {
+          const price = values.price === null ? null : Number(values.price)
+          if (row.price !== price) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
+          row.price = price
+        }
         results.push(row)
         continue
       }

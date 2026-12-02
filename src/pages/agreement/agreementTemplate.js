@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import { machineTypeLabel } from '../../utils/machineOptions'
-import { rentalPeriodUnits } from '../../utils/rentalPeriod'
 
 // Which fields an agreement has, in which group and order (layout "Modern clean").
 // Users can add, delete, rename and move fields; their layout is remembered in
@@ -167,32 +166,7 @@ export function useAgreementHeader(kind = 'rental') {
 
 const money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// "1,500.00" → 1500; empty or not a number → 0
-export const toNumber = (value) => {
-  const n = Number(String(value ?? '').replace(/[,\s]/g, ''))
-  return Number.isFinite(n) ? n : 0
-}
-
 export const formatMoney = (n) => money.format(n)
-
-export function agreementCharges(items, values, prorate) {
-  if (!prorate) {
-    const amounts = items.map((item) => toNumber(item.rate) * toNumber(item.qty))
-    const rental = amounts.reduce((sum, amount) => sum + amount, 0)
-    return { amounts, rental, total: rental + toNumber(values.mobDemob) }
-  }
-  const hireFrom = values.hireFrom || values.deliveryDate
-  const lineCents = items.map((item) => {
-    const units = rentalPeriodUnits(item.per, hireFrom, values.hireTo)
-    return Math.round(Math.round(toNumber(item.rate) * 100) * toNumber(item.qty) * units)
-  })
-  const rentalCents = lineCents.reduce((sum, cents) => sum + cents, 0)
-  return {
-    amounts: lineCents.map((cents) => cents / 100),
-    rental: rentalCents / 100,
-    total: (rentalCents + Math.round(toNumber(values.mobDemob) * 100)) / 100,
-  }
-}
 
 // "800" → "800.00"; anything that isn't a number is left as typed
 export const tidyMoney = (value) => {

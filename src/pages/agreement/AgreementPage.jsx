@@ -6,7 +6,6 @@ import Dropdown from '../../components/Dropdown'
 import DateInput from '../../components/DateInput'
 import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
-  agreementCharges,
   defaultTitle,
   findMachine,
   useAgreementHeader,
@@ -16,6 +15,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
 import { agreementApi } from '../../api/agreementApi'
+import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { customerApi } from '../../api/customerApi'
 import { machineApi } from '../../api/machineApi'
 import { processApi } from '../../api/processApi'
@@ -485,6 +485,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   const save = async () => {
     if ((!canSaveAgreement && !canBuildProcesses) || !editing || selectingReturn || savingRef.current || !loaded.current || !values.no.trim()) return
+    const invalidRateIndex = items.findIndex((item) => !validAgreementRate(item.rate))
+    if (invalidRateIndex !== -1) {
+      setSaveError(t('agreement.rateRequired', { n: invalidRateIndex + 1 }))
+      paperRef.current?.querySelector(`[data-rate-index="${invalidRateIndex}"]`)?.focus()
+      return
+    }
     let documentValues = { ...values, no: values.no.trim() }
     if (canBuildProcesses) {
       if (!companyId || !items.length) return
@@ -661,13 +667,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         ref={sectionRef}
         id={`${scope}-panel-${kind}`}
         className={canPrint ? 'agr-card' : 'agr-card agr-card--print-locked'}
-        role={savedAgreement ? 'region' : 'tabpanel'}
-        aria-label={savedAgreement ? `${t(`agreement.tab.${kind}`)} ${values.no}` : undefined}
-        aria-labelledby={savedAgreement ? undefined : `${scope}-tab-${kind}-${kind}`}
+        role={equipmentLocked ? 'region' : 'tabpanel'}
+        aria-labelledby={equipmentLocked ? `${scope}-title-${kind}` : `${scope}-tab-${kind}-${kind}`}
         hidden={!active}
       >
         <div className="agr-toolbar">
-          {savedAgreement ? <strong>{t(`agreement.tab.${kind}`)} {values.no}</strong> : <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />}
+          {equipmentLocked
+            ? <strong id={`${scope}-title-${kind}`}>{t(`agreement.tab.${kind}`)} {values.no}</strong>
+            : <AgreementTabs kind={kind} onSwitch={onSwitch} scope={scope} />}
           {customizing && (
             <p className="agr-toolbar__hint" role="status">
               <SlidersIcon width={16} height={16} />
