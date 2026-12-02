@@ -33,7 +33,9 @@ test('measurement and paged agreements render without editing handlers or duplic
     const processControls = {
       company: createElement('button', null, 'Select company'),
       equipment: createElement('button', null, 'Add In Stock machine'),
+      machinePicker: (item) => createElement('button', null, `Change ${item.unit}`),
       removeMachine() {},
+      removeEmptyEquipment() {},
     }
     const editable = render({
       readOnly: false,
@@ -42,16 +44,42 @@ test('measurement and paged agreements render without editing handlers or duplic
       processControls,
     })
     assert.match(editable, /<h3[^>]*>Hirer<\/h3><button>Select company/)
-    assert.equal((editable.match(/Add In Stock machine/g) || []).length, 1)
-    assert.match(editable, /<th class="agr-equipment-heading">Equipment<div class="agr-equipment-picker">/)
+    assert.match(editable, /<th>Equipment<\/th>/)
+    assert.doesNotMatch(editable, /Add In Stock machine/)
     assert.match(editable, /agr-unit--removable[^>]*>.*?agr-remove-machine/)
-    assert.doesNotMatch(paged, /Select company|Add In Stock machine/)
+    assert.match(editable, /class="agr-equipment-row-picker"><button>Change SAMPLE-001<\/button>/)
+    assert.doesNotMatch(paged, /Select company|Add In Stock machine|agr-equipment-row-picker/)
 
     // Removing a row updates the items before the layout effect can remeasure the pages.
     const empty = render({ readOnly: false, printPlan: [[0]], items: [], machines: [], processControls })
-    assert.match(empty, /Add In Stock machine/)
     assert.match(empty, /<tbody><\/tbody>/)
     assert.doesNotMatch(empty, /SAMPLE-001|agr-remove-machine/)
+
+    const preview = render({ readOnly: false, printPlan: [[]], items: [], machines: [], processControls, showEmptyEquipmentRow: true })
+    const previewRow = preview.match(/<tbody>(.*?)<\/tbody>/)[1]
+    assert.match(previewRow, /<div class="agr-equipment-empty-picker"><button>Add In Stock machine<\/button><\/div>/)
+    assert.match(previewRow, /class="[^"]*agr-remove-machine" aria-label="agreement.removeEmptyEquipment"/)
+    for (const label of ['Model', 'Unit No.', 'Serial No.']) {
+      assert.ok(previewRow.includes(`<span>${label}</span><span>: </span><span></span>`))
+    }
+    assert.equal((previewRow.match(/<td\b/g) || []).length, 6)
+    assert.equal((previewRow.match(/<input[^>]*disabled=""[^>]*value=""/g) || []).length, 2)
+    assert.match(previewRow, /<select[^>]*disabled=""><option value="" selected=""><\/option><\/select>/)
+    assert.match(previewRow, /<td class="agr-num agr-items__amount"><\/td>/)
+    assert.equal((preview.match(/Add In Stock machine/g) || []).length, 1)
+    assert.match(preview, /class="agr-sum__value">0\.00</)
+    assert.doesNotMatch(preview, /SAMPLE-001|800\.00/)
+
+    const selected = render({
+      items: [{ ...props.items[0], unit: 'UNIT-001' }],
+      machines: [{ ...props.machines[0], unitNo: 'UNIT-001' }],
+    })
+    assert.match(selected, /UNIT-001/)
+    assert.doesNotMatch(selected, /agr-equipment-empty-picker/)
+
+    const addingEquipment = render({ readOnly: false, printPlan: [[0], [1]], processControls, showEmptyEquipmentRow: true })
+    assert.equal((addingEquipment.match(/Add In Stock machine/g) || []).length, 1)
+    assert.match(addingEquipment, /<tbody><tr><td class="agr-items__no"><\/td><td><div class="agr-unit agr-unit--removable">/)
 
     const remaining = render({ printPlan: [[0], [1]] })
     assert.equal((remaining.match(/<tbody><tr>/g) || []).length, 1)

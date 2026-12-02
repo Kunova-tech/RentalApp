@@ -377,8 +377,26 @@ function Company({ header, onChange, customizing }) {
   )
 }
 
+function EquipmentDetails({ model = '', unitNo = '', serialNo = '' }) {
+  return (
+    <div className="agr-desc-meta agr-machine-details">
+      <span>Model</span><span>: </span><span>{model}</span>
+      <span>Unit No.</span><span>: </span><span>{unitNo}</span>
+      <span>Serial No.</span><span>: </span><span>{serialNo}</span>
+    </div>
+  )
+}
+
+function RemoveEquipmentButton({ label, onClick }) {
+  return (
+    <button type="button" className="agr-tool agr-tool--danger agr-remove-machine" aria-label={label} onClick={onClick}>
+      <CloseIcon width={11} height={11} />
+    </button>
+  )
+}
+
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, equipmentLocked, onItem, removeMachine }) {
+function ItemRow({ item, index, equipmentLocked, onItem, removeMachine, machinePicker }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
@@ -390,7 +408,9 @@ function ItemRow({ item, index, equipmentLocked, onItem, removeMachine }) {
       <td className="agr-items__no">{index + 1}</td>
       <td>
         <div className={`agr-unit${m ? ' agr-unit--found' : ''}${removeMachine && item.machineId ? ' agr-unit--removable' : ''}`}>
-          {m ? <span>{machineTypeLabel(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
+          {machinePicker && item.machineId ? (
+            <div className="agr-equipment-row-picker">{machinePicker(item, m ? machineTypeLabel(m.type) : item.unit)}</div>
+          ) : m ? <span>{machineTypeLabel(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
             autoComplete="off"
             className="agr-unit__input"
             list={`${pre}-units`}
@@ -402,23 +422,12 @@ function ItemRow({ item, index, equipmentLocked, onItem, removeMachine }) {
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
           {removeMachine && item.machineId && (
-            <button type="button" className="agr-tool agr-tool--danger agr-remove-machine"
-              aria-label={t('agreement.removeMachine', { unit: item.unit })}
-              onClick={() => removeMachine(item.id)}>
-              <CloseIcon width={11} height={11} />
-            </button>
+            <RemoveEquipmentButton label={t('agreement.removeMachine', { unit: item.unit })}
+              onClick={() => removeMachine(item.id)} />
           )}
         </div>
         {m && <PrintValue value={machineTypeLabel(m.type)} className="agr-print--unit" />}
-        {m ? (
-          <>
-            <div className="agr-desc-meta agr-machine-details">
-              <span>Model</span><span>: </span><span>{m.model}</span>
-              <span>Unit No.</span><span>: </span><span>{m.unitNo}</span>
-              <span>Serial No.</span><span>: </span><span>{m.serialNo || '-'}</span>
-            </div>
-          </>
-        ) : (
+        {m ? <EquipmentDetails model={m.model} unitNo={m.unitNo} serialNo={m.serialNo || '-'} /> : (
           item.unit && (
             <>
               <p className="agr-unit__miss" id={missId}>
@@ -440,7 +449,7 @@ function ItemRow({ item, index, equipmentLocked, onItem, removeMachine }) {
           readOnly={item.readOnly}
           value={item.rate}
           onChange={(e) => onItem(item.id, 'rate', e.target.value)}
-          onBlur={(e) => onItem(item.id, 'rate', tidyMoney(e.target.value))}
+          onBlur={item.readOnly ? undefined : (e) => onItem(item.id, 'rate', tidyMoney(e.target.value))}
         />
         <select
           className="agr-per"
@@ -490,6 +499,7 @@ export default function AgreementPaper({
   values,
   onChange,
   items,
+  showEmptyEquipmentRow = false,
   onItem,
   processControls,
   lockedFields,
@@ -500,6 +510,7 @@ export default function AgreementPaper({
 }) {
   const { t } = useLanguage()
   const pre = `${scope}-${kind}`
+  const rowCount = items.length + Number(showEmptyEquipmentRow)
   const sections = (place) => template.filter((s) => s.place === place)
   const group = (section, className) => (
     <FieldGroup
@@ -596,15 +607,12 @@ export default function AgreementPaper({
     </div>
   )
 
-  const itemTable = (rows, firstPage = true) => (
+  const itemTable = (rows) => (
     <table className="agr-items">
       <thead>
         <tr>
           <th className="agr-items__no">#</th>
-          <th className="agr-equipment-heading">
-            Equipment
-            {firstPage && processControls && <div className="agr-equipment-picker">{processControls.equipment}</div>}
-          </th>
+          <th>Equipment</th>
           <th className="agr-num agr-items__frp">Replacement Value (RM)</th>
           <th className="agr-num agr-items__rate">Rate (RM)</th>
           <th className="agr-num agr-items__qty">Qty</th>
@@ -612,7 +620,31 @@ export default function AgreementPaper({
         </tr>
       </thead>
       <tbody>
-        {rows.map((i) => (
+        {rows.map((i) => i === items.length ? (
+          <tr key="add-equipment">
+            <td className="agr-items__no" />
+            <td>
+              <div className={`agr-unit${processControls?.removeEmptyEquipment ? ' agr-unit--removable' : ''}`}>
+                <div className="agr-equipment-empty-picker">{processControls?.equipment}</div>
+                {processControls?.removeEmptyEquipment && (
+                  <RemoveEquipmentButton label={t('agreement.removeEmptyEquipment')} onClick={processControls.removeEmptyEquipment} />
+                )}
+              </div>
+              <EquipmentDetails />
+            </td>
+            <td className="agr-num" />
+            <td className="agr-num">
+              <input className="agr-input agr-input--money" aria-label={t('agreement.rateLabel', { n: i + 1 })} value="" disabled />
+              <select className="agr-per" aria-label={t('agreement.perLabel', { n: i + 1 })} value="" disabled>
+                <option value="" />
+              </select>
+            </td>
+            <td className="agr-num agr-items__qty">
+              <input className="agr-input agr-input--money" aria-label={t('agreement.qtyLabel', { n: i + 1 })} value="" disabled />
+            </td>
+            <td className="agr-num agr-items__amount" />
+          </tr>
+        ) : (
           <ItemRow
             key={items[i].id}
             item={items[i]}
@@ -620,6 +652,7 @@ export default function AgreementPaper({
             equipmentLocked={equipmentLocked}
             onItem={onItem}
             removeMachine={processControls?.removeMachine}
+            machinePicker={processControls?.machinePicker}
           />
         ))}
       </tbody>
@@ -701,7 +734,7 @@ export default function AgreementPaper({
 
   // The item list can change one render before the measured page plan catches up.
   const paged = Array.isArray(printPlan) &&
-    printPlan.reduce((count, rows) => count + rows.length, 0) === items.length
+    printPlan.reduce((count, rows) => count + rows.length, 0) === rowCount
 
   return (
     <IdPrefix.Provider value={pre}>
@@ -722,7 +755,7 @@ export default function AgreementPaper({
                 {p === 0 && cardsPart}
                 {(p === 0 || rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
-                    {(p === 0 || rows.length > 0) && itemTable(rows, p === 0)}
+                    {(p === 0 || rows.length > 0) && itemTable(rows)}
                     {last && rules}
                   </div>
                 )}
@@ -735,7 +768,7 @@ export default function AgreementPaper({
             {headPart}
             {cardsPart}
             <div className="agr-items-wrap">
-              {itemTable(items.map((_, i) => i))}
+              {itemTable(Array.from({ length: rowCount }, (_, i) => i))}
               {rules}
             </div>
             {footPart}

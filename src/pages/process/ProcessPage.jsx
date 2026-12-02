@@ -18,6 +18,7 @@ import ProcessDetailsPanel from './ProcessDetailsPanel'
 import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
 import { formatDate, formatDateTime } from '../../utils/dates'
+import { malaysiaDate } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
 export default function ProcessPage() {
@@ -141,20 +142,34 @@ export default function ProcessPage() {
       : <span className="badge badge--dot badge--grey">{t('process.notReturned')}</span> },
     // { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
     //   disabled={Boolean(statusBusyId) || deletingBusy || returnBusy} onChange={(status) => changeStatus(row, status)} /> },
-    { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.machine.unitNo} actions={[
-      ...(!row.returnedAt && row.rentalDate <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) ? [
-        { label: t('process.confirmReturn'), icon: CheckIcon,
-          disabled: !agreementLinks.some((link) => link.processId === row.id && link.kind === 'rental'),
-          disabledReason: t('process.returnRequiresRental'), onClick: () => {
-          if (mutation.current) return
-          setReturnError('')
-          setReturning(row)
-        } },
-      ] : []),
-      { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
-      { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
-      { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
-    ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
+    { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => {
+      const disabled = row.status === 'disable'
+      let returnReason = ''
+      if (!row.returnedAt) {
+        if (disabled) returnReason = t('process.returnRequiresEnabled')
+        else if (row.rentalDate > malaysiaDate()) {
+          returnReason = t('process.returnStartsOn', { date: formatDate(row.rentalDate) })
+        } else if (!agreementLinks.some((link) => link.processId === row.id && link.kind === 'rental')) {
+          returnReason = t('process.returnRequiresRental')
+        }
+      }
+      return <RowActions label={row.machine.unitNo} actions={[
+        ...(!row.returnedAt ? [{
+          label: t('process.confirmReturn'), icon: CheckIcon, disabled: Boolean(returnReason), disabledReason: returnReason,
+          onClick: () => {
+            if (mutation.current) return
+            setReturnError('')
+            setReturning(row)
+          },
+        }] : []),
+        ...(disabled ? [
+          { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
+        ] : [
+          { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
+          { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
+        ]),
+      ]} />
+    } },
   ]
   if (agreementMode) return <TodayProcesses key={agreementMode} kind={agreementMode} rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
     loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}

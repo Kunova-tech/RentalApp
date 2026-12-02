@@ -1788,7 +1788,6 @@
 }
 
 .agr-box__heading,
-.agr-equipment-heading,
 .agr-unit--removable {
   position: relative;
 }
@@ -1801,12 +1800,14 @@
   transform: translateY(-50%);
 }
 
-.agr-equipment-picker {
-  position: absolute;
-  top: 50%;
-  right: 2mm;
-  width: min(50%, 86px);
-  transform: translateY(-50%);
+.agr-equipment-empty-picker {
+  width: 100%;
+  max-width: 120px;
+  min-height: 19px;
+}
+
+.agr-equipment-row-picker {
+  width: min(100%, 120px);
 }
 
 .agr-unit--removable {

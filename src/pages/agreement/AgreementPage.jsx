@@ -34,6 +34,13 @@ function numberRequestId(pageKey, scope, kind) {
 }
 
 const PAGE_MM = 277
+function openEquipmentPicker(picker) {
+  picker.focus()
+  requestAnimationFrame(() => {
+    if (document.activeElement === picker) picker.click()
+  })
+}
+
 // One machine line: Unit No (fills in the machine), description, rate per day/week/month and quantity
 const newItem = (unit = '', extra = {}) => ({
   id: crypto.randomUUID(),
@@ -130,12 +137,15 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const processesSaved = directRental && items.some((item) => item.process)
   const canBuildProcesses = directRental && !equipmentLocked && !processesSaved
   const canSaveAgreement = Boolean(draft || savedAgreement || processesSaved)
+  const [addingEquipment, setAddingEquipment] = useState(true)
+  const showEmptyEquipmentRow = !draft && !savedAgreement && !equipmentLocked && addingEquipment
   const [customizing, setCustomizing] = useState(false)
   const [adding, setAdding] = useState(null) // group showing the "Add field" form
   const [drag, setDrag] = useState({ section: null, moving: null, over: null })
   const [toast, setToast] = useState('')
   const [undo, setUndo] = useState(null) // last deleted field, while Undo is offered
   const focusNext = useRef('') // element (data-focus) that gets the focus after the next render
+  const sectionRef = useRef(null)
   const paperRef = useRef(null)
   const measureRef = useRef(null)
   const editMeasureRef = useRef(null)
@@ -244,7 +254,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     observer.observe(paper)
     if (editMeasureRef.current) observer.observe(editMeasureRef.current)
     return () => observer.disconnect()
-  }, [active, ready, customizing, editing, values, items, header, template, machines])
+  }, [active, ready, customizing, editing, values, items, header, template, machines, showEmptyEquipmentRow])
 
   useEffect(() => {
     if (!canPrint) return
@@ -269,10 +279,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   // Keep the focus on a sensible control after moving, adding or deleting
   useEffect(() => {
-    if (!focusNext.current) return
-    const target = paperRef.current?.querySelector(`[data-focus="${focusNext.current}"]`)
+    const focusKey = focusNext.current
+    if (!focusKey) return
     focusNext.current = ''
-    target?.focus()
+    const focus = () => {
+      const target = paperRef.current?.querySelector(`[data-focus="${focusKey}"]`)
+      if (focusKey === 'add-equipment' && target) openEquipmentPicker(target)
+      else target?.focus()
+    }
+    // Equipment rows can move to a different sheet when the pagination plan updates.
+    if (focusKey === 'add-equipment' || focusKey.startsWith('unit-')) requestAnimationFrame(focus)
+    else focus()
   })
 
   const changeValue = (id, value) => {
@@ -371,11 +388,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setSaveError('')
   }
 
-  const addMachine = (event) => {
+  const selectMachine = (event, item) => {
     const machine = options.machines.find((row) => row.id === event.target.value)
     if (!machine || machines.some((row) => row.id === machine.id)) return
-    setMachines([...machines, machine])
-    setItems([...items, newItem(machine.unitNo, { title: defaultTitle(machine), machineId: machine.id })])
+    const next = newItem(machine.unitNo, {
+      title: defaultTitle(machine), machineId: machine.id,
+      ...(item ? { rate: item.rate, per: item.per } : {}),
+    })
+    setMachines(item ? machines.map((row) => row.id === item.machineId ? machine : row) : [...machines, machine])
+    setItems(item ? items.map((row) => row.id === item.id ? next : row) : [...items, next])
+    if (!item) setAddingEquipment(false)
+    focusNext.current = `unit-${next.id}`
     setSaveError('')
   }
 
@@ -383,8 +406,19 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     const remaining = items.filter((item) => item.id !== id)
     setItems(remaining)
     setMachines(machines.filter((machine) => remaining.some((item) => item.machineId === machine.id)))
+    if (!remaining.length) setAddingEquipment(true)
     setSaveError('')
   }
+
+  const openAddMachine = useCallback(() => {
+    const picker = paperRef.current?.querySelector('[data-focus="add-equipment"]')
+    if (picker) {
+      openEquipmentPicker(picker)
+      return
+    }
+    focusNext.current = 'add-equipment'
+    setAddingEquipment(true)
+  }, [])
 
   const save = async () => {
     if ((!canSaveAgreement && !canBuildProcesses) || !editing || savingRef.current || !loaded.current || !values.no.trim()) return
@@ -488,6 +522,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }
 
   const selectableMachines = options?.machines.filter((machine) => !machines.some((row) => row.id === machine.id)) ?? []
+  const stockOptions = selectableMachines.map((m) => ({ value: m.id, label: `${m.unitNo} · ${m.brand} ${m.model}` }))
+  const keyboardAddEnabled = active && canBuildProcesses && editing && ready && !loading && !saving && !customizing && stockOptions.length > 0
+  useEffect(() => {
+    if (!keyboardAddEnabled) return
+    const addOnEnter = (event) => {
+      if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+      const { target } = event
+      if (target !== document.body && target !== document.documentElement && !sectionRef.current?.contains(target)) return
+      // Agreement textareas prevent newlines, while open dropdowns consume Enter to choose an option.
+      if (event.defaultPrevented && !target.matches?.('textarea.agr-input--wrap')) return
+      event.preventDefault()
+      if (!event.repeat) openAddMachine()
+    }
+    document.addEventListener('keydown', addOnEnter)
+    return () => document.removeEventListener('keydown', addOnEnter)
+  }, [keyboardAddEnabled, openAddMachine])
   const visibleFields = new Set(template.flatMap((section) => section.fields.map((field) => field.id)))
   const missingProcessDates = [
     !visibleFields.has('hireFrom') && !visibleFields.has('deliveryDate') && ['hireFrom', 'process.rentalDate'],
@@ -498,14 +548,23 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       placeholder={t('process.selectCustomer')} onChange={selectCompany}
       options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />,
     equipment: <Dropdown compact value="" aria-label={t('agreement.addMachine')} disabled={!selectableMachines.length || saving}
+      data-focus="add-equipment"
       placeholder={t(options && !selectableMachines.length ? 'agreement.noStockMachines' : 'agreement.addMachineShort')}
-      onChange={addMachine} options={selectableMachines.map((m) => ({ value: m.id, label: `${m.unitNo} · ${m.brand} ${m.model}` }))} />,
+      onChange={selectMachine} options={stockOptions} />,
+    machinePicker: (item, label) => <Dropdown compact value={item.machineId} disabled={!options || saving}
+      data-focus={`unit-${item.id}`}
+      aria-label={t('agreement.changeMachine', { unit: item.unit })}
+      aria-keyshortcuts={keyboardAddEnabled ? 'Enter' : undefined}
+      onChange={(event) => selectMachine(event, item)}
+      options={[{ value: item.machineId, label }, ...stockOptions]} />,
     removeMachine,
+    removeEmptyEquipment: () => setAddingEquipment(false),
   } : null
 
   return (
     <>
       <section
+        ref={sectionRef}
         id={`${scope}-panel-${kind}`}
         className={canPrint ? 'agr-card' : 'agr-card agr-card--print-locked'}
         role={savedAgreement ? 'region' : 'tabpanel'}
@@ -586,6 +645,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             values={values}
             onChange={changeValue}
             items={items}
+            showEmptyEquipmentRow={showEmptyEquipmentRow && !printing}
             onItem={changeItem}
             customizing={customizing}
             adding={adding}
@@ -607,13 +667,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           {active && ready && !customizing && <div className="agr-measure" aria-hidden="true" inert>
             <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
               machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout
-              header={header} template={template} values={values} items={items}
+              header={header} template={template} values={values} items={items} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
               equipmentLocked processControls={processControls}
               lockedFields={processesSaved ? PROCESS_DATES : undefined}
               machines={machines} kind={kind} paperRef={editMeasureRef}
-              header={header} template={template} values={values} items={items}
+              header={header} template={template} values={values} items={items} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
           </div>}
         </div>

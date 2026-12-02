@@ -427,7 +427,21 @@ th[aria-sort='descending'] .sort-btn svg {
   cursor: pointer;
 }
 
-.row-menu__item:is(:hover, :focus-visible) {
+.row-menu__item--with-reason {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  height: auto;
+  padding-block: 8px;
+  text-align: left;
+}
+
+.row-menu__item--with-reason small {
+  width: min(190px, 55vw);
+  white-space: normal;
+}
+
+.row-menu__item:not([aria-disabled='true']):is(:hover, :focus-visible) {
   outline: 0;
   background: rgba(31, 107, 255, 0.07);
   color: var(--primary);
@@ -549,7 +563,7 @@ th[aria-sort='descending'] .sort-btn svg {
   cursor: not-allowed;
 }
 
-.row-actions__btn:hover {
+.row-actions__btn:not([aria-disabled='true']):hover {
   background: rgba(31, 107, 255, 0.08);
   color: var(--primary);
 }
