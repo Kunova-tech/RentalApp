@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, GripIcon, PlusIcon } from '../../components/icons'
 import {
+  agreementCharges,
   findMachine,
   formatMoney,
   tidyMoney,
-  toNumber,
 } from './agreementTemplate'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { DEMO_MACHINES } from '../../demodata/demoMachines'
@@ -397,10 +397,9 @@ function RemoveEquipmentButton({ label, onClick }) {
 }
 
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, equipmentLocked, onItem, removeMachine, machinePicker }) {
+function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, machinePicker }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
-  const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
   const pre = useContext(IdPrefix)
   const missId = `${pre}-unit-miss-${item.id}`
 
@@ -500,6 +499,7 @@ export default function AgreementPaper({
   values,
   onChange,
   items,
+  prorate = false,
   showEmptyEquipmentRow = false,
   onItem,
   processControls,
@@ -530,9 +530,7 @@ export default function AgreementPaper({
     />
   )
 
-  // Charges: rental adds up every line; the total adds the other charges
-  const rental = items.reduce((sum, it) => sum + toNumber(it.rate) * (toNumber(it.qty) || 0), 0)
-  const total = rental + toNumber(values.mobDemob)
+  const { amounts, rental, total } = agreementCharges(items, values, prorate)
   const charge = (id, label) => (
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
@@ -651,6 +649,7 @@ export default function AgreementPaper({
           <ItemRow
             key={items[i].id}
             item={items[i]}
+            amount={amounts[i]}
             index={i}
             equipmentLocked={equipmentLocked}
             onItem={onItem}

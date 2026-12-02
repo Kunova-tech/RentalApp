@@ -6,9 +6,9 @@ import Dropdown from '../../components/Dropdown'
 import DateInput from '../../components/DateInput'
 import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
+  agreementCharges,
   defaultTitle,
   findMachine,
-  toNumber,
   useAgreementHeader,
   useAgreementTemplate,
 } from './agreementTemplate'
@@ -130,6 +130,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     terms: formatRentalDays(draft?.values?.hireFrom, draft?.values?.hireTo) || draft?.values?.terms || '',
   })
   const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [])
+  const [snapshotVersion, setSnapshotVersion] = useState(() => savedAgreement ? savedAgreement.snapshot.version ?? 1 : kind === 'rental' ? 2 : 1)
+  const prorate = kind === 'rental' && snapshotVersion >= 2
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
   const loaded = useRef(Boolean(savedAgreement))
@@ -200,6 +202,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             setEquipmentLocked(true)
             setEditing(false)
             const snapshot = saved.snapshot
+            setSnapshotVersion(snapshot.version ?? 1)
             setValues(snapshot.values)
             setItems(snapshot.items)
             setMachines(snapshot.machines)
@@ -455,15 +458,16 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       return m && !it.title ? { ...it, title: defaultTitle(m) } : it
     })
     try {
-      const rental = described.reduce((sum, item) => sum + toNumber(item.rate) * toNumber(item.qty), 0)
+      const { rental, total } = agreementCharges(described, documentValues, prorate)
       const saved = await agreementApi.save(requestId, kind, {
-        version: 1, values: documentValues, items: described,
+        version: snapshotVersion, values: documentValues, items: described,
         header, template, machines,
-        totals: { rental, total: rental + toNumber(documentValues.mobDemob) },
+        totals: { rental, total },
       }, !numberEdited.current, !equipmentLocked || defaultsEdited.current, canBuildProcesses ? companyId : undefined)
       setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
       setItems(saved.snapshot?.items ?? described)
       if (saved.snapshot) {
+        setSnapshotVersion(saved.snapshot.version ?? 1)
         setMachines(saved.snapshot.machines)
         setTemplate(saved.snapshot.template)
         Object.entries(saved.snapshot.header).forEach(([key, value]) => setHeader(key, value))
@@ -667,6 +671,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             values={values}
             onChange={changeValue}
             items={items}
+            prorate={prorate}
             showEmptyEquipmentRow={showEmptyEquipmentRow && !printing}
             onItem={changeItem}
             customizing={customizing}
@@ -689,14 +694,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           {active && ready && !customizing && <div className="agr-measure" aria-hidden="true" inert>
             <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
               machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout
-              header={header} template={template} values={values} items={items} showEmptyEquipmentRow={showEmptyEquipmentRow}
+              header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
               equipmentLocked processControls={processControls}
               lockedFields={processesSaved ? PROCESS_DATES : undefined}
               hireDates={hireDates}
               machines={machines} kind={kind} paperRef={editMeasureRef}
-              header={header} template={template} values={values} items={items} showEmptyEquipmentRow={showEmptyEquipmentRow}
+              header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
           </div>}
         </div>

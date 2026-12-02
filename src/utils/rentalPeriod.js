@@ -1,19 +1,48 @@
 import { validRentalDate } from './processes.js'
 
+const DAY_MS = 86400000
+
 export function formatRentalDays(start, end) {
   if (!validRentalDate(start) || !validRentalDate(end) || end < start) return ''
-  const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
+  const days = (Date.parse(end) - Date.parse(start)) / DAY_MS + 1
   return days === 1 ? '1 day' : `${days} days`
+}
+
+function monthlyEnd(start, months) {
+  const year = start.getUTCFullYear()
+  const month = start.getUTCMonth() + months
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(year, month, Math.min(start.getUTCDate() - 1, lastDay)))
 }
 
 // Inclusive rental months: 20 November + one month ends on 19 December.
 // If that day is missing in the target month, use its last day.
 export function rentalMonthEnd(start, months) {
   if (!validRentalDate(start) || !Number.isInteger(months) || months < 1 || months > 12) return ''
-  const [year, month, day] = start.split('-').map(Number)
-  const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate()
-  const end = new Date(Date.UTC(year, month - 1 + months, Math.min(day - 1, lastDay)))
+  const end = monthlyEnd(new Date(start), months)
   return end.getUTCFullYear() <= 9999 ? end.toISOString().slice(0, 10) : ''
+}
+
+export function rentalPeriodUnits(period, start, end) {
+  if (!validRentalDate(start) || !validRentalDate(end) || end < start) return 1
+  const first = new Date(start)
+  const last = new Date(end)
+  const days = (last - first) / DAY_MS + 1
+  if (period === 'day') return days
+  if (period === 'week') return days / 7
+  if (period !== 'month') return 1
+
+  // Count whole months from the hire start before prorating any remaining days.
+  let months = (last.getUTCFullYear() - first.getUTCFullYear()) * 12 + last.getUTCMonth() - first.getUTCMonth() + 1
+  while (months > 0 && monthlyEnd(first, months) > last) months--
+  let remaining = months ? new Date(monthlyEnd(first, months).getTime() + DAY_MS) : first
+  let units = months
+  while (remaining <= last) {
+    const monthEnd = new Date(Date.UTC(remaining.getUTCFullYear(), remaining.getUTCMonth() + 1, 0))
+    units += ((Math.min(monthEnd, last) - remaining) / DAY_MS + 1) / monthEnd.getUTCDate()
+    remaining = new Date(monthEnd.getTime() + DAY_MS)
+  }
+  return units
 }
 
 export function rentalMonths(start, end) {

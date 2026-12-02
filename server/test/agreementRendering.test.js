@@ -46,6 +46,16 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(hirePeriod, /<input[^>]*min="1000-01-01"[^>]*aria-label="Hire From"[^>]*value="02\/12\/2026"/)
     assert.match(hirePeriod, /<input[^>]*min="2026-12-02"[^>]*aria-label="Hire To"[^>]*value="01\/01\/2027"/)
 
+    const priced = {
+      values: { ...props.values, hireFrom: '2026-11-01', hireTo: '2026-11-29', mobDemob: '20' },
+      items: [{ ...props.items[0], rate: '800' }, { ...props.items[0], id: 'another-item', rate: '800' }],
+    }
+    const prorated = render({ ...priced, prorate: true })
+    assert.equal((prorated.match(/agr-items__amount">773\.33<\/td>/g) || []).length, 2)
+    assert.match(prorated, /agr-sum__value">1,546\.66</)
+    assert.match(prorated, />1,566\.66</)
+    assert.match(render(priced), /agr-items__amount">800\.00<\/td>/)
+
     const processControls = {
       company: createElement('button', null, 'Select company'),
       equipment: createElement('button', null, 'Add In Stock machine'),
