@@ -72,7 +72,7 @@ export function processAgreementDrafts(processes, customers = [], now = new Date
         no: '', date: malaysiaDate(now), acNo: '',
         customer: customer.company || customer.name || '', hirerRegNo: customer.companyNo || '',
         address: customer.companyLocation || customer.location || '',
-        pic: customer.rep || '', telNo: customer.repPhone || '',
+        pic: '', telNo: '',
         deliveryDate: rentalDate, hireFrom: rentalDate, hireTo: endDate,
         signOwnerTitle: 'Authorised Signatory',
       },

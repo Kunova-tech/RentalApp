@@ -59,7 +59,7 @@ export function presetRange(preset, today = dayKey(new Date())) {
 // value:    { from, to, preset } (preset is the quick choice used, if any)
 // onChange: (value) => void
 // max:      last day that can be picked (usually today)
-export default function DateRangePicker({ value, onChange, min, max, allowAll = false, single = false, rangeSelection = false, shortcuts, disabled = false, label: triggerLabel, anchorSelector }) {
+export default function DateRangePicker({ value, onChange, min, max, today = max, allowAll = false, single = false, rangeSelection = false, shortcuts, disabled = false, label: triggerLabel, anchorSelector }) {
   const { t, lang } = useLanguage()
   const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const [open, setOpen] = useState(false)
@@ -217,11 +217,13 @@ export default function DateRangePicker({ value, onChange, min, max, allowAll = 
                 const start = key === lo
                 const stop = key === hi
                 const inside = key > lo && key < hi
-                const cls = ['drp-day', start && 'is-start', stop && 'is-end', inside && 'is-in', key === max && 'is-today'].filter(Boolean).join(' ')
+                const isToday = key === today
+                const cls = ['drp-day', start && 'is-start', stop && 'is-end', inside && 'is-in', isToday && 'is-today'].filter(Boolean).join(' ')
                 return (
                   <button key={key} type="button" data-day={key} className={cls} disabled={disabled}
                     aria-label={parseDay(key).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                     aria-pressed={start || stop || inside}
+                    aria-current={isToday ? 'date' : undefined}
                     tabIndex={key === focusDay ? 0 : -1}
                     onMouseEnter={() => setHover(key)} onClick={() => pickDay(key)}>
                     {Number(key.slice(8))}

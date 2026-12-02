@@ -3,7 +3,7 @@ import { dateFromInput, dateInputValue } from '../utils/dates'
 import '../styles/DateInput.css'
 
 // The visible text has a fixed format; the native picker only supplies ISO values.
-export default function DateInput({ value, onChange, className = '', ...props }) {
+export default function DateInput({ value, onChange, className = '', period, anchorSelector, ...props }) {
   return <span className={`${className} fixed-date-input`}>
     <input {...props} className="fixed-date-input__text" type="text" inputMode="numeric"
       autoComplete="off" placeholder="dd/mm/yyyy" maxLength={10} value={dateInputValue(value)}
@@ -13,7 +13,7 @@ export default function DateInput({ value, onChange, className = '', ...props })
       }} />
     <span className="fixed-date-input__picker">
       <CalendarPicker label={props['aria-label']} disabled={props.disabled}
-        min={props.min} max={props.max} value={value} onChange={onChange} />
+        min={props.min} max={props.max} value={value} onChange={onChange} period={period} anchorSelector={anchorSelector} />
     </span>
   </span>
 }

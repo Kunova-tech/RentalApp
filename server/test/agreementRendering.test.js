@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
+import { rentalPeriodCalendar } from '../../src/utils/rentalPeriod.js'
 
 test('measurement and paged agreements render without editing handlers or duplicate field IDs', async () => {
   const vite = await createServer({ root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false }, appType: 'custom' })
@@ -30,6 +31,21 @@ test('measurement and paged agreements render without editing handlers or duplic
     const ids = [...paged.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1])
     assert.equal(new Set(ids).size, ids.length)
 
+    const { start, end } = rentalPeriodCalendar({
+      rentalDate: '2026-12-02', endDate: '2027-01-01', onChange() {}, t: (key) => key,
+    })
+    const hirePeriod = render({
+      readOnly: false,
+      template: [...props.template, { id: 'delivery', title: 'Delivery & Period', place: 'card', fields: [
+        { id: 'hireFrom', label: 'Hire From', type: 'date' },
+        { id: 'hireTo', label: 'Hire To', type: 'date' },
+      ] }],
+      values: { ...props.values, hireFrom: '2026-12-02', hireTo: '2027-01-01' },
+      hireDates: { hireFrom: start, hireTo: end },
+    })
+    assert.match(hirePeriod, /<input[^>]*min="1000-01-01"[^>]*aria-label="Hire From"[^>]*value="02\/12\/2026"/)
+    assert.match(hirePeriod, /<input[^>]*min="2026-12-02"[^>]*aria-label="Hire To"[^>]*value="01\/01\/2027"/)
+
     const processControls = {
       company: createElement('button', null, 'Select company'),
       equipment: createElement('button', null, 'Add In Stock machine'),
@@ -49,6 +65,16 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(editable, /agr-unit--removable[^>]*>.*?agr-remove-machine/)
     assert.match(editable, /class="agr-equipment-row-picker"><button>Change SAMPLE-001<\/button>/)
     assert.doesNotMatch(paged, /Select company|Add In Stock machine|agr-equipment-row-picker/)
+
+    const unpriced = render({
+      readOnly: false,
+      items: [{ ...props.items[0], machineId: 'sample', rate: '', per: 'week' }],
+      processControls,
+    }).match(/<tbody>(.*?)<\/tbody>/)[1]
+    assert.match(unpriced, /<input[^>]*aria-label="agreement.rateLabel"[^>]*value=""/)
+    assert.doesNotMatch(unpriced, /placeholder="0\.00"/)
+    assert.match(unpriced, /<option value="week" selected="">\/ week<\/option>/)
+    assert.match(unpriced, /<td class="agr-num agr-items__amount"><\/td>/)
 
     // Removing a row updates the items before the layout effect can remeasure the pages.
     const empty = render({ readOnly: false, printPlan: [[0]], items: [], machines: [], processControls })

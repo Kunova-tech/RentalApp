@@ -81,7 +81,7 @@ function WrapInput({ className, ...props }) {
 }
 
 // One "Label  value" line. In customize mode: rename the label, drag ⋮⋮, ↑ ↓ and ×.
-function PaperField({ section, field, index, count, value, onChange, customizing, drag, on, locked }) {
+function PaperField({ section, field, index, count, value, onChange, customizing, drag, on, locked, dateControls }) {
   const { t } = useLanguage()
   const id = `${useContext(IdPrefix)}-${field.id}`
   const isMoney = field.type === 'money'
@@ -149,8 +149,8 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           onChange={(e) => onChange(field.id, e.target.value.replace(/\s*\n\s*/g, ' '))}
         />
       ) : field.type === 'date' ? (
-        <DateInput id={id} aria-label={field.label} className="agr-input" disabled={locked}
-          value={value ?? ''} onChange={(e) => onChange(field.id, e.target.value)} />
+        <DateInput {...dateControls} id={id} aria-label={field.label} className="agr-input" disabled={locked}
+          value={value ?? ''} onChange={dateControls?.onChange ?? ((e) => onChange(field.id, e.target.value))} />
       ) : (
         <input
           autoComplete="off"
@@ -278,7 +278,7 @@ function AddField({ section, open, onOpen, onClose, onAdd }) {
 }
 
 // The fields of one group, plus "Add field" while customizing
-function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on, lockedFields }) {
+function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on, lockedFields, hireDates }) {
   return (
     <div className={`agr-group ${className}`}>
       {section.fields.map((field, i) => (
@@ -290,6 +290,7 @@ function FieldGroup({ section, className = '', values, onChange, customizing, ad
           count={section.fields.length}
           value={values[field.id]}
           locked={lockedFields?.has(field.id)}
+          dateControls={hireDates?.[field.id]}
           onChange={onChange}
           customizing={customizing}
           drag={drag}
@@ -444,7 +445,7 @@ function ItemRow({ item, index, equipmentLocked, onItem, removeMachine, machineP
           autoComplete="off"
           className="agr-input agr-input--money"
           inputMode="decimal"
-          placeholder="0.00"
+          placeholder={machinePicker && item.machineId ? undefined : '0.00'}
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
           readOnly={item.readOnly}
           value={item.rate}
@@ -503,6 +504,7 @@ export default function AgreementPaper({
   onItem,
   processControls,
   lockedFields,
+  hireDates,
   customizing,
   adding,
   drag = { section: null, moving: null, over: null },
@@ -519,6 +521,7 @@ export default function AgreementPaper({
       className={className}
       values={values}
       lockedFields={lockedFields}
+      hireDates={hireDates}
       onChange={onChange}
       customizing={customizing}
       adding={adding}

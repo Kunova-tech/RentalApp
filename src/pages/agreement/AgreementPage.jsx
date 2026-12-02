@@ -21,6 +21,8 @@ import { machineApi } from '../../api/machineApi'
 import { paginateAgreement } from '../../utils/agreementPagination'
 import { displayNameOf, placeOf } from '../../utils/customers'
 import { processErrors } from '../../utils/processes'
+import { malaysiaDate } from '../../utils/processAgreements'
+import { formatRentalDays, rentalPeriodCalendar } from '../../utils/rentalPeriod'
 
 function numberRequestId(pageKey, scope, kind) {
   const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
@@ -54,6 +56,11 @@ const newItem = (unit = '', extra = {}) => ({
 
 const KINDS = ['rental', 'return']
 const PROCESS_DATES = new Set(['hireFrom', 'hireTo'])
+
+function withHireDates(values, hireFrom, hireTo) {
+  if (hireFrom === (values.hireFrom ?? '') && hireTo === (values.hireTo ?? '')) return values
+  return { ...values, hireFrom, hireTo, terms: formatRentalDays(hireFrom, hireTo) }
+}
 
 // "Rental Agreement | Return Agreement" switch at the top left of the toolbar.
 // Arrow keys move between the two, like other tab lists.
@@ -116,7 +123,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     if (savedAgreement) setDocumentHeader((current) => ({ ...current, [key]: value }))
     else setDefaultHeader(key, value)
   }, [savedAgreement, setDefaultHeader])
-  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...draft?.values, no: '' }))
+  const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? {
+    ...draft?.values,
+    no: '',
+    date: draft?.values?.date || malaysiaDate(),
+    terms: formatRentalDays(draft?.values?.hireFrom, draft?.values?.hireTo) || draft?.values?.terms || '',
+  })
   const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [])
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
@@ -383,7 +395,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setCompanyId(company.id)
     setValues((current) => ({
       ...current, customer: displayNameOf(company), hirerRegNo: company.companyNo || '', address: placeOf(company),
-      pic: company.rep || '', telNo: company.repPhone || '',
     }))
     setSaveError('')
   }
@@ -393,7 +404,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     if (!machine || machines.some((row) => row.id === machine.id)) return
     const next = newItem(machine.unitNo, {
       title: defaultTitle(machine), machineId: machine.id,
-      ...(item ? { rate: item.rate, per: item.per } : {}),
+      ...(item ? { per: item.per } : {}),
     })
     setMachines(item ? machines.map((row) => row.id === item.machineId ? machine : row) : [...machines, machine])
     setItems(item ? items.map((row) => row.id === item.id ? next : row) : [...items, next])
@@ -433,7 +444,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         setSaveError(t(validationError))
         return
       }
-      documentValues = { ...documentValues, hireFrom: rentalDate, hireTo: endDate }
+      documentValues = withHireDates(documentValues, rentalDate, endDate)
     }
     savingRef.current = true
     setSaving(true)
@@ -530,6 +541,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
       const { target } = event
       if (target !== document.body && target !== document.documentElement && !sectionRef.current?.contains(target)) return
+      if (target.closest?.('.fixed-date-input__picker')) return
       // Agreement textareas prevent newlines, while open dropdowns consume Enter to choose an option.
       if (event.defaultPrevented && !target.matches?.('textarea.agr-input--wrap')) return
       event.preventDefault()
@@ -539,6 +551,16 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     return () => document.removeEventListener('keydown', addOnEnter)
   }, [keyboardAddEnabled, openAddMachine])
   const visibleFields = new Set(template.flatMap((section) => section.fields.map((field) => field.id)))
+  const { start, end } = rentalPeriodCalendar({
+    rentalDate: values.hireFrom || (!visibleFields.has('hireFrom') ? values.deliveryDate : '') || '',
+    endDate: values.hireTo ?? '',
+    onChange: ({ rentalDate, endDate }) => setValues((current) => withHireDates(current, rentalDate, endDate)),
+    t,
+  })
+  const hireDates = {
+    hireFrom: { ...start, anchorSelector: '.fixed-date-input' },
+    hireTo: { ...end, anchorSelector: '.fixed-date-input' },
+  }
   const missingProcessDates = [
     !visibleFields.has('hireFrom') && !visibleFields.has('deliveryDate') && ['hireFrom', 'process.rentalDate'],
     !visibleFields.has('hireTo') && ['hireTo', 'process.endDate'],
@@ -624,8 +646,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           {canBuildProcesses && missingProcessDates.length > 0 && <div className="agr-process-dates">
             {missingProcessDates.map(([field, label]) => <div key={field}>
               <label htmlFor={`${scope}-process-${field}`}>{t(label)}</label>
-              <DateInput id={`${scope}-process-${field}`} aria-label={t(label)}
-                value={values[field] ?? ''} onChange={(event) => changeValue(field, event.target.value)} />
+              <DateInput {...hireDates[field]} id={`${scope}-process-${field}`} aria-label={t(label)} value={values[field] ?? ''} />
             </div>)}
           </div>}
           <AgreementPaper
@@ -634,6 +655,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             equipmentLocked
             processControls={processControls}
             lockedFields={processesSaved ? PROCESS_DATES : undefined}
+            hireDates={hireDates}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
@@ -672,6 +694,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
               equipmentLocked processControls={processControls}
               lockedFields={processesSaved ? PROCESS_DATES : undefined}
+              hireDates={hireDates}
               machines={machines} kind={kind} paperRef={editMeasureRef}
               header={header} template={template} values={values} items={items} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />

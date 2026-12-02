@@ -517,7 +517,7 @@
 }
 
 .agr-group--card .agr-input {
-  height: 24px;
+  height: 12px;
 }
 
 /* ---------- Items ---------- */
@@ -1701,7 +1701,6 @@
 
 .agr-paper:not(.agr-paper--customizing) .agr-input,
 .agr-paper:not(.agr-paper--customizing) .agr-sign__input {
-  height: auto;
   min-height: 1.4em;
   padding: 0 1.5mm;
   font-size: inherit;
