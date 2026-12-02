@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { rentalPeriodCalendar } from '../../src/utils/rentalPeriod.js'
@@ -56,6 +57,23 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(prorated, />1,566\.66</)
     assert.match(render(priced), /agr-items__amount">800\.00<\/td>/)
 
+    const { default: AgreementPage } = await vite.ssrLoadModule('/src/pages/agreement/AgreementPage.jsx')
+    const returnDraft = { id: 'return-draft', ...priced, machines: props.machines }
+    const returnAgreement = renderToStaticMarkup(createElement(LanguageContext.Provider,
+      { value: { t: (key) => key } }, createElement(MemoryRouter, {
+        initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return', processAgreementDrafts: [returnDraft] } }],
+      }, createElement(AgreementPage))))
+    assert.equal((returnAgreement.match(/agr-items__amount">773\.33<\/td>/g) || []).length, 2)
+    assert.match(returnAgreement, />1,566\.66</)
+    const returnTemplate = renderToStaticMarkup(createElement(LanguageContext.Provider,
+      { value: { t: (key) => key } }, createElement(MemoryRouter, {
+        initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return' } }],
+      }, createElement(AgreementPage))))
+    assert.match(returnTemplate, /id="agr-panel-return"[\s\S]*aria-label="agreement.addReturnedMachine"/)
+    for (const label of ['agreement.addMachine', 'agreement.addReturnedMachine']) {
+      assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">process.selectCustomer</span>`))
+    }
+
     const processControls = {
       company: createElement('button', null, 'Select company'),
       equipment: createElement('button', null, 'Add In Stock machine'),
@@ -84,6 +102,7 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(unpriced, /<input[^>]*aria-label="agreement.rateLabel"[^>]*value=""/)
     assert.doesNotMatch(unpriced, /placeholder="0\.00"/)
     assert.match(unpriced, /<option value="week" selected="">\/ week<\/option>/)
+    assert.match(unpriced, /<option value="rental">\/ rental<\/option>/)
     assert.match(unpriced, /<td class="agr-num agr-items__amount"><\/td>/)
 
     // Removing a row updates the items before the layout effect can remeasure the pages.

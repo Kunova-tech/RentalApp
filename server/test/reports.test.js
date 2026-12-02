@@ -107,6 +107,29 @@ test('Checking and Scrap persist, block rental writes, and clearing them restore
   assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability: 'rented_out' })).status, 400)
 })
 
+test('return template saves only eligible returned equipment and retries the same agreement', async (t) => {
+  const { db, request, saveRental } = fixture(t)
+  const { body: { data: process } } = await request('/api/processes', 'POST', input)
+  const snapshot = {
+    version: 2, values: { no: '00001' }, header: {}, template: [], machines: [],
+    items: [{ id: process.id, process }],
+  }
+  const id = '00000000-0000-4000-8000-000000000010'
+  const save = (agreementId = id) => request(`/api/agreements/${agreementId}`, 'PUT', {
+    kind: 'return', verifyReturns: true, autoNumber: true, snapshot,
+  })
+
+  assert.equal((await save()).status, 409)
+  db.prepare("UPDATE processes SET returned_at = '2026-11-23 09:00:00' WHERE id = ?").run(process.id)
+  assert.equal((await save()).status, 409)
+  saveRental(process.id)
+  const created = await save()
+  assert.equal(created.status, 200)
+  assert.deepEqual((await save()).body, created.body)
+  assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+})
+
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
   const { db, request } = fixture(t)
   const created = await request('/api/processes', 'POST', input)

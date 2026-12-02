@@ -136,6 +136,23 @@ export function createProcessRepository(db) {
   }
 
   return {
+    async checkReturnedEquipment(connection, ids) {
+      const invalid = () => Object.assign(new Error('One or more Processes are no longer available for this Return Agreement.'), {
+        status: 409, fields: { returnedEquipment: true },
+      })
+      let companyId
+      for (const id of [...ids].sort()) {
+        const item = JSON.stringify([{ process: { id } }])
+        const [rows] = await connection.execute(`SELECT p.customer_id,
+          EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
+          EXISTS (SELECT 1 FROM return_agreements a WHERE JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
+          FROM processes p WHERE p.id = ? AND p.returned_at IS NOT NULL FOR UPDATE`, [item, item, id])
+        const row = rows[0]
+        if (!row?.has_rental || row.has_return || (!row.customer_id && ids.length > 1)) throw invalid()
+        if (companyId !== undefined && companyId !== row.customer_id) throw invalid()
+        companyId = row.customer_id
+      }
+    },
     async nextNumber() {
       return formatProcessNumber(await nextProcessSequence(db))
     },

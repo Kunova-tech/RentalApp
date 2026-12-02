@@ -108,7 +108,9 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
           if (match >= 0) setActive(match)
         }
       }}>
-      <span className="dropdown__value">{selected >= 0 ? choices[selected].label : placeholder || '—'}</span>
+      <span className="dropdown__value">
+        {selected >= 0 ? choices[selected].triggerLabel ?? choices[selected].label : placeholder || '—'}
+      </span>
       <ChevronDownIcon width={compact ? 11 : 17} height={compact ? 11 : 17} />
     </button>
     {/* Keep fixed positioning relative to the viewport, even inside blurred cards. */}

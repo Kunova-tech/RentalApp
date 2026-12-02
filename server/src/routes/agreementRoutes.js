@@ -34,6 +34,7 @@ export function createAgreementRoutes(repository, processService) {
         const snapshot = body?.snapshot
         if ((body?.saveDefaults !== undefined && typeof body.saveDefaults !== 'boolean') || (body?.autoNumber !== undefined && typeof body.autoNumber !== 'boolean') || !['rental', 'return'].includes(body?.kind) || !object(snapshot) || !object(snapshot.values)
           || (body.processCompanyId !== undefined && (body.kind !== 'rental' || typeof body.processCompanyId !== 'string'))
+          || (body.verifyReturns !== undefined && (body.kind !== 'return' || body.verifyReturns !== true))
           || typeof snapshot.values.no !== 'string' || !snapshot.values.no.trim() || snapshot.values.no.length > 120
           || !object(snapshot.header) || !Array.isArray(snapshot.template) || !snapshot.template.every((section) => object(section) && Array.isArray(section.fields) && section.fields.every(object))
           || !Array.isArray(snapshot.items) || !snapshot.items.length || !snapshot.items.every(object)
@@ -41,8 +42,8 @@ export function createAgreementRoutes(repository, processService) {
           throw Object.assign(new Error('Invalid agreement data. Include number, fields, header and machine items.'), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
-        const prepareSnapshot = body.processCompanyId === undefined ? undefined
-          : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user)
+        const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)
+          : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user)
         json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults, req.user, prepareSnapshot) })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true

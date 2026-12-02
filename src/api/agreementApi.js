@@ -29,10 +29,10 @@ export const agreementApi = {
     if (!response.ok) throw new Error(result.error || 'Unable to load agreement.')
     return result.data
   },
-  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false, processCompanyId) {
+  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false, processCompanyId, verifyReturns) {
     const response = await fetch(`/api/agreements/${id}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults, processCompanyId }),
+      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults, processCompanyId, verifyReturns }),
     })
     const result = await response.json()
     if (!response.ok) throw Object.assign(new Error(result.error || 'Unable to save agreement.'), { fields: result.fields })

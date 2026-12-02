@@ -17,7 +17,7 @@ import { machineTypeLabel } from '../../utils/machineOptions'
 // Words printed on the agreement stay in English (it is printed for the hirer);
 // the editing controls follow the app language.
 
-const PERIODS = ['day', 'week', 'month']
+const PERIODS = ['day', 'week', 'month', 'rental']
 
 // Both contracts (rental and return) are on the page at once, one hidden, so every
 // element id starts with the contract's own prefix (e.g. "agr-return-no")
@@ -458,7 +458,7 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
           value={item.per}
           onChange={(e) => onItem(item.id, 'per', e.target.value)}
         >
-          {(item.per === 'rental' ? ['rental', ...PERIODS] : PERIODS).map((p) => (
+          {PERIODS.map((p) => (
             <option key={p} value={p}>
               / {p}
             </option>

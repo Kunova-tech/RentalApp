@@ -66,6 +66,16 @@ export function createProcessService(repository) {
         }
       }
     },
+    prepareReturnAgreement(snapshot) {
+      const ids = snapshot.items.map((item) => processId(item.process?.id))
+      if (new Set(ids).size !== ids.length) {
+        throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
+      }
+      return async (connection) => {
+        await repository.checkReturnedEquipment(connection, ids)
+        return snapshot
+      }
+    },
     async update(id, body) {
       await repository.save(id, validateProcess(body), true)
       return get(id)

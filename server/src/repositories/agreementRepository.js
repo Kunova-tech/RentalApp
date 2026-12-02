@@ -81,8 +81,9 @@ export function createAgreementRepository(db) {
           const stored = existing[0].snapshot
           const savedSnapshot = typeof stored === 'string' ? JSON.parse(stored) : stored
           const ids = new Set(savedSnapshot.items.map((item) => item.process?.id))
-          if (savedSnapshot.items.length !== snapshot.items.length || !snapshot.items.every((item) => ids.has(item.id.toLowerCase()))) {
-            throw Object.assign(new Error('This rental agreement has already been saved with other equipment.'), { status: 409 })
+          if (savedSnapshot.items.length !== snapshot.items.length ||
+              !snapshot.items.every((item) => ids.has((kind === 'return' ? item.process.id : item.id).toLowerCase()))) {
+            throw Object.assign(new Error('This agreement has already been saved with other equipment.'), { status: 409 })
           }
           await connection.commit()
           inTransaction = false
