@@ -9,6 +9,17 @@ export const MACHINE_MONEY = ['cost', 'frpValue']
 export const moneyNumber = (value) => Number(String(value).replace(/[,\s]/g, ''))
 export const machineMoney = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+export function nextMachineNumber(numbers) {
+  let highest = 0n
+  for (const number of numbers) {
+    const match = /^(?:HW|TES)(\d+)$/i.exec(number)
+    if (!match) continue
+    const suffix = BigInt(match[1])
+    if (suffix > highest) highest = suffix
+  }
+  return `HW${String(highest + 1n).padStart(4, '0')}`
+}
+
 export function machineProblem(name, value, machines = [], excludeId) {
   const v = String(value ?? '').trim()
   if (!v) return MACHINE_REQUIRED[name] ? { key: MACHINE_REQUIRED[name] } : null

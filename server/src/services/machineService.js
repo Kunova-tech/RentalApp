@@ -1,6 +1,7 @@
 import { machineJson } from '../models/machineModel.js'
 import { validateMachine, validateMachineCondition } from '../validators/machineValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
+import { nextMachineNumber } from '../../../src/utils/machines.js'
 
 function validateAvailability(body) {
   if (!['in_stock', 'checking', 'scrap'].includes(body?.availability)) {
@@ -36,13 +37,7 @@ export function createMachineService(repository) {
       return get(id)
     },
     async nextTesNo() {
-      const numbers = await repository.listTesNumbers()
-      const max = numbers.reduce((current, tes) => {
-        const match = tes.match(/^TES(\d+)$/i)
-        const number = match ? BigInt(match[1]) : 0n
-        return number > current ? number : current
-      }, 0n)
-      return `TES${String(max + 1n).padStart(4, '0')}`
+      return nextMachineNumber(await repository.listTesNumbers())
     },
     async create(body) {
       const id = await repository.create(validateMachine(body))

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import DataTable from '../../components/DataTable'
+import Dropdown from '../../components/Dropdown'
 import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import TableCard from '../../components/TableCard'
@@ -19,11 +20,20 @@ import MachineDetailsPanel from './MachineDetailsPanel'
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model', 'engineNo', 'serialNo']
 const FILTER_KEYS = ['condition', 'supplier']
 const CONDITIONS = ['new', 'used']
+const AVAILABILITY_STATES = ['in_stock', 'rented_out', 'checking', 'scrap']
+
+function matchesAvailability(machine, filter) {
+  const availability = machine.availability || 'in_stock'
+  if (filter === 'all') return true
+  if (filter === 'default') return availability !== 'scrap'
+  return availability === filter
+}
 
 
 export default function MachinePage() {
   const { t } = useLanguage()
   const [machines, setMachines] = useState([])
+  const [availabilityFilter, setAvailabilityFilter] = useState('default')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [reload, setReload] = useState(0)
@@ -73,9 +83,10 @@ export default function MachinePage() {
     typeLabel: machineTypeLabel(m.type),
   })), [])
   const all = useMemo(() => withLabels(machines), [machines, withLabels])
+  const visibleMachines = useMemo(() => all.filter((machine) => matchesAvailability(machine, availabilityFilter)), [all, availabilityFilter])
 
   const table = useTableState({
-    rows: all,
+    rows: visibleMachines,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
     initialSort: { key: 'unitNo', dir: 1 },
@@ -87,7 +98,9 @@ export default function MachinePage() {
     const next = [...machines, machine]
     setMachines((list) => [...list, machine])
     setUndo(null)
-    table.showRow(machine.id, withLabels(next))
+    const nextFilter = matchesAvailability(machine, availabilityFilter) ? availabilityFilter : 'default'
+    setAvailabilityFilter(nextFilter)
+    table.showRow(machine.id, withLabels(next.filter((row) => matchesAvailability(row, nextFilter))))
     setNewId(machine.id)
     setAdding(false)
     setToast(t('addMachine.saved', { unit: machine.unitNo }))
@@ -191,6 +204,22 @@ export default function MachinePage() {
         search={{ placeholder: t('machine.search'), label: t('machine.searchLabel') }}
         filters={
           <>
+            <div className="machine-visibility-filter">
+              <Dropdown
+                aria-label={t('machine.availability')}
+                value={availabilityFilter}
+                onChange={(event) => {
+                  setAvailabilityFilter(event.target.value)
+                  table.setPage(1)
+                }}
+              >
+                <option value="default">{t('machine.filter.default')}</option>
+                <option value="all">{t('machine.filter.all')}</option>
+                {AVAILABILITY_STATES.map((state) => (
+                  <option key={state} value={state}>{t(`machine.availability.${state}`)}</option>
+                ))}
+              </Dropdown>
+            </div>
             <FilterPill
               icon={TagIcon}
               label={t('machine.col.condition')}
@@ -199,14 +228,16 @@ export default function MachinePage() {
             <FilterPill
               icon={BuildingIcon}
               label={t('machine.col.supplier')}
-              {...table.filter('supplier', [...new Set(machines.map((m) => m.supplier))].sort())}
+              {...table.filter('supplier', [...new Set(all.map((m) => m.supplier))].sort())}
             />
           </>
         }
         count={(n) => (n === 1 ? t('machine.countOne') : t('machine.count', { count: n }))}
         addLabel={t('machine.add')}
         onAdd={() => setAdding(true)}
-        empty={{ icon: MachineIcon, title: t('machine.empty.title'), text: t('machine.empty.text') }}
+        empty={all.length > 0
+          ? { icon: MachineIcon, title: t('machine.filterEmpty.title'), text: t('machine.filter.noAvailability') }
+          : { icon: MachineIcon, title: t('machine.empty.title'), text: t('machine.empty.text') }}
         filterEmpty={{ title: t('machine.filterEmpty.title'), text: t('machine.filterEmpty.text') }}
       >
         <DataTable

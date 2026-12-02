@@ -9,7 +9,7 @@ const RentalDateField = forwardRef(function RentalDateField({ value, onChange, m
       const date = dateFromInput(event.target.value)
       if (date !== null) onChange({ target: { value: date } })
     }} action={<span className="form-field__action process-date-picker">
-      <CalendarPicker label={props.label} disabled={props.disabled}
+      <CalendarPicker label={props.label} disabled={props.disabled} anchorSelector=".form-field__with-action"
         min={min} max={max} value={value} onChange={onChange} period={period} />
     </span>} />
 })

@@ -206,13 +206,15 @@ test('missing and deleted machines cannot be updated, toggled, deleted or restor
   assert.equal((await request('/1/restore', 'POST')).status, 404)
 })
 
-test('TES number suggestions account for reserved identifiers from deleted machines', async (t) => {
+test('HW number suggestions continue legacy numbering and include deleted machines', async (t) => {
   const request = fixture(t, [
-    { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'TES0014' }, { tes_no: 'TES0099' }, { tes_no: 'Custom-500' }] },
+    { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'HW0014' }, { tes_no: 'TES0099' }, { tes_no: 'Custom-500' }] },
+    { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'hw0100' }, { tes_no: 'TES0099' }] },
     { sql: /^SELECT tes_no FROM machines$/, result: [] },
   ])
-  assert.equal((await request('/next-tes-no')).body.data, 'TES0100')
-  assert.equal((await request('/next-tes-no')).body.data, 'TES0001')
+  assert.equal((await request('/next-tes-no')).body.data, 'HW0100')
+  assert.equal((await request('/next-tes-no')).body.data, 'HW0101')
+  assert.equal((await request('/next-tes-no')).body.data, 'HW0001')
 })
 
 test('database setup creates machine table with decimal money and unique identifiers', async () => {

@@ -7,7 +7,7 @@ import { AlertIcon, MachineIcon, PlusIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineOptionApi } from '../../api/machineOptionApi'
-import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
+import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber, nextMachineNumber } from '../../utils/machines'
 import { readCustomTypes } from '../../utils/customMachineTypes'
 import { machineOptionNames, machineTypeLabel } from '../../utils/machineOptions'
 import AddMachineOption from './AddMachineOption'
@@ -16,15 +16,9 @@ import '../../styles/Form.css'
 const EMPTY = machineValues()
 const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
 
-// Next TES No after the highest one in use, e.g. TES0014 → TES0015
-function nextTesNo(machines) {
-  const max = Math.max(0, ...machines.map((m) => Number(m.tesNo.replace(/\D/g, '')) || 0))
-  return `TES${String(max + 1).padStart(4, '0')}`
-}
-
 // "Add Machine" form in a right-side panel (same behaviour as Add Customer).
 // A field is checked when you leave it and everything when you press Save.
-// TES No and Unit No must not already belong to another machine.
+// No and Unit No must not already belong to another machine.
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState(() => machineValues(machine))
@@ -77,7 +71,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     if (summaryRequest) summaryRef.current?.focus()
   }, [summaryRequest])
 
-  const suggestedTes = machine ? '' : reservedTes || nextTesNo(machines)
+  const suggestedTes = machine ? '' : reservedTes || nextMachineNumber(machines.map((row) => row.tesNo))
 
   const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
   const optionNames = (kind, includeCurrent = true) => machineOptionNames(kind, options,

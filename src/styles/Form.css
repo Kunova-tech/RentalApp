@@ -538,7 +538,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Small inline button inside a hint, e.g. "Next free: TES0015 [Use]" */
+/* Small inline button inside a hint, e.g. "Next free: HW0015 [Use]" */
 .form-hint-btn {
   margin-left: 6px;
   padding: 1px 8px;

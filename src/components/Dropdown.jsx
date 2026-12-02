@@ -1,4 +1,5 @@
 import { Children, Fragment, forwardRef, isValidElement, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronDownIcon } from './icons'
 import '../styles/Dropdown.css'
 
@@ -30,7 +31,9 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
 
   useEffect(() => {
     if (!open) return
-    const outside = (event) => { if (!rootRef.current?.contains(event.target)) setOpen(false) }
+    const outside = (event) => {
+      if (!rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setOpen(false)
+    }
     const scroll = (event) => { if (!menuRef.current?.contains(event.target)) setOpen(false) }
     const resize = () => setOpen(false)
     document.addEventListener('pointerdown', outside)
@@ -106,7 +109,8 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
       <span className="dropdown__value">{selected >= 0 ? choices[selected].label : placeholder || '—'}</span>
       <ChevronDownIcon width={17} height={17} />
     </button>
-    {open && !disabled && <div ref={menuRef} id={listId} role="listbox" aria-labelledby={controlId}
+    {/* Keep fixed positioning relative to the viewport, even inside blurred cards. */}
+    {open && !disabled && createPortal(<div ref={menuRef} id={listId} role="listbox" aria-labelledby={controlId}
       className="dropdown__menu" style={position} onMouseDown={(event) => event.preventDefault()}>
       {choices.map((option, index) => <div key={option.value} id={`${listId}-${index}`} data-index={index}
         role="option" aria-selected={index === selected} aria-disabled={option.disabled || undefined}
@@ -114,7 +118,7 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
         onPointerMove={() => { if (!option.disabled) setActive(index) }} onClick={() => choose(index)}>
         <span>{option.label}</span>{index === selected && <CheckIcon width={17} height={17} />}
       </div>)}
-    </div>}
+    </div>, document.body)}
   </div>
 })
 
