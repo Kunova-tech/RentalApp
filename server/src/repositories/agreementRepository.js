@@ -49,7 +49,7 @@ export function createAgreementRepository(db) {
         snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
-    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null) {
+    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null, prepareSnapshot) {
       const table = tableFor(kind)
       const connection = await db.getConnection()
       let locked = false
@@ -73,13 +73,26 @@ export function createAgreementRepository(db) {
         stage = 'read-agreement'
         const [reports] = await connection.execute('SELECT deleted_at FROM agreement_reports WHERE id = ? FOR UPDATE', [id])
         if (reports[0]?.deleted_at) throw Object.assign(new Error('This agreement has been deleted.'), { status: 409 })
-        const [existing] = await connection.execute(`SELECT id, kind, number FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
+        const [existing] = await connection.execute(`SELECT id, kind, number${prepareSnapshot ? ', snapshot' : ''} FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
         if (existing[0] && existing[0].kind !== kind) {
           throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
         }
+        if (prepareSnapshot && existing[0]) {
+          const stored = existing[0].snapshot
+          const savedSnapshot = typeof stored === 'string' ? JSON.parse(stored) : stored
+          const ids = new Set(savedSnapshot.items.map((item) => item.process?.id))
+          if (savedSnapshot.items.length !== snapshot.items.length || !snapshot.items.every((item) => ids.has(item.id.toLowerCase()))) {
+            throw Object.assign(new Error('This rental agreement has already been saved with other equipment.'), { status: 409 })
+          }
+          await connection.commit()
+          inTransaction = false
+          return { id, kind, number: existing[0].number, snapshot: savedSnapshot }
+        }
+        stage = 'prepare-processes'
+        const document = prepareSnapshot ? await prepareSnapshot(connection) : snapshot
         stage = 'calculate-number'
-        const number = autoNumber ? existing[0]?.number ?? await nextSavedNumber(connection) : snapshot.values.no
-        const savedSnapshot = { ...snapshot, values: { ...snapshot.values, no: number } }
+        const number = autoNumber ? existing[0]?.number ?? await nextSavedNumber(connection) : document.values.no
+        const savedSnapshot = { ...document, values: { ...document.values, no: number } }
         stage = existing[0] ? 'update-agreement' : 'insert-agreement'
         if (existing[0]) {
           await connection.execute(`UPDATE ${table} SET number = ?, snapshot = ?, updated_by = ? WHERE id = ?`,
@@ -107,13 +120,16 @@ export function createAgreementRepository(db) {
         stage = 'commit'
         await connection.commit()
         inTransaction = false
-        return { id, kind, number }
+        return { id, kind, number, ...(prepareSnapshot ? { snapshot: savedSnapshot } : {}) }
       } catch (error) {
         if (inTransaction) {
           try { await connection.rollback() }
           catch { reusable = false }
         }
-        if (error.code === 'ER_DUP_ENTRY') throw Object.assign(new Error('This agreement number is already in use.'), { status: 409 })
+        if (stage === 'prepare-processes' && error.code === 'ER_LOCK_DEADLOCK') {
+          throw Object.assign(new Error('Process saving is busy. Please retry.'), { status: 503 })
+        }
+        if (error.code === 'ER_DUP_ENTRY' && stage !== 'prepare-processes') throw Object.assign(new Error('This agreement number is already in use.'), { status: 409 })
         if (!error.status) {
           console.error('Agreement save failed:', { stage, code: error.code, detail: error.sqlMessage || error.message })
           if (process.env.NODE_ENV !== 'production') {

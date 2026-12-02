@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { flushSync } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
+import Dropdown from '../../components/Dropdown'
+import DateInput from '../../components/DateInput'
 import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
   defaultTitle,
@@ -10,12 +12,15 @@ import {
   useAgreementHeader,
   useAgreementTemplate,
 } from './agreementTemplate'
-import { DEMO_MACHINES } from '../../demodata/demoMachines'
 import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
 import { agreementApi } from '../../api/agreementApi'
+import { customerApi } from '../../api/customerApi'
+import { machineApi } from '../../api/machineApi'
 import { paginateAgreement } from '../../utils/agreementPagination'
+import { displayNameOf, placeOf } from '../../utils/customers'
+import { processErrors } from '../../utils/processes'
 
 function numberRequestId(pageKey, scope, kind) {
   const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
@@ -41,12 +46,7 @@ const newItem = (unit = '', extra = {}) => ({
 })
 
 const KINDS = ['rental', 'return']
-const SAMPLE_MACHINE = {
-  ...DEMO_MACHINES[0],
-  id: 'agreement-sample',
-  unitNo: 'SAMPLE-001',
-  tesNo: 'SAMPLE-TES-001',
-}
+const PROCESS_DATES = new Set(['hireFrom', 'hireTo'])
 
 // "Rental Agreement | Return Agreement" switch at the top left of the toolbar.
 // Arrow keys move between the two, like other tab lists.
@@ -87,7 +87,6 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // fills in the machine's model, serial no and full replacement value.
 function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreement, scope = 'agr' }) {
   const { t } = useLanguage()
-  const canSaveAgreement = Boolean(draft || savedAgreement)
   const location = useLocation()
   const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(location.key, scope, kind))
   const [numberError, setNumberError] = useState(false)
@@ -111,7 +110,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     else setDefaultHeader(key, value)
   }, [savedAgreement, setDefaultHeader])
   const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? ({ ...draft?.values, no: '' }))
-  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [SAMPLE_MACHINE])
+  const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [])
   const [loading, setLoading] = useState(!savedAgreement)
   const [ready, setReady] = useState(Boolean(savedAgreement))
   const loaded = useRef(Boolean(savedAgreement))
@@ -122,9 +121,15 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const editSnapshot = useRef(null)
   const defaultsEdited = useRef(false)
   const [saveError, setSaveError] = useState('')
-  const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? (draft ? draft.items.map((item) => ({ ...item })) : [
-    newItem(SAMPLE_MACHINE.unitNo, { title: `${defaultTitle(SAMPLE_MACHINE)} (Sample)`, rate: '800.00', readOnly: true }),
-  ]))
+  const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? draft?.items.map((item) => ({ ...item })) ?? [])
+  const [companyId, setCompanyId] = useState('')
+  const [options, setOptions] = useState(null)
+  const [optionsError, setOptionsError] = useState(false)
+  const [optionsRetry, setOptionsRetry] = useState(0)
+  const directRental = kind === 'rental' && !draft && !savedAgreement
+  const processesSaved = directRental && items.some((item) => item.process)
+  const canBuildProcesses = directRental && !equipmentLocked && !processesSaved
+  const canSaveAgreement = Boolean(draft || savedAgreement || processesSaved)
   const [customizing, setCustomizing] = useState(false)
   const [adding, setAdding] = useState(null) // group showing the "Add field" form
   const [drag, setDrag] = useState({ section: null, moving: null, over: null })
@@ -138,6 +143,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   // Shared by the on-screen A4 sheets and printing: each page lists its row indexes.
   const [printPlan, setPrintPlan] = useState(null)
   const canPrint = active && ready && !loading && !saving && !editing && Boolean(values.no.trim())
+  useEffect(() => {
+    if (!active || !canBuildProcesses) return
+    const controller = new AbortController()
+    Promise.all([customerApi.list(controller.signal), machineApi.list(controller.signal)])
+      .then(([companies, stock]) => {
+        if (controller.signal.aborted) return
+        setOptions({
+          companies: companies.filter((row) => row.status === 'enable'),
+          machines: stock.filter((row) => row.status === 'enable' && row.availability === 'in_stock'),
+        })
+        setOptionsError(false)
+      })
+      .catch(() => { if (!controller.signal.aborted) setOptionsError(true) })
+    return () => controller.abort()
+  }, [active, canBuildProcesses, optionsRetry])
+
   useEffect(() => {
     if (!active || savedAgreement) return
     const controller = new AbortController()
@@ -324,9 +345,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   // ---------- items ----------
   const changeItem = (id, key, value) => {
-    if (!canSaveAgreement) return
+    if (!canSaveAgreement && !canBuildProcesses) return
     if (key === 'qty') return
-    if ((equipmentLocked || draft) && (key === 'unit' || key === 'title')) return
+    if ((equipmentLocked || draft || directRental) && (key === 'unit' || key === 'title')) return
     setItems((list) =>
       list.map((it) => {
         if (it.id !== id) return it
@@ -339,8 +360,47 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     )
   }
 
+  const selectCompany = (event) => {
+    const company = options.companies.find((row) => row.id === event.target.value)
+    if (!company) return
+    setCompanyId(company.id)
+    setValues((current) => ({
+      ...current, customer: displayNameOf(company), hirerRegNo: company.companyNo || '', address: placeOf(company),
+      pic: company.rep || '', telNo: company.repPhone || '',
+    }))
+    setSaveError('')
+  }
+
+  const addMachine = (event) => {
+    const machine = options.machines.find((row) => row.id === event.target.value)
+    if (!machine || machines.some((row) => row.id === machine.id)) return
+    setMachines([...machines, machine])
+    setItems([...items, newItem(machine.unitNo, { title: defaultTitle(machine), machineId: machine.id })])
+    setSaveError('')
+  }
+
+  const removeMachine = (id) => {
+    const remaining = items.filter((item) => item.id !== id)
+    setItems(remaining)
+    setMachines(machines.filter((machine) => remaining.some((item) => item.machineId === machine.id)))
+    setSaveError('')
+  }
+
   const save = async () => {
-    if (!canSaveAgreement || !editing || savingRef.current || !loaded.current) return
+    if ((!canSaveAgreement && !canBuildProcesses) || !editing || savingRef.current || !loaded.current || !values.no.trim()) return
+    let documentValues = { ...values, no: values.no.trim() }
+    if (canBuildProcesses) {
+      if (!companyId || !items.length) return
+      const rentalDate = values.hireFrom || values.deliveryDate || ''
+      const endDate = values.hireTo || ''
+      const errors = processErrors({ machineId: items[0].machineId, customerId: companyId, rentalDate, endDate })
+      const validationError = Object.values(errors)[0]
+      if (validationError) {
+        setSaveError(t(validationError))
+        return
+      }
+      documentValues = { ...documentValues, hireFrom: rentalDate, hireTo: endDate }
+    }
     savingRef.current = true
     setSaving(true)
     setSaveError('')
@@ -352,12 +412,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     try {
       const rental = described.reduce((sum, item) => sum + toNumber(item.rate) * toNumber(item.qty), 0)
       const saved = await agreementApi.save(requestId, kind, {
-        version: 1, values: { ...values, no: values.no.trim() }, items: described,
+        version: 1, values: documentValues, items: described,
         header, template, machines,
-        totals: { rental, total: rental + toNumber(values.mobDemob) },
-      }, !numberEdited.current, !equipmentLocked || defaultsEdited.current)
-      setValues((current) => ({ ...current, no: saved.number }))
-      setItems(described)
+        totals: { rental, total: rental + toNumber(documentValues.mobDemob) },
+      }, !numberEdited.current, !equipmentLocked || defaultsEdited.current, canBuildProcesses ? companyId : undefined)
+      setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
+      setItems(saved.snapshot?.items ?? described)
+      if (saved.snapshot) {
+        setMachines(saved.snapshot.machines)
+        setTemplate(saved.snapshot.template)
+        Object.entries(saved.snapshot.header).forEach(([key, value]) => setHeader(key, value))
+      }
       setUndo(null)
       setCustomizing(false)
       setAdding(null)
@@ -365,9 +430,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setEditing(false)
       editSnapshot.current = null
       defaultsEdited.current = false
-      setToast(t('agreement.saved', { no: saved.number }))
+      setToast(t(canBuildProcesses ? 'agreement.rentalAndProcessesSaved' : 'agreement.saved', { no: saved.number }))
     } catch (error) {
-      setSaveError(error.message || t('agreement.saveError'))
+      setSaveError(error.fields?.machineId ? t('agreement.stockChanged') : error.message || t('agreement.saveError'))
+      if (error.fields?.machineId) setOptionsRetry((count) => count + 1)
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -421,6 +487,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     defaultsEdited.current = false
   }
 
+  const selectableMachines = options?.machines.filter((machine) => !machines.some((row) => row.id === machine.id)) ?? []
+  const visibleFields = new Set(template.flatMap((section) => section.fields.map((field) => field.id)))
+  const missingProcessDates = [
+    !visibleFields.has('hireFrom') && !visibleFields.has('deliveryDate') && ['hireFrom', 'process.rentalDate'],
+    !visibleFields.has('hireTo') && ['hireTo', 'process.endDate'],
+  ].filter(Boolean)
+  const processControls = canBuildProcesses && !customizing ? {
+    company: <Dropdown compact value={companyId} aria-label={t('process.selectCustomer')} disabled={!options || saving}
+      placeholder={t('process.selectCustomer')} onChange={selectCompany}
+      options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />,
+    equipment: <Dropdown compact value="" aria-label={t('agreement.addMachine')} disabled={!selectableMachines.length || saving}
+      placeholder={t(options && !selectableMachines.length ? 'agreement.noStockMachines' : 'agreement.addMachineShort')}
+      onChange={addMachine} options={selectableMachines.map((m) => ({ value: m.id, label: `${m.unitNo} · ${m.brand} ${m.model}` }))} />,
+    removeMachine,
+  } : null
+
   return (
     <>
       <section
@@ -459,6 +541,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
+          {canBuildProcesses && <button type="button" className="btn btn--primary" onClick={save}
+            aria-label={t(saving ? 'customer.saving' : 'agreement.saveProcess')}
+            disabled={loading || saving || !ready || customizing || !companyId || !items[0]?.machineId || !values.no.trim() || (numberError && !hasEditedNumber)}>
+            <CheckIcon width={18} height={18} />
+            <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.saveProcess')}</span>
+          </button>}
           {canSaveAgreement && (editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
@@ -471,12 +559,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
         {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" role="alert">{saveError}</div>}
+        {canBuildProcesses && optionsError && <div className="form-summary" role="alert">{t('process.error.loadOptions')} <button type="button" className="btn" onClick={() => setOptionsRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         <div className="agr-scroll">
           <fieldset disabled={!editing || loading || saving || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          {canBuildProcesses && missingProcessDates.length > 0 && <div className="agr-process-dates">
+            {missingProcessDates.map(([field, label]) => <div key={field}>
+              <label htmlFor={`${scope}-process-${field}`}>{t(label)}</label>
+              <DateInput id={`${scope}-process-${field}`} aria-label={t(label)}
+                value={values[field] ?? ''} onChange={(event) => changeValue(field, event.target.value)} />
+            </div>)}
+          </div>}
           <AgreementPaper
             scope={scope}
             readOnly={!editing || printing}
-            equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
+            equipmentLocked
+            processControls={processControls}
+            lockedFields={processesSaved ? PROCESS_DATES : undefined}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
@@ -512,7 +610,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
               header={header} template={template} values={values} items={items}
               customizing={false} on={{}} />
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
-              equipmentLocked={equipmentLocked || Boolean(draft) || !canSaveAgreement}
+              equipmentLocked processControls={processControls}
+              lockedFields={processesSaved ? PROCESS_DATES : undefined}
               machines={machines} kind={kind} paperRef={editMeasureRef}
               header={header} template={template} values={values} items={items}
               customizing={false} on={{}} />

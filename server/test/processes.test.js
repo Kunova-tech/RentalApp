@@ -241,6 +241,10 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         return [missingCustomer ? [] : [{ id: customerId, status: customerStatus, deleted_at: deletedCustomer ? new Date() : null }]]
       }
       if (sql.startsWith('UPDATE processes SET updated_at')) { row = { ...row, process_updated_at: '2026-11-24T03:00:00.000Z' }; return [{ affectedRows: 1 }] }
+      if (sql.startsWith('UPDATE processes SET process_label')) {
+        row = { ...row, process_label: params[0] }
+        return [{ affectedRows: 1 }]
+      }
       if (sql.startsWith('UPDATE processes SET price')) {
         row = { ...row, price: params[0] }
         return [{ affectedRows: 1 }]

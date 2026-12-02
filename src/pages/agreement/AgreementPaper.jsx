@@ -81,7 +81,7 @@ function WrapInput({ className, ...props }) {
 }
 
 // One "Label  value" line. In customize mode: rename the label, drag ⋮⋮, ↑ ↓ and ×.
-function PaperField({ section, field, index, count, value, onChange, customizing, drag, on }) {
+function PaperField({ section, field, index, count, value, onChange, customizing, drag, on, locked }) {
   const { t } = useLanguage()
   const id = `${useContext(IdPrefix)}-${field.id}`
   const isMoney = field.type === 'money'
@@ -149,7 +149,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           onChange={(e) => onChange(field.id, e.target.value.replace(/\s*\n\s*/g, ' '))}
         />
       ) : field.type === 'date' ? (
-        <DateInput id={id} aria-label={field.label} className="agr-input"
+        <DateInput id={id} aria-label={field.label} className="agr-input" disabled={locked}
           value={value ?? ''} onChange={(e) => onChange(field.id, e.target.value)} />
       ) : (
         <input
@@ -278,7 +278,7 @@ function AddField({ section, open, onOpen, onClose, onAdd }) {
 }
 
 // The fields of one group, plus "Add field" while customizing
-function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on }) {
+function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on, lockedFields }) {
   return (
     <div className={`agr-group ${className}`}>
       {section.fields.map((field, i) => (
@@ -289,6 +289,7 @@ function FieldGroup({ section, className = '', values, onChange, customizing, ad
           index={i}
           count={section.fields.length}
           value={values[field.id]}
+          locked={lockedFields?.has(field.id)}
           onChange={onChange}
           customizing={customizing}
           drag={drag}
@@ -377,7 +378,7 @@ function Company({ header, onChange, customizing }) {
 }
 
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, equipmentLocked, onItem }) {
+function ItemRow({ item, index, equipmentLocked, onItem, removeMachine }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const amount = toNumber(item.rate) * (toNumber(item.qty) || 0)
@@ -388,7 +389,7 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
     <tr>
       <td className="agr-items__no">{index + 1}</td>
       <td>
-        <div className={`agr-unit${m ? ' agr-unit--found' : ''}`}>
+        <div className={`agr-unit${m ? ' agr-unit--found' : ''}${removeMachine && item.machineId ? ' agr-unit--removable' : ''}`}>
           {m ? <span>{machineTypeLabel(m.type)}</span> : equipmentLocked ? <span>{item.unit}</span> : <input
             autoComplete="off"
             className="agr-unit__input"
@@ -400,6 +401,13 @@ function ItemRow({ item, index, equipmentLocked, onItem }) {
             value={item.unit}
             onChange={(e) => onItem(item.id, 'unit', e.target.value)}
           />}
+          {removeMachine && item.machineId && (
+            <button type="button" className="agr-tool agr-tool--danger agr-remove-machine"
+              aria-label={t('agreement.removeMachine', { unit: item.unit })}
+              onClick={() => removeMachine(item.id)}>
+              <CloseIcon width={11} height={11} />
+            </button>
+          )}
         </div>
         {m && <PrintValue value={machineTypeLabel(m.type)} className="agr-print--unit" />}
         {m ? (
@@ -483,6 +491,8 @@ export default function AgreementPaper({
   onChange,
   items,
   onItem,
+  processControls,
+  lockedFields,
   customizing,
   adding,
   drag = { section: null, moving: null, over: null },
@@ -497,6 +507,7 @@ export default function AgreementPaper({
       section={section}
       className={className}
       values={values}
+      lockedFields={lockedFields}
       onChange={onChange}
       customizing={customizing}
       adding={adding}
@@ -575,19 +586,25 @@ export default function AgreementPaper({
     <div className="agr-cards">
       {sections('card').map((s, i) => (
         <section key={s.id} className={`agr-box${i >= 2 ? ' agr-box--wide' : ''}`}>
-          <h3 className="agr-box__title">{s.title}</h3>
+          {s.id === 'hirer' && processControls ? <div className="agr-box__heading">
+            <h3 className="agr-box__title">{s.title}</h3>
+            {processControls.company}
+          </div> : <h3 className="agr-box__title">{s.title}</h3>}
           {group(s, `agr-group--card${i >= 2 && !customizing ? ' agr-group--tiles' : ''}`)}
         </section>
       ))}
     </div>
   )
 
-  const itemTable = (rows) => (
+  const itemTable = (rows, firstPage = true) => (
     <table className="agr-items">
       <thead>
         <tr>
           <th className="agr-items__no">#</th>
-          <th>Equipment</th>
+          <th className="agr-equipment-heading">
+            Equipment
+            {firstPage && processControls && <div className="agr-equipment-picker">{processControls.equipment}</div>}
+          </th>
           <th className="agr-num agr-items__frp">Replacement Value (RM)</th>
           <th className="agr-num agr-items__rate">Rate (RM)</th>
           <th className="agr-num agr-items__qty">Qty</th>
@@ -602,6 +619,7 @@ export default function AgreementPaper({
             index={i}
             equipmentLocked={equipmentLocked}
             onItem={onItem}
+            removeMachine={processControls?.removeMachine}
           />
         ))}
       </tbody>
@@ -681,7 +699,9 @@ export default function AgreementPaper({
     </div>
   )
 
-  const paged = Array.isArray(printPlan)
+  // The item list can change one render before the measured page plan catches up.
+  const paged = Array.isArray(printPlan) &&
+    printPlan.reduce((count, rows) => count + rows.length, 0) === items.length
 
   return (
     <IdPrefix.Provider value={pre}>
@@ -700,9 +720,9 @@ export default function AgreementPaper({
               <div key={p} className="agr-sheet">
                 <IdPrefix.Provider value={`${pre}-page-${p}`}>{headPart}</IdPrefix.Provider>
                 {p === 0 && cardsPart}
-                {(rows.length > 0 || last) && (
+                {(p === 0 || rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
-                    {rows.length > 0 && itemTable(rows)}
+                    {(p === 0 || rows.length > 0) && itemTable(rows, p === 0)}
                     {last && rules}
                   </div>
                 )}

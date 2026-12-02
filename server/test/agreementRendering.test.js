@@ -29,6 +29,35 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.equal((paged.match(/class="agr-sheet"/g) || []).length, 2)
     const ids = [...paged.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1])
     assert.equal(new Set(ids).size, ids.length)
+
+    const processControls = {
+      company: createElement('button', null, 'Select company'),
+      equipment: createElement('button', null, 'Add In Stock machine'),
+      removeMachine() {},
+    }
+    const editable = render({
+      readOnly: false,
+      printPlan: [[0], []],
+      items: [{ ...props.items[0], machineId: 'sample' }],
+      processControls,
+    })
+    assert.match(editable, /<h3[^>]*>Hirer<\/h3><button>Select company/)
+    assert.equal((editable.match(/Add In Stock machine/g) || []).length, 1)
+    assert.match(editable, /<th class="agr-equipment-heading">Equipment<div class="agr-equipment-picker">/)
+    assert.match(editable, /agr-unit--removable[^>]*>.*?agr-remove-machine/)
+    assert.doesNotMatch(paged, /Select company|Add In Stock machine/)
+
+    // Removing a row updates the items before the layout effect can remeasure the pages.
+    const empty = render({ readOnly: false, printPlan: [[0]], items: [], machines: [], processControls })
+    assert.match(empty, /Add In Stock machine/)
+    assert.match(empty, /<tbody><\/tbody>/)
+    assert.doesNotMatch(empty, /SAMPLE-001|agr-remove-machine/)
+
+    const remaining = render({ printPlan: [[0], [1]] })
+    assert.equal((remaining.match(/<tbody><tr>/g) || []).length, 1)
+
+    const added = render({ printPlan: [[]] })
+    assert.match(added, /<tbody><tr>/)
   } finally {
     await vite.close()
   }

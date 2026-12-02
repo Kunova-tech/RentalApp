@@ -2,7 +2,7 @@ import { processErrors } from '../../../src/utils/processes.js'
 import { machineId } from './machineValidator.js'
 
 export function processId(value) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw Object.assign(new Error('Invalid process UUID.'), { status: 400 })
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw Object.assign(new Error('Invalid process UUID.'), { status: 400 })
   return value.toLowerCase()
 }
 

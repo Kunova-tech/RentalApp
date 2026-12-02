@@ -177,7 +177,7 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
     if (sql === "SHOW TABLES LIKE 'machine_options'") return [[{ table: 'machine_options' }]]
     if (sql === 'SHOW COLUMNS FROM machine_options') return [[{ Field: 'kind' }, { Field: 'name' }]]
     if (sql === "SHOW COLUMNS FROM employees LIKE 'status'") return [[{ Field: 'status' }]]
-    if (sql === 'SHOW COLUMNS FROM processes') return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+    if (sql === 'SHOW COLUMNS FROM processes') return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id', 'process_label'].map((Field) => ({ Field }))]
     if (sql.startsWith('ALTER TABLE')) {
       for (const match of sql.matchAll(/ADD COLUMN (\w+)/g)) columns.push(match[1])
     }

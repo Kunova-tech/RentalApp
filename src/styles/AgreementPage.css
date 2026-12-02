@@ -1787,6 +1787,56 @@
   overflow: visible;
 }
 
+.agr-box__heading,
+.agr-equipment-heading,
+.agr-unit--removable {
+  position: relative;
+}
+
+.agr-box__heading .dropdown {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: min(50%, 120px);
+  transform: translateY(-50%);
+}
+
+.agr-equipment-picker {
+  position: absolute;
+  top: 50%;
+  right: 2mm;
+  width: min(50%, 86px);
+  transform: translateY(-50%);
+}
+
+.agr-unit--removable {
+  padding-right: 20px;
+}
+
+.agr-remove-machine {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  transform: translateY(-50%);
+}
+
+.agr-process-dates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.agr-process-dates > div {
+  display: grid;
+  gap: 4px;
+}
+
 .agr-paged-layout .agr-sheet > .agr-head + .agr-items-wrap {
   margin-top: 0;
 }

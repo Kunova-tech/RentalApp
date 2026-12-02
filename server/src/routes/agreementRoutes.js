@@ -3,7 +3,7 @@ import { json, readJson } from '../utils/http.js'
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-export function createAgreementRoutes(repository) {
+export function createAgreementRoutes(repository, processService) {
   return async (req, res, path) => {
     const defaultsMatch = path.match(/^\/api\/agreements\/defaults\/(rental|return)$/)
     if (defaultsMatch) {
@@ -33,6 +33,7 @@ export function createAgreementRoutes(repository) {
         const body = await readJson(req, 1024 * 1024)
         const snapshot = body?.snapshot
         if ((body?.saveDefaults !== undefined && typeof body.saveDefaults !== 'boolean') || (body?.autoNumber !== undefined && typeof body.autoNumber !== 'boolean') || !['rental', 'return'].includes(body?.kind) || !object(snapshot) || !object(snapshot.values)
+          || (body.processCompanyId !== undefined && (body.kind !== 'rental' || typeof body.processCompanyId !== 'string'))
           || typeof snapshot.values.no !== 'string' || !snapshot.values.no.trim() || snapshot.values.no.length > 120
           || !object(snapshot.header) || !Array.isArray(snapshot.template) || !snapshot.template.every((section) => object(section) && Array.isArray(section.fields) && section.fields.every(object))
           || !Array.isArray(snapshot.items) || !snapshot.items.length || !snapshot.items.every(object)
@@ -40,7 +41,9 @@ export function createAgreementRoutes(repository) {
           throw Object.assign(new Error('Invalid agreement data. Include number, fields, header and machine items.'), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
-        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults, req.user) })
+        const prepareSnapshot = body.processCompanyId === undefined ? undefined
+          : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user)
+        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults, req.user, prepareSnapshot) })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true
     }
