@@ -85,7 +85,7 @@ export default function TableCard({
   return (
     <section className="data-card" aria-label={label}>
       <div className="data-toolbar">
-        <SearchBox value={table.query} onChange={table.search} placeholder={search.placeholder} label={search.label} />
+        {search && <SearchBox value={table.query} onChange={table.search} placeholder={search.placeholder} label={search.label} />}
         {filters && (
           <div className="filter-group">
             {filters}

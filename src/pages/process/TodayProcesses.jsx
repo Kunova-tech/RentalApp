@@ -9,7 +9,6 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { agreementApi } from '../../api/agreementApi'
 import { agreedProcesses, malaysiaDate, processAgreementDrafts, returnAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
-import ProcessPriceSummary from './ProcessPriceSummary'
 
 const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
 const FILTER_KEYS = ['customerId']
@@ -91,12 +90,6 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     {error && <p role="alert">{error}</p>}
     <TableCard table={selectionTable} label={t(isReturn ? 'process.returnAgreementCreation' : 'process.agreementCreation')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
       search={{ placeholder: t('process.search'), label: t('process.search') }}
-      footerSummary={<ProcessPriceSummary
-        rows={table.list}
-        period={period}
-        query={table.query}
-        companies={customerFilter.selected.map(customerLabel)}
-      />}
       filters={<>
         <DateRangePicker value={period} max={malaysiaDate()} allowAll onChange={(next) => {
           setPeriod(next); setSelected([]); setError(''); table.setPage(1)

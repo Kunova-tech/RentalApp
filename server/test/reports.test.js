@@ -161,6 +161,25 @@ test('Return Agreement Create can load eligible equipment and save without acces
   assert.equal((await request(`/api/processes/${process.id}/agreements`)).body.data.some((row) => row.kind === 'return'), false)
 })
 
+test('machine process history includes returned rentals and excludes other machines', async (t) => {
+  const { db, request, setActor } = fixture(t)
+  db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002')")
+  const first = (await request('/api/processes', 'POST', input)).body.data
+  db.prepare("UPDATE processes SET returned_at = '2026-11-23 09:00:00' WHERE id = ?").run(first.id)
+  const second = (await request('/api/processes', 'POST', { ...input, price: '125.75' })).body.data
+  await request('/api/processes', 'POST', { ...input, machineId: '2', price: '800' })
+  const path = '/api/processes?machineId=1'
+  const { status, body } = await request(path)
+  assert.equal(status, 200)
+  assert.deepEqual(body.data.map(({ id }) => id), [second.id, first.id])
+  assert.deepEqual(body.data.map(({ price }) => price), [125.75, 200.5])
+  assert.equal(body.data[1].returnedAt, '2026-11-23 09:00:00')
+  assert.equal(body.data[0].customerId, customerId)
+  assert.equal((await request('/api/processes?machineId=invalid')).status, 400)
+  setActor({ ...deletingAccount, permissions: { machine: ['view'] } })
+  assert.equal((await request(path)).status, 403)
+})
+
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
   const { db, request } = fixture(t)
   const created = await request('/api/processes', 'POST', input)

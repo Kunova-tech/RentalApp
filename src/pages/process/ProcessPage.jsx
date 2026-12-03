@@ -19,7 +19,6 @@ import { useTableState } from '../../hooks/useTableState'
 import { processApi } from '../../api/processApi'
 import ProcessFormPanel from './ProcessFormPanel'
 import ProcessDetailsPanel from './ProcessDetailsPanel'
-import ProcessPriceSummary from './ProcessPriceSummary'
 import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
 import { formatDate, formatDateTime } from '../../utils/dates'
@@ -216,13 +215,6 @@ export default function ProcessPage() {
           table.setPage(1)
         }} />
       </>}
-      footerSummary={<ProcessPriceSummary
-        rows={table.list}
-        period={period}
-        query={table.query}
-        machines={table.filters.machineId.map((id) => machineLabels.get(id) ?? id)}
-        companies={table.filters.customerId.map((id) => companyLabels.get(id) ?? (id || '-'))}
-      />}
       toolbarActions={(canCreateRental || canCreateReturn) && <>
         {canCreateRental && <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>}
         {canCreateReturn && <button type="button" className="btn" onClick={() => setAgreementMode('return')} disabled={loading || Boolean(error)}>{t('process.returnAgreementCreation')}</button>}

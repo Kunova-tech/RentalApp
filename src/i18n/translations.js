@@ -130,6 +130,10 @@ export const translations = {
     'process.selectCustomer': 'Select company',
     'process.price': 'Price',
     'process.totalPrice': 'Total Price',
+    'machine.processHistory': 'Rental History',
+    'machine.processRevenue': 'Total rental revenue',
+    'machine.processNoCustomer': 'No company',
+    'machine.processLoadError': 'Could not load rental history.',
     'process.priceDateRange': 'From {from} to {to}',
 
     'process.error.machineConflict': 'This machine has not been returned yet. Please choose another machine.',
@@ -710,6 +714,10 @@ export const translations = {
     'process.selectCustomer': '选择公司',
     'process.price': '价格',
     'process.totalPrice': '总价',
+    'machine.processHistory': '租赁记录',
+    'machine.processRevenue': '租赁总收入',
+    'machine.processNoCustomer': '未指定公司',
+    'machine.processLoadError': '无法加载租赁记录。',
     'process.priceDateRange': '从 {from} 到 {to}',
 
     'process.error.machineConflict': '这台机器尚未归还，请选择其他机器。',

@@ -2,14 +2,18 @@ import { useState } from 'react'
 import { DetailRow, DetailSection } from '../../components/DetailList'
 import SidePanel from '../../components/SidePanel'
 import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../../components/icons'
-import { useLanguage } from '../../components/../contexts/LanguageContext'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
 import { formatMachinePurchaseDate, MACHINE_MONEY, machineMoney } from '../../utils/machines'
 import AddMachinePanel from './AddMachinePanel'
 import { machineTypeLabel } from '../../utils/machineOptions'
 import { malaysiaDate } from '../../utils/processAgreements'
+import { canAccess } from '../../utils/permissions'
+import MachineProcessesPanel from './MachineProcessesPanel'
 
 export default function MachineDetailsPanel({ machine, machines, startEditing = false, onClose, onSave }) {
   const { t, lang } = useLanguage()
+  const { user } = useAuth()
   const [editing, setEditing] = useState(startEditing)
   if (editing) return (
     <AddMachinePanel
@@ -33,6 +37,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     <SidePanel
       open title={machine.unitNo} icon={MachineIcon}
       onRequestClose={onClose}
+      companion={canAccess(user, 'process') ? <MachineProcessesPanel machineId={machine.id} /> : undefined}
       actions={{
         onCancel: onClose,
         cancelLabel: t('form.close'),
