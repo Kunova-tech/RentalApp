@@ -19,12 +19,11 @@ import CustomerDetailsPanel from '../customer/CustomerDetailsPanel'
 import { agreementApi } from '../../api/agreementApi'
 import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { customerApi } from '../../api/customerApi'
-import { processApi } from '../../api/processApi'
 import { paginateAgreement } from '../../utils/agreementPagination'
 import { displayNameOf, placeOf } from '../../utils/customers'
 import { machineTypeLabel } from '../../utils/machineOptions'
 import { processErrors } from '../../utils/processes'
-import { agreedProcesses, malaysiaDate, returnAgreementDrafts } from '../../utils/processAgreements'
+import { malaysiaDate, returnAgreementDrafts } from '../../utils/processAgreements'
 import { formatRentalDays, rentalPeriodCalendar } from '../../utils/rentalPeriod'
 import { agreementModule, canAccess } from '../../utils/permissions'
 
@@ -189,15 +188,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     if (!active || !canPickEquipment) return
     const controller = new AbortController()
     const { signal } = controller
-    const optionsRequest = kind === 'return'
-      ? Promise.all([customerApi.list(signal), processApi.list(signal), agreementApi.processLinks(signal)]).then(([companies, processes, links]) => {
-        const rentals = new Map(links.filter((link) => link.kind === 'rental').map((link) => [link.processId, link.id]))
-        return { companies, returns: agreedProcesses(processes, links), rentals }
-      })
-      : Promise.all([agreementApi.rentalOptions(signal), canEditCompanies ? customerApi.list(signal) : []])
-        .then(([rentalOptions, companies]) => ({ ...rentalOptions, editableCompanies: companies }))
-    optionsRequest
-      .then(({ companies, editableCompanies = companies, ...equipmentOptions }) => {
+    const optionsRequest = kind === 'return' ? agreementApi.returnOptions(signal) : agreementApi.rentalOptions(signal)
+    Promise.all([optionsRequest, canEditCompanies ? customerApi.list(signal) : []])
+      .then(([{ companies, ...equipmentOptions }, editableCompanies]) => {
         if (controller.signal.aborted) return
         const editableById = new Map(editableCompanies.map((company) => [company.id, company]))
         const availableCompanies = new Map(companies.map((row) => [row.id, editableById.get(row.id) ?? row]))
@@ -479,7 +472,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setSelectingReturn(true)
     setSaveError('')
     try {
-      const source = await agreementApi.get(options.rentals.get(process.id))
+      const source = await agreementApi.returnSource(process.id)
       const [returned] = returnAgreementDrafts([process], [source])
       const [machine] = returned.machines
       putEquipment({ ...returned.items[0], machineId: machine.id }, machine, item)
@@ -659,7 +652,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     !visibleFields.has('hireTo') && ['hireTo', 'process.endDate'],
   ].filter(Boolean)
   const selectEquipment = directReturn ? selectReturnedMachine : selectMachine
-  const equipmentPlaceholder = !companyId ? 'process.selectCustomer'
+  const equipmentPlaceholder = directReturn && options && !options.companies.length ? 'agreement.noReturnedMachines'
+    : !companyId ? 'process.selectCustomer'
     : options && !equipmentOptions.length ? (directReturn ? 'agreement.noReturnedMachines' : 'agreement.noStockMachines')
       : 'agreement.addMachineShort'
   const selectedCompany = options?.companies.find((row) => row.id === companyId)
@@ -667,8 +661,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const processControls = canPickEquipment && !customizing ? {
     company: (id) => <div className="agr-hirer-company">
       <Dropdown id={id} compact value={companyId} aria-label={t('process.selectCustomer')}
-        disabled={!options || saving || selectingReturn || (directReturn && items.length > 0)}
-        placeholder={t('process.selectCustomer')} onChange={selectCompany}
+        disabled={!options || (directReturn && !options.companies.length) || saving || selectingReturn || (directReturn && items.length > 0)}
+        placeholder={t(directReturn && options && !options.companies.length ? 'agreement.noReturnedMachines' : 'process.selectCustomer')} onChange={selectCompany}
         options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />
       <button type="button" className="agr-tool agr-hirer-company__edit"
         aria-label={t('customerView.edit')} title={t('customerView.edit')}
@@ -909,10 +903,9 @@ export default function AgreementPage() {
   const canViewProcess = canAccess(user, 'process')
   const visibleKinds = KINDS.filter((kind) => canAccess(user, agreementModule(kind)))
   const canCreateRental = canAccess(user, 'rentalAgreement', 'create')
-  const canCreateReturnDraft = canAccess(user, 'returnAgreement', 'create') && canAccess(user, 'rentalAgreement') && canViewProcess
-  const canCreateReturn = canCreateReturnDraft && canAccess(user, 'company')
+  const canCreateReturn = canAccess(user, 'returnAgreement', 'create')
   const canUseDraft = state?.processAgreementDrafts?.length && canViewProcess &&
-    (state.agreementKind === 'return' ? canCreateReturnDraft : canCreateRental)
+    (state.agreementKind === 'return' ? canCreateReturn : canCreateRental)
   if (params.get('view') === 'saved' && canViewProcess) return <Navigate to="/process" replace />
   return <NewAgreementPage key={canUseDraft ? 'draft' : 'new'} canCreateRental={canCreateRental} canCreateReturn={canCreateReturn}
     canViewProcess={canViewProcess} visibleKinds={visibleKinds} showDraft={Boolean(canUseDraft)} />

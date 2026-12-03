@@ -39,7 +39,7 @@ export default function ProcessPage() {
   const canEditProcess = canChangeProcess && canLoadProcessOptions
   const canAddProcess = canAccess(user, 'process', 'create') && canLoadProcessOptions
   const canCreateRental = canAccess(user, 'rentalAgreement', 'create')
-  const canCreateReturn = canAccess(user, 'returnAgreement', 'create') && canAccess(user, 'rentalAgreement')
+  const canCreateReturn = canAccess(user, 'returnAgreement', 'create')
   const [processes, setProcesses] = useState([])
   const [period, setPeriod] = useState(allDates)
   const [agreementLinks, setAgreementLinks] = useState([])

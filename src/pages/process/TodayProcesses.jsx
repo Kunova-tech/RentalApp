@@ -65,9 +65,7 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     try {
       let drafts
       if (isReturn) {
-        const ids = [...new Set(chosen.map((row) => agreementLinks.find((link) => link.processId === row.id && link.kind === 'rental')?.id))]
-        if (ids.some((id) => !id)) throw new Error('Missing rental agreement.')
-        const agreements = await Promise.all(ids.map((id) => agreementApi.get(id)))
+        const agreements = await Promise.all(chosen.map(({ id }) => agreementApi.returnSource(id)))
         drafts = returnAgreementDrafts(chosen, agreements)
       } else {
         const { companies: customers } = chosen.some((row) => row.customerId) ? await agreementApi.rentalOptions() : { companies: [] }
@@ -121,7 +119,7 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
       <DataTable columns={[selectionColumn,
         ...(isReturn ? [{ key: 'rentalAgreement', label: t('agreement.tab.rental'), render: (row) =>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px' }}>
-            {agreementLinks.filter((link) => link.processId === row.id && link.kind === 'rental').map((link) =>
+            {agreementLinks.filter((link) => link.processId === row.id && link.kind === 'rental' && link.id).map((link) =>
               <Link key={link.id} to={`/agreement?id=${link.id}`} state={{ agreementMode: kind }}
                 onClick={(event) => event.stopPropagation()}>{link.number}</Link>)}
           </div> }] : []),

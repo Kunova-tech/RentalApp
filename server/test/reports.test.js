@@ -7,6 +7,7 @@ import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { initializeReportSchema } from '../src/database/reportSchema.js'
 import { createMachineRepository } from '../src/repositories/machineRepository.js'
 import { machineHasRentalConflict } from '../../src/utils/processes.js'
+import { returnAgreementDrafts } from '../../src/utils/processAgreements.js'
 
 const customerId = '00000000-0000-4000-8000-000000000002'
 const deletingAccount = { id: '00000000-0000-4000-8000-000000000003', username: 'staff', name: 'Staff Member' }
@@ -108,7 +109,7 @@ test('Checking and Scrap persist, block rental writes, and clearing them restore
   assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability: 'rented_out' })).status, 400)
 })
 
-test('return template saves only eligible returned equipment and retries the same agreement', async (t) => {
+test('Return Agreement Create can load eligible equipment and save without access to other modules', async (t) => {
   const { db, request, saveRental, setActor } = fixture(t)
   const { body: { data: process } } = await request('/api/processes', 'POST', input)
   const snapshot = {
@@ -116,17 +117,42 @@ test('return template saves only eligible returned equipment and retries the sam
     items: [{ id: process.id, process, rate: '0.00' }],
   }
   const id = '00000000-0000-4000-8000-000000000010'
-  const save = (agreementId = id) => request(`/api/agreements/${agreementId}`, 'PUT', {
-    kind: 'return', verifyReturns: true, autoNumber: true, snapshot,
+  const save = (agreementId = id, document = snapshot) => request(`/api/agreements/${agreementId}`, 'PUT', {
+    kind: 'return', verifyReturns: true, autoNumber: true, snapshot: document,
   })
+  const sourcePath = `/api/agreements/return-source/${process.id}`
+  const optionsPath = '/api/agreements/return-options'
 
+  setActor({ ...deletingAccount, permissions: { returnAgreement: ['view'] } })
+  assert.equal((await request(optionsPath)).status, 403)
+  assert.equal((await request(sourcePath)).status, 403)
+  setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'create'] } })
+  assert.equal((await request('/api/processes')).status, 403)
+  assert.equal((await request('/api/customers')).status, 403)
   assert.equal((await save()).status, 409)
+  assert.deepEqual((await request(optionsPath)).body.data.returns, [])
   db.prepare("UPDATE processes SET returned_at = '2026-11-23 09:00:00' WHERE id = ?").run(process.id)
   assert.equal((await save()).status, 409)
+  assert.equal((await request(sourcePath)).status, 409)
   saveRental(process.id)
-  const created = await save()
+  db.prepare("UPDATE agreements SET number = '01234', snapshot = ? WHERE id = ?").run(JSON.stringify({
+    ...snapshot, values: { no: '01234', customer: 'Rental Co' }, machines: [process.machine],
+    items: [{ ...snapshot.items[0], unit: process.machine.unitNo, qty: '1', per: 'rental' }],
+  }), process.id)
+  assert.equal((await request(`/api/agreements/${process.id}`)).status, 403)
+  const options = (await request(optionsPath)).body.data
+  assert.equal(options.companies[0].id, customerId)
+  assert.equal(options.returns[0].id, process.id)
+  const source = (await request(sourcePath)).body.data
+  assert.equal(source.snapshot.values.no, '')
+  assert.equal(Object.hasOwn(source.snapshot.machines[0], 'cost'), false)
+  const [draft] = returnAgreementDrafts(options.returns, [source])
+  const document = { ...snapshot, ...draft, values: { ...draft.values, no: '00001' } }
+  const created = await save(id, document)
   assert.equal(created.status, 200)
-  assert.deepEqual((await save()).body, created.body)
+  assert.deepEqual((await save(id, document)).body, created.body)
+  assert.deepEqual((await request(optionsPath)).body.data.returns, [])
+  assert.equal((await request(sourcePath)).status, 409)
   assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
   setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'delete'], agreementReport: 'manage' } })

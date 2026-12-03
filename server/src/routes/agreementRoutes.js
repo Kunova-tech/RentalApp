@@ -2,9 +2,14 @@ import { json, readJson } from '../utils/http.js'
 import { validAgreementRate } from '../../../src/utils/agreementCharges.js'
 import { requirePermission } from '../middleware/permissions.js'
 import { agreementModule, canAccess } from '../../../src/utils/permissions.js'
+import { agreedProcesses } from '../../../src/utils/processAgreements.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const agreementCompany = ({ id, name, location, company, companyNo, companyLocation }) =>
+  ({ id, name, location, company, companyNo, companyLocation })
+const agreementMachine = ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo }) =>
+  ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo })
 
 export function createAgreementRoutes(repository, processService, customerService, machineService) {
   return async (req, res, path) => {
@@ -21,11 +26,44 @@ export function createAgreementRoutes(repository, processService, customerServic
       else {
         const [customers, equipment] = await Promise.all([customerService.list(), machineService.list()])
         const companies = customers.filter((customer) => customer.status === 'enable')
-          .map(({ id, name, location, company, companyNo, companyLocation }) => ({ id, name, location, company, companyNo, companyLocation }))
+          .map(agreementCompany)
         const machines = equipment.filter((machine) => machine.status === 'enable' && machine.availability === 'in_stock')
-          .map(({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo }) => ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo }))
+          .map(agreementMachine)
         json(res, 200, { data: { companies, machines } })
       }
+      return true
+    }
+    if (path === '/api/agreements/return-options') {
+      requirePermission(req.user, 'returnAgreement', 'create')
+      if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
+      else {
+        const [processes, links, customers] = await Promise.all([processService.list(), repository.processLinks(), customerService.list()])
+        const returns = agreedProcesses(processes, links).map(({ id, processNumber, customerId, customer, machine, rentalDate, endDate }) =>
+          ({ id, processNumber, customerId, customer, machine: agreementMachine(machine), rentalDate, endDate }))
+        const companyIds = new Set(returns.map(({ customerId }) => customerId))
+        const companies = customers.filter(({ id }) => companyIds.has(id)).map(agreementCompany)
+        json(res, 200, { data: { companies, returns } })
+      }
+      return true
+    }
+    const returnSource = path.match(/^\/api\/agreements\/return-source\/([^/]+)$/)
+    if (returnSource) {
+      requirePermission(req.user, 'returnAgreement', 'create')
+      if (req.method !== 'GET') { json(res, 405, { error: 'Method not allowed.' }); return true }
+      if (!validId(returnSource[1])) throw Object.assign(new Error('Invalid process ID.'), { status: 400 })
+      const id = returnSource[1].toLowerCase()
+      const [process, links] = await Promise.all([processService.get(id), repository.forProcess(id)])
+      const rental = links.find(({ kind }) => kind === 'rental')
+      const source = process.returnedAt && rental && !links.some(({ kind }) => kind === 'return') && await repository.get(rental.id)
+      const item = source && source.snapshot.items.find((row) => row.process?.id === id)
+      if (!item) throw Object.assign(new Error('This Process is no longer available for a Return Agreement.'), { status: 409 })
+      const machine = source.snapshot.machines?.find(({ unitNo }) => unitNo === item.unit) ?? item.process.machine ?? process.machine
+      const { unit, title, rate, per, qty } = item
+      json(res, 200, { data: { kind: 'rental', snapshot: {
+        values: { ...source.snapshot.values, no: '' },
+        items: [{ unit: unit || machine.unitNo, title, rate, per, qty, process: { id } }],
+        machines: [agreementMachine(machine)],
+      } } })
       return true
     }
     if (path === '/api/agreements/process-links') {
