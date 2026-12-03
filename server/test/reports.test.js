@@ -155,7 +155,7 @@ test('Return Agreement Create can load eligible equipment and save without acces
   assert.equal((await request(sourcePath)).status, 409)
   assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
-  setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'delete'], agreementReport: 'manage' } })
+  setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'edit', 'delete'], agreementReport: 'manage' } })
   assert.equal((await request(`/api/agreements/${id}`)).status, 403)
   assert.equal((await request(`/api/agreement-reports/${id}`, 'DELETE')).status, 403)
   assert.equal((await request(`/api/processes/${process.id}/agreements`)).body.data.some((row) => row.kind === 'return'), false)
@@ -299,12 +299,12 @@ test('Rental Agreement Create generates Processes atomically without granting ma
   assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 773.33)
   assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 75)
   edited.items[1].rate = '0.00'
-  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 200)
-  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 870)
-  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 0)
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 403)
+  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 773.33)
+  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 75)
   assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
   assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 200)
-  assert.deepEqual(await machineRevenue(), { 1: 870, 2: 0 })
+  assert.deepEqual(await machineRevenue(), { 1: 773.33, 2: 75 })
 
   db.exec("INSERT INTO machines (id, unit_no) VALUES (3, 'UNIT003')")
   const existing = (await request('/api/processes', 'POST', { ...input, machineId: '3' })).body.data

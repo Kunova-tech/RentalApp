@@ -1,7 +1,7 @@
 import { json, readJson } from '../utils/http.js'
 import { validAgreementRate } from '../../../src/utils/agreementCharges.js'
 import { requirePermission } from '../middleware/permissions.js'
-import { agreementModule, canAccess } from '../../../src/utils/permissions.js'
+import { agreementModule, canAccess, canSaveAgreementDefaults } from '../../../src/utils/permissions.js'
 import { agreedProcesses } from '../../../src/utils/processAgreements.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
@@ -115,7 +115,7 @@ export function createAgreementRoutes(repository, processService, customerServic
         snapshot.values.no = snapshot.values.no.trim()
         const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)
           : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user)
-        const saveDefaults = body.saveDefaults && canAccess(req.user, module, 'edit')
+        const saveDefaults = body.saveDefaults && canSaveAgreementDefaults(req.user, body.kind)
         const saved = await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, saveDefaults, req.user, prepareSnapshot,
           (action) => requirePermission(req.user, module, action))
         json(res, 200, { data: saved })

@@ -25,7 +25,7 @@ import { machineTypeLabel } from '../../utils/machineOptions'
 import { processErrors } from '../../utils/processes'
 import { malaysiaDate, returnAgreementDrafts } from '../../utils/processAgreements'
 import { formatRentalDays, rentalPeriodCalendar } from '../../utils/rentalPeriod'
-import { agreementModule, canAccess } from '../../utils/permissions'
+import { agreementModule, canAccess, canSaveAgreementDefaults } from '../../utils/permissions'
 
 function numberRequestId(pageKey, scope, kind) {
   const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
@@ -536,7 +536,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         version: snapshotVersion, values: documentValues, items: described,
         header, template, machines,
         totals: { rental, total },
-      }, !numberEdited.current, canAccess(user, agreementModule(kind), 'edit') && (!equipmentLocked || defaultsEdited.current), canBuildProcesses ? companyId : undefined,
+      }, !numberEdited.current, canSaveAgreementDefaults(user, kind) && (!equipmentLocked || defaultsEdited.current), canBuildProcesses ? companyId : undefined,
       kind === 'return' && !equipmentLocked ? true : undefined)
       setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
       setItems(saved.snapshot?.items ?? described)

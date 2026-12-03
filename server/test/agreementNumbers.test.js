@@ -375,12 +375,13 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   }
   assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 200)
   assert.deepEqual((await request(path, 'GET')).body.data.snapshot, snapshot)
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, values: { no: 'RETURN-EDIT' } } })).status, 403)
   const nextPath = `/api/agreements/${randomUUID()}`
   const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.number, '00002')
   assert.equal((await request(nextPath, 'GET')).body.data.snapshot.values.no, '00002')
-  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).body.data.number, '00002')
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).status, 403)
   assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: 'invalid' })).status, 400)
   assert.deepEqual((await request('/api/agreements/process-links', 'GET')).body.data, [])
   assert.equal((await request('/api/agreements/process-links', 'POST', {})).status, 405)
@@ -538,14 +539,14 @@ test('agreement report startup backfills historical rental and return data once 
   assert.deepEqual(await createAgreementReportRepository(db).list(), before)
 })
 
-test('agreement report endpoints authenticate and validate, and ignore client-supplied deletion actors', async (t) => {
+test('agreement reports remain readable while deletion is paused, including for Super Admin', async (t) => {
   const { db, repository } = fixture(t)
   const id = randomUUID()
   await repository.save(id, 'rental', autoSnapshot, 'creator')
   let authenticated = true
   const app = createApp(db, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { id: 'real-user', name: 'Real Employee', permissions: DEFAULT_PERMISSIONS }
+    return { id: 'real-user', role: 'super_admin', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
@@ -556,12 +557,9 @@ test('agreement report endpoints authenticate and validate, and ignore client-su
   const path = `/api/agreement-reports/${id}`
   assert.equal((await request('/api/agreement-reports')).body.data.length, 1)
   assert.equal((await request('/api/agreement-reports', 'POST')).status, 405)
-  assert.equal((await request('/api/agreement-reports/invalid', 'DELETE')).status, 400)
-  assert.equal((await request(`/api/agreement-reports/${randomUUID()}`, 'DELETE')).status, 404)
   assert.equal((await request(path, 'PUT')).status, 405)
-  const result = await request(path, 'DELETE', { deletedBy: { name: 'Forged actor' } })
-  assert.equal(result.status, 200)
-  assert.deepEqual(result.body.data.deletedBy, { id: 'real-user', name: 'Real Employee' })
+  assert.equal((await request(path, 'DELETE')).status, 403)
+  assert.equal((await request('/api/agreement-reports')).body.data[0].deletedAt, null)
   authenticated = false
   assert.equal((await request('/api/agreement-reports')).status, 401)
   assert.equal((await request(path, 'DELETE')).status, 401)

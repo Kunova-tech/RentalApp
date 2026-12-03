@@ -18,7 +18,8 @@ function validPermission(module, value) {
   if (module !== 'agreement' && !Object.hasOwn(PERMISSION_MODULES, module)) return false
   if (!Array.isArray(value)) return PERMISSION_LEVELS.includes(value)
   return CRUD_MODULES.includes(module) && new Set(value).size === value.length &&
-    value.every((action) => CRUD_ACTIONS.includes(action)) && (!value.length || value.includes('view'))
+    value.every((action) => CRUD_ACTIONS.includes(action)) && (!value.length || value.includes('view')) &&
+    (!value.includes('delete') || value.includes('edit'))
 }
 
 function validateRole(body, id) {

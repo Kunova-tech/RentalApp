@@ -431,6 +431,7 @@ test('only Super Admin can create and update roles, with validation and stale-wr
   assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { employee: 'manage' } }, adminCookie)).status, 400)
   assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { rentalAgreement: ['create'] } }, adminCookie)).status, 400)
   assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { company: ['edit'] } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { company: ['view', 'delete'] } }, adminCookie)).status, 400)
   assert.equal((await request('/api/roles', 'POST', { ...body, name: 'Super Admin' }, adminCookie)).status, 400)
   const created = await request('/api/roles', 'POST', body, adminCookie)
   assert.equal(created.status, 201)
@@ -475,6 +476,10 @@ test('Company and Machine permissions independently authorize create, edit, dele
     assert.equal((await request(record, 'DELETE')).status, 403)
 
     permissions = { [module]: ['view', 'delete'] }
+    assert.equal((await request(record, 'DELETE')).status, 403)
+    assert.equal((await request(`${record}/restore`, 'POST')).status, 403)
+
+    permissions = { [module]: ['view', 'edit', 'delete'] }
     assert.equal((await request(path, 'POST', {})).status, 403)
     assert.equal((await request(record, 'DELETE')).status, 404)
     assert.equal((await request(`${record}/restore`, 'POST')).status, 404)

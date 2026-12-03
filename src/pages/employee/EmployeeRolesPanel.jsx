@@ -5,7 +5,7 @@ import FormField from '../../components/FormField'
 import { CheckIcon, LockIcon, PlusIcon } from '../../components/icons'
 import SidePanel from '../../components/SidePanel'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, permissionActions } from '../../utils/permissions'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, isAgreementActionPaused, permissionActions } from '../../utils/permissions'
 
 const SUPER_ADMIN = { id: 'super_admin', permissions: DEFAULT_PERMISSIONS }
 const NEW_ROLE = { id: '', name: '', permissions: {} }
@@ -81,9 +81,11 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
   }
   const roleLabel = (role) => role.id === DEFAULT_ROLE_ID ? t('employee.employee') : role.name
   const toggleAction = (module, action, checked) => {
-    const actions = permissionActions(draft.permissions, module)
-    const next = checked ? [...actions, action] : action === 'view' ? [] : actions.filter((value) => value !== action)
-    setDraft((current) => ({ ...current, permissions: { ...current.permissions, [module]: storedPermission(module, next) } }))
+    setDraft((current) => {
+      const actions = permissionActions(current.permissions, module)
+      const next = checked ? [...actions, action] : action === 'view' ? [] : actions.filter((value) => value !== action)
+      return { ...current, permissions: { ...current.permissions, [module]: storedPermission(module, permissionActions({ [module]: next }, module)) } }
+    })
   }
 
   return <SidePanel open title={t('roles.title')} icon={LockIcon} onRequestClose={close} actions={{
@@ -139,10 +141,11 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
               return <tr key={module}>
                 <th scope="row" id={labelId}>{t(label)}</th>
                 {CRUD_ACTIONS.map((action) => <td key={action}>
-                  {hasCrud || action === 'view' || action === 'delete' ? <label className="role-permissions__control">
+                  {!isAgreementActionPaused(module, action) && (hasCrud || action === 'view' || action === 'delete') ? <label className="role-permissions__control">
                     <input type="checkbox" checked={permissions.includes(action)}
                       aria-labelledby={`${labelId} role-action-${action}`}
-                      disabled={busy || superAdmin || (action !== 'view' && !permissions.includes('view'))}
+                      disabled={busy || superAdmin || (action !== 'view' && !permissions.includes('view')) ||
+                        (hasCrud && action === 'delete' && !permissions.includes('edit'))}
                       onChange={(event) => toggleAction(module, action, event.target.checked)} />
                     <span aria-hidden="true"><CheckIcon width={14} height={14} /></span>
                   </label> : <span className="role-permissions__unavailable">—</span>}
