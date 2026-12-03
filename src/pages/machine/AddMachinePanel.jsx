@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
+import RentalDateField from '../../components/RentalDateField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
 import { AlertIcon, MachineIcon, PlusIcon } from '../../components/icons'
@@ -14,7 +15,7 @@ import AddMachineOption from './AddMachineOption'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
-const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
+const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'purchaseDate', 'condition', 'cost']
 
 // "Add Machine" form in a right-side panel (same behaviour as Add Customer).
 // A field is checked when you leave it and everything when you press Save.
@@ -242,24 +243,20 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
               {...field('tesNo', {
                 placeholder: suggestedTes || undefined,
                 keepHint: true,
-                hint: !machine && (
-                  <>
-                    {t('machineField.tesNo.next', { tes: suggestedTes })}
-                    <button
-                      type="button"
-                      className="form-hint-btn"
-                      disabled={saving}
-                      // Keep blur validation from moving the button before the click.
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        set('tesNo', suggestedTes)
-                        setErrors((er) => ({ ...er, tesNo: null }))
-                        document.getElementById('machine-tesNo')?.focus()
-                      }}
-                    >
-                      {t('machineField.tesNo.use')}
-                    </button>
-                  </>
+                hint: !machine && t('machineField.tesNo.next', { tes: suggestedTes }),
+                action: !machine && (
+                  <button
+                    type="button"
+                    className="form-field__action"
+                    disabled={saving}
+                    onClick={() => {
+                      set('tesNo', suggestedTes)
+                      setErrors((er) => ({ ...er, tesNo: null }))
+                      firstFieldRef.current?.focus()
+                    }}
+                  >
+                    Auto
+                  </button>
                 ),
               })}
             />
@@ -298,6 +295,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
           />}
           <div className="form-subgroup form-grid">
             <FormField {...field('supplier', { placeholder: t('machineField.supplier.ph') })} />
+            <RentalDateField {...field('purchaseDate', { optional: true })} />
             <div className="form-grid form-grid--2">
               <SegmentedField
                 name="condition"

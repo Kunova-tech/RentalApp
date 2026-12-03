@@ -3,12 +3,13 @@ import { DetailRow, DetailSection } from '../../components/DetailList'
 import SidePanel from '../../components/SidePanel'
 import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../../components/icons'
 import { useLanguage } from '../../components/../contexts/LanguageContext'
-import { MACHINE_MONEY, machineMoney } from '../../components/../utils/machines'
+import { formatMachinePurchaseDate, MACHINE_MONEY, machineMoney } from '../../utils/machines'
 import AddMachinePanel from './AddMachinePanel'
 import { machineTypeLabel } from '../../utils/machineOptions'
+import { malaysiaDate } from '../../utils/processAgreements'
 
 export default function MachineDetailsPanel({ machine, machines, startEditing = false, onClose, onSave }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [editing, setEditing] = useState(startEditing)
   if (editing) return (
     <AddMachinePanel
@@ -22,6 +23,8 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
   const valueOf = (field) => {
     if (field === 'type') return machineTypeLabel(machine.type)
     if (field === 'condition') return t(`machine.condition.${machine.condition}`)
+    if (field === 'purchaseDate') return formatMachinePurchaseDate(machine.purchaseDate, malaysiaDate(), lang)
+    if (field === 'rentalRevenue') return `RM ${machineMoney.format(machine.rentalRevenue ?? 0)}`
     if (MACHINE_MONEY.includes(field)) return machine[field] == null ? '' : `RM ${machineMoney.format(machine[field])}`
     return machine[field]
   }
@@ -41,7 +44,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
         {['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
-        {['supplier', 'condition', 'cost'].map(row)}
+        {['supplier', 'purchaseDate', 'condition', 'cost', 'rentalRevenue'].map(row)}
       </DetailSection>
     </SidePanel>
   )

@@ -10,6 +10,7 @@ import { useTableState } from '../../hooks/useTableState'
 import { customerApi } from '../../api/customerApi'
 import { agreementApi } from '../../api/agreementApi'
 import { agreedProcesses, malaysiaDate, processAgreementDrafts, returnAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
+import ProcessPriceSummary from './ProcessPriceSummary'
 
 const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'customerLabel', 'rentalDate', 'endDate']
 const FILTER_KEYS = ['customerId']
@@ -28,10 +29,12 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     const day = malaysiaDate(row.createdAt)
     return day && day >= period.from && day <= period.to
   })
-  const customerLabels = new Map(filteredRows.map((row) => [row.customerId, row.customerLabel || '-']))
-  const customerIds = [...customerLabels.keys()].sort((a, b) => customerLabels.get(a).localeCompare(customerLabels.get(b)))
+  const customerLabels = new Map(availableRows.map((row) => [row.customerId, row.customerLabel || '-']))
+  const customerLabel = (id) => customerLabels.get(id) ?? (id || '-')
   const table = useTableState({ rows: filteredRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 } })
-  const customerFilter = table.filter('customerId', customerIds, (id) => customerLabels.get(id))
+  const customerIds = [...new Set([...filteredRows.map((row) => row.customerId), ...table.filters.customerId])]
+    .sort((a, b) => customerLabel(a).localeCompare(customerLabel(b)))
+  const customerFilter = table.filter('customerId', customerIds, customerLabel)
   const selectionTable = {
     ...table,
     search: (query) => { setError(''); table.search(query) },
@@ -91,6 +94,12 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     {error && <p role="alert">{error}</p>}
     <TableCard table={selectionTable} label={t(isReturn ? 'process.returnAgreementCreation' : 'process.agreementCreation')} loading={loading} loadingText={t('process.loading')} loadError={loadError} onRetry={onRetry}
       search={{ placeholder: t('process.search'), label: t('process.search') }}
+      footerSummary={<ProcessPriceSummary
+        rows={table.list}
+        period={period}
+        query={table.query}
+        companies={customerFilter.selected.map(customerLabel)}
+      />}
       filters={<>
         <DateRangePicker value={period} max={malaysiaDate()} allowAll onChange={(next) => {
           setPeriod(next); setSelected([]); setError(''); table.setPage(1)

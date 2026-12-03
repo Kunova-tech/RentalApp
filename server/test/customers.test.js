@@ -171,7 +171,7 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
   const pool = { execute: async (sql) => {
     queries.push(sql)
     if (sql === 'SHOW COLUMNS FROM customers') return [columns.map((Field) => ({ Field }))]
-    if (sql === 'SHOW COLUMNS FROM machines') return [['status', 'price_per_month', 'availability_override'].map((Field) => ({ Field }))]
+    if (sql === 'SHOW COLUMNS FROM machines') return [['status', 'price_per_month', 'availability_override', 'purchase_date'].map((Field) => ({ Field }))]
     if (sql === 'SHOW COLUMNS FROM process_reports') return [[{ Field: 'deleted_by' }, { Field: 'process_number' }, { Field: 'process_label' }]]
     if (sql === 'SHOW COLUMNS FROM agreement_reports') return [[{ Field: 'process_ids' }]]
     if (sql === "SHOW TABLES LIKE 'machine_options'") return [[{ table: 'machine_options' }]]

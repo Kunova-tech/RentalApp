@@ -27,7 +27,7 @@ function fixture(t, authenticated = true) {
       created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT, number TEXT, snapshot TEXT,
       process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT);
-    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
+    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, purchase_date DATE, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, process_label TEXT, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
@@ -242,6 +242,8 @@ test('saving a new rental agreement commits processes and reports together and r
   assert.equal(processes.length, 2)
   assert.equal(processes.find((row) => row.id === processId).price, 773.33)
   assert.equal(processes.find((row) => row.id === secondProcessId).price, 75)
+  const machineRevenue = async () => Object.fromEntries((await request('/api/machines')).body.data.map((row) => [row.id, row.rentalRevenue]))
+  assert.deepEqual(await machineRevenue(), { 1: 773.33, 2: 75 })
   assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
 
   const edited = { ...document, items: [
@@ -257,6 +259,7 @@ test('saving a new rental agreement commits processes and reports together and r
   assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 0)
   assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
   assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 200)
+  assert.deepEqual(await machineRevenue(), { 1: 870, 2: 0 })
 })
 
 test('process reports record the authenticated creator, ignore supplied creators and preserve the name across edits and deletion', async (t) => {

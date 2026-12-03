@@ -129,6 +129,8 @@ export const translations = {
     'process.customer': 'Company',
     'process.selectCustomer': 'Select company',
     'process.price': 'Price',
+    'process.totalPrice': 'Total Price',
+    'process.priceDateRange': 'From {from} to {to}',
 
     'process.error.machineConflict': 'This machine has not been returned yet. Please choose another machine.',
 
@@ -295,6 +297,7 @@ export const translations = {
     'table.page': 'Page {page}',
     'table.noResults.title': 'No results for “{term}”',
     'table.noResults.text': 'Check the spelling, or clear the search to see everything.',
+    'table.search': 'Search',
     'table.clearSearch': 'Clear search',
     'filter.selected': '{count} selected',
     'filter.clear': 'Clear filters',
@@ -368,6 +371,9 @@ export const translations = {
     'machineField.supplier.ph': 'e.g. UMW',
     'machineField.condition': 'Condition',
     'machineField.cost': 'Cost',
+    'machineField.purchaseDate': 'Purchase Date',
+    'machineField.rentalRevenue': 'Rental Revenue',
+    'machineError.purchaseDate': 'Enter a valid purchase date.',
 
     'machineField.type': 'Type',
     'machineField.type.ph': 'Select type',
@@ -685,6 +691,8 @@ export const translations = {
     'process.customer': '公司',
     'process.selectCustomer': '选择公司',
     'process.price': '价格',
+    'process.totalPrice': '总价',
+    'process.priceDateRange': '从 {from} 到 {to}',
 
     'process.error.machineConflict': '这台机器尚未归还，请选择其他机器。',
 
@@ -851,6 +859,7 @@ export const translations = {
     'table.page': '第 {page} 页',
     'table.noResults.title': '没有找到“{term}”',
     'table.noResults.text': '请检查拼写，或清除搜索查看全部。',
+    'table.search': '搜索',
     'table.clearSearch': '清除搜索',
     'filter.selected': '已选 {count} 项',
     'filter.clear': '清除筛选',
@@ -924,6 +933,9 @@ export const translations = {
     'machineField.supplier.ph': '例如：UMW',
     'machineField.condition': '状况',
     'machineField.cost': '成本',
+    'machineField.purchaseDate': '购入日期',
+    'machineField.rentalRevenue': '累计租金',
+    'machineError.purchaseDate': '请输入有效的购入日期。',
 
     'machineField.type': '类型',
     'machineField.type.ph': '选择类型',

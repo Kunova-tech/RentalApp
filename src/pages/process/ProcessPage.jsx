@@ -4,27 +4,34 @@ import { agreementApi } from '../../api/agreementApi'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
+import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
+import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import HoverTip from '../../components/HoverTip'
 import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
-import { CheckIcon, EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../../components/icons'
+import { BoxIcon, BuildingIcon, CheckIcon, EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { processApi } from '../../api/processApi'
 import ProcessFormPanel from './ProcessFormPanel'
 import ProcessDetailsPanel from './ProcessDetailsPanel'
+import ProcessPriceSummary from './ProcessPriceSummary'
 import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
 import { formatDate, formatDateTime } from '../../utils/dates'
 import { malaysiaDate } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
+const FILTER_KEYS = ['machineId', 'customerId']
+const allDates = () => ({ ...presetRange('all', malaysiaDate()), preset: 'all' })
+
 export default function ProcessPage() {
   const { state } = useLocation()
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
+  const [period, setPeriod] = useState(allDates)
   const [agreementLinks, setAgreementLinks] = useState([])
   const [agreementLinksError, setAgreementLinksError] = useState(false)
   const [agreementMode, setAgreementMode] = useState(state?.agreementMode || (state?.showToday ? 'rental' : ''))
@@ -110,7 +117,21 @@ export default function ProcessPage() {
     return () => { clearTimeout(timer); controller.abort() }
   }, [retry])
   const rows = processes.map((row) => ({ ...row, customerLabel: row.customer ? displayNameOf(row.customer) : '', unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
-  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
+  const dateFiltered = period.preset !== 'all'
+  const filteredRows = dateFiltered ? rows.filter((row) => {
+    const day = malaysiaDate(row.createdAt)
+    return day && day >= period.from && day <= period.to
+  }) : rows
+  const table = useTableState({ rows: filteredRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 } })
+  const machineLabels = new Map(rows.map((row) => [row.machineId, [row.unitNo, row.tesNo].filter(Boolean).join(' / ')]))
+  const companyLabels = new Map(rows.map((row) => [row.customerId, row.customerLabel || '-']))
+  const machineIds = [...machineLabels.keys()].sort((a, b) => machineLabels.get(a).localeCompare(machineLabels.get(b), lang, { numeric: true }))
+  const companyIds = [...companyLabels.keys()].sort((a, b) => companyLabels.get(a).localeCompare(companyLabels.get(b), lang))
+  const clearFilters = () => {
+    table.clearFilters()
+    setPeriod(allDates())
+  }
+  const processTable = { ...table, total: rows.length, filtering: table.filtering || dateFiltered, clearFilters }
   const columns = [
     { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
@@ -175,8 +196,23 @@ export default function ProcessPage() {
     loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
     onBack={() => setAgreementMode('')} />
   return <>
-    <TableCard table={table} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
+    <TableCard table={processTable} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
       search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={t('process.add')} onAdd={() => setForm({})}
+      filters={<>
+        <FilterPill icon={BoxIcon} label={t('nav.machine')} {...table.filter('machineId', machineIds, (id) => machineLabels.get(id))} />
+        <FilterPill icon={BuildingIcon} label={t('process.customer')} {...table.filter('customerId', companyIds, (id) => companyLabels.get(id))} />
+        <DateRangePicker value={period} max={malaysiaDate()} allowAll onChange={(next) => {
+          setPeriod(next)
+          table.setPage(1)
+        }} />
+      </>}
+      footerSummary={<ProcessPriceSummary
+        rows={table.list}
+        period={period}
+        query={table.query}
+        machines={table.filters.machineId.map((id) => machineLabels.get(id) ?? id)}
+        companies={table.filters.customerId.map((id) => companyLabels.get(id) ?? (id || '-'))}
+      />}
       toolbarActions={<>
         <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>
         <button type="button" className="btn" onClick={() => setAgreementMode('return')} disabled={loading || Boolean(error)}>{t('process.returnAgreementCreation')}</button>
@@ -187,7 +223,7 @@ export default function ProcessPage() {
     {form && <ProcessFormPanel key={form.process?.id || 'new'} process={form.process} onClose={() => setForm(null)} onSaved={(row) => {
       setProcesses((list) => form.process ? list.map((item) => item.id === row.id ? row : item) : [row, ...list])
       setForm(null)
-      table.clearFilters()
+      clearFilters()
       setToast(t('process.saved'))
     }} />}
     {viewing && <ProcessDetailsPanel key={viewing} id={viewing} onClose={() => setViewing(null)} onEdit={(row) => { setViewing(null); setForm({ process: row }) }} />}

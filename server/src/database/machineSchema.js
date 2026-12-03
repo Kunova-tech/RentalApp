@@ -5,6 +5,7 @@ export async function initializeMachineSchema(db) {
       supplier VARCHAR(255) NOT NULL,
       machine_condition VARCHAR(4) NOT NULL,
       cost DECIMAL(12,2) NOT NULL,
+      purchase_date DATE NULL DEFAULT NULL,
       machine_type VARCHAR(40) NOT NULL,
       brand VARCHAR(120) NOT NULL,
       model VARCHAR(120) NOT NULL,
@@ -30,5 +31,8 @@ export async function initializeMachineSchema(db) {
   }
   if (!columns.some((column) => column.Field === 'status')) {
     await db.execute("ALTER TABLE machines ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")
+  }
+  if (!columns.some((column) => column.Field === 'purchase_date')) {
+    await db.execute('ALTER TABLE machines ADD COLUMN purchase_date DATE NULL DEFAULT NULL')
   }
 }

@@ -12,6 +12,8 @@ import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
+import { formatMachinePurchaseDate, machineMoney } from '../../utils/machines'
+import { malaysiaDate } from '../../utils/processAgreements'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
@@ -31,7 +33,8 @@ function matchesAvailability(machine, filter) {
 
 
 export default function MachinePage() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const today = malaysiaDate()
   const [machines, setMachines] = useState([])
   const [availabilityFilter, setAvailabilityFilter] = useState('default')
   const [loading, setLoading] = useState(true)
@@ -178,6 +181,9 @@ export default function MachinePage() {
     { key: 'brand', label: t('machine.col.brand'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.brand} /> },
     { key: 'model', label: t('machine.col.model'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.model} /> },
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
+    { key: 'purchaseDate', label: t('machineField.purchaseDate'), sortable: true, priority: 'p2',
+      render: (m) => <Clip text={formatMachinePurchaseDate(m.purchaseDate, today, lang)} /> },
+    { key: 'rentalRevenue', label: t('machineField.rentalRevenue'), sortable: true, align: 'right', render: (m) => `RM ${machineMoney.format(m.rentalRevenue ?? 0)}` },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
       const tone = { in_stock: 'green', rented_out: 'blue', checking: 'orange', scrap: 'red' }[availability] || 'grey'

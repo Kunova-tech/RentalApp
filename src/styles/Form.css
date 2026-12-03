@@ -210,12 +210,14 @@
   min-width: 0;
 }
 
+.form-field__with-action > input,
 .form-field__with-action .form-field__select {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 /* The focused part draws its ring above the other part's edge */
+.form-field__with-action > input:focus,
 .form-field__with-action .form-field__select:focus,
 .form-field__action:focus-visible {
   position: relative;
@@ -228,11 +230,14 @@
   height: 48px;
   display: grid;
   place-items: center;
-  margin-left: -1.5px; /* share one line with the dropdown */
+  margin-left: -1.5px; /* share one line with the control */
   border-radius: 0 13px 13px 0;
   border: 1.5px solid var(--border);
   background: #f6f9ff;
   color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   transition:
     border-color 0.2s,
