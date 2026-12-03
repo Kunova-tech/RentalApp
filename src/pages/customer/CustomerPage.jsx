@@ -8,6 +8,7 @@ import TableCard from '../../components/TableCard'
 import useActionColumn from '../../hooks/useActionColumn'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
+import StatusFilter from '../../components/StatusFilter'
 import { MapPinIcon, TrashIcon, UsersIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
@@ -94,6 +95,7 @@ export default function CustomerPage() {
     rows: all,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
+    initialFilters: { status: ['enable'] },
     initialSort: { key: 'displayName', dir: 1 },
   })
 
@@ -213,7 +215,7 @@ export default function CustomerPage() {
     { key: 'location', label: t('customer.col.customerLocation'), priority: 'wide', render: (c) => <Clip text={c.location} /> },
     */
     { key: 'status', label: t('status.label'), sortable: true, render: (c) => <StatusToggle value={c.status} label={c.displayName}
-      disabled={!canEdit || Boolean(statusBusyId) || deletingBusy} onChange={(status) => changeStatus(c, status)} /> },
+      disabled={Boolean(statusBusyId) || deletingBusy} onChange={canEdit ? (status) => changeStatus(c, status) : undefined} /> },
     useActionColumn((c) => c.displayName, {
       view: (c) => setViewing({ id: c.id, editing: false, opened: Date.now() }),
       edit: canEdit ? (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }) : undefined,
@@ -236,6 +238,7 @@ export default function CustomerPage() {
         search={{ placeholder: t('customer.search'), label: t('customer.searchLabel') }}
         filters={
           <>
+            <StatusFilter table={table} />
             <FilterPill
               icon={MapPinIcon}
               label={t('customer.col.location')}

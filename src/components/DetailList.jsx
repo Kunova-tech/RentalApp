@@ -8,9 +8,9 @@ import '../styles/Details.css'
 //     <DetailRow label="Phone Number" value="+60 12-345 6789" copy />
 //   </DetailSection>
 // tone: blue | teal | violet (colour of the small icon)
-export function DetailSection({ icon: Icon, tone = 'blue', title, children }) {
+export function DetailSection({ icon: Icon, tone = 'blue', title, className, children }) {
   return (
-    <section className="detail-section">
+    <section className={className ? `detail-section ${className}` : 'detail-section'}>
       <h3 className="detail-section__title">
         <span className={`detail-section__icon detail-section__icon--${tone}`} aria-hidden="true">
           <Icon width={18} height={18} />

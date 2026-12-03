@@ -25,7 +25,7 @@ export default function SidePanel({
   primaryActionRef,
   children,
   initialFocusRef,
-  companion,
+  renderCompanion,
 }) {
   const { t } = useLanguage()
   const panelRef = useRef(null)
@@ -63,6 +63,13 @@ export default function SidePanel({
     }
   }
 
+  const closeButton = (
+    <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={requestClose} disabled={actions?.busy}>
+      <CloseIcon width={22} height={22} />
+    </button>
+  )
+
+  const companion = renderCompanion?.(closeButton)
   const content = (
     <>
       <header className="side-panel__head">
@@ -76,9 +83,7 @@ export default function SidePanel({
           <h2 id="side-panel-title">{title}</h2>
           {subtitle && <div className="side-panel__subtitle">{subtitle}</div>}
         </div>
-        <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={requestClose} disabled={actions?.busy}>
-          <CloseIcon width={22} height={22} />
-        </button>
+        {!companion && closeButton}
       </header>
       <div className="side-panel__body">{children}</div>
       {(actions || footer) && <footer className="side-panel__foot">{actions ? <PanelActions {...actions} primaryActionRef={primaryActionRef} /> : footer}</footer>}

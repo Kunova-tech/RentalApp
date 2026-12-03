@@ -34,6 +34,16 @@
   gap: 10px;
 }
 
+.table-status-filter {
+  width: 150px;
+  min-width: 0;
+}
+
+.table-status-filter .dropdown .dropdown__trigger {
+  height: 46px;
+  font-weight: 600;
+}
+
 .data-toolbar__count {
   font-size: 14px;
   color: var(--text-muted);

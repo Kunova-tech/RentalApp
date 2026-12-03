@@ -12,6 +12,7 @@ import { EyeIcon, LockIcon, PencilIcon, TrashIcon, UsersIcon } from '../../compo
 import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
+import StatusFilter from '../../components/StatusFilter'
 import AddEmployeePanel from './AddEmployeePanel'
 import EmployeeDetailsPanel from './EmployeeDetailsPanel'
 import EmployeeRolesPanel from './EmployeeRolesPanel'
@@ -68,7 +69,8 @@ export default function EmployeePage() {
     if (!row.roleId || row.roleId === DEFAULT_ROLE_ID) return t('employee.employee')
     return roles?.find((role) => role.id === row.roleId)?.name ?? row.roleId
   }
-  const table = useTableState({ rows: employees, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
+  const table = useTableState({ rows: employees, searchFields: SEARCH_FIELDS,
+    initialFilters: { status: ['enable'] }, initialSort: { key: 'createdAt', dir: -1 } })
   const removeEmployee = async () => {
     if (!deleting || removing.current) return
     removing.current = true
@@ -124,6 +126,7 @@ export default function EmployeePage() {
   return <>
     <TableCard table={table} label={t('nav.employee')} loading={loading} loadingText={t('employee.loading')} loadError={error} onRetry={() => { setLoading(true); setError(''); setReload((n) => n + 1) }}
       search={{ placeholder: t('employee.search'), label: t('employee.search') }} count={(count) => t('employee.count', { count })} addLabel={t('employee.add')} onAdd={() => setAdding(true)}
+      filters={<StatusFilter table={table} />}
       toolbarActions={<button className="btn" type="button" disabled={!roles || loading || Boolean(error)} onClick={() => setManagingRoles(true)}>
         <LockIcon width={18} height={18} />{t('roles.title')}
       </button>}
@@ -136,7 +139,7 @@ export default function EmployeePage() {
           ? current.map((item) => item.id === role.id ? role : item) : [...current, role])
         setToast(t('roles.saved'))
       }} />}
-    {adding && <AddEmployeePanel roles={roles} onClose={() => setAdding(false)} onSaved={(row) => { setEmployees((rows) => [row, ...rows]); setAdding(false); table.search(''); setToast(t('employee.saved')) }} />}
+    {adding && <AddEmployeePanel roles={roles} onClose={() => setAdding(false)} onSaved={(row) => { setEmployees((rows) => [row, ...rows]); setAdding(false); table.search(''); table.resetFilters(); setToast(t('employee.saved')) }} />}
     {editing && <AddEmployeePanel key={editing.id} employee={editing} roles={roles} onClose={() => setEditing(null)} onSaved={(row, { passwordChanged }) => {
       setEmployees((rows) => rows.map((item) => item.id === row.id ? row : item))
       setEditing(null)

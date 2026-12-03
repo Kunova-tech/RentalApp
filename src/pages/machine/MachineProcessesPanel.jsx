@@ -3,6 +3,7 @@ import { processApi } from '../../api/processApi'
 import DataTable from '../../components/DataTable'
 import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
 import FilterPill from '../../components/FilterPill'
+// import StatusFilter from '../../components/StatusFilter'
 import TableCard from '../../components/TableCard'
 import { Clip } from '../../components/TableCells'
 import { BuildingIcon, RefreshIcon } from '../../components/icons'
@@ -18,7 +19,7 @@ const FILTER_KEYS = ['customerId']
 const SEARCH_FIELDS = []
 const allDates = () => ({ ...presetRange('all', malaysiaDate()), preset: 'all' })
 
-export default function MachineProcessesPanel({ machineId }) {
+export default function MachineProcessesPanel({ machineId, closeButton }) {
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
   const [period, setPeriod] = useState(allDates)
@@ -48,6 +49,7 @@ export default function MachineProcessesPanel({ machineId }) {
     createdDay && createdDay >= period.from && createdDay <= period.to) : rows
   const table = useTableState({
     rows: datedRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 },
+    initialFilters: { status: ['enable'] },
   })
   const customers = new Map(rows.map(({ customerId, customerLabel }) => [customerId, customerLabel]))
   const customerIds = [...customers.keys()].sort((a, b) => customers.get(a).localeCompare(customers.get(b), lang))
@@ -72,12 +74,14 @@ export default function MachineProcessesPanel({ machineId }) {
     <header className="side-panel__head">
       <span className="side-panel__icon" aria-hidden="true"><RefreshIcon width={24} height={24} /></span>
       <div className="side-panel__titles"><h2 id="machine-processes-title">{t('machine.processHistory')}</h2></div>
+      {closeButton}
     </header>
     <div className="side-panel__body">
       <TableCard table={filteredTable} label={t('machine.processHistory')} loading={loading} loadingText={t('process.loading')}
         loadError={error ? t('machine.processLoadError') : ''} onRetry={() => { setLoading(true); setError(false); setRetry((n) => n + 1) }}
         count={(count) => t('process.count', { count })}
         filters={<>
+          {/* <StatusFilter table={table} /> */}
           <FilterPill icon={BuildingIcon} label={t('process.customer')} {...customerFilter} />
           <div className="machine-processes__date">
             <span>{t('customer.col.createdAt')}</span>

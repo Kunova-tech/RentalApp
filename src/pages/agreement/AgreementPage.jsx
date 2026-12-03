@@ -168,6 +168,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const canSelectReturns = editing && directReturn && !equipmentLocked
   const canPickEquipment = canBuildProcesses || canSelectReturns
   const canSaveAgreement = Boolean(draft || savedAgreement || processesSaved || (directReturn && items.length))
+  const canSubmitAgreement = canSaveAgreement || (canBuildProcesses && Boolean(companyId && items[0]?.machineId))
   const [addingEquipment, setAddingEquipment] = useState(true)
   const showEmptyEquipmentRow = !draft && !savedAgreement && !equipmentLocked && addingEquipment
   const [customizing, setCustomizing] = useState(false)
@@ -502,7 +503,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }, [])
 
   const save = async () => {
-    if ((!canSaveAgreement && !canBuildProcesses) || !editing || selectingReturn || savingRef.current || !loaded.current || !values.no.trim()) return
+    if (!canSubmitAgreement || !editing || selectingReturn || savingRef.current || !loaded.current || !values.no.trim()) return
     const invalidRateIndex = items.findIndex((item) => !validAgreementRate(item.rate))
     if (invalidRateIndex !== -1) {
       setSaveError(t('agreement.rateRequired', { n: invalidRateIndex + 1 }))
@@ -511,7 +512,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     }
     let documentValues = { ...values, no: values.no.trim() }
     if (canBuildProcesses) {
-      if (!companyId || !items.length) return
       const rentalDate = values.hireFrom || values.deliveryDate || ''
       const endDate = values.hireTo || ''
       const errors = processErrors({ machineId: items[0].machineId, customerId: companyId, rentalDate, endDate })
@@ -726,24 +726,20 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
           </button>}
           <button type="button" className="btn" onClick={print} disabled={!canPrint}
-            title={editing && canSaveAgreement ? t('agreement.printAfterSave') : undefined}>
+            title={editing ? t('agreement.printAfterSave') : undefined}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>
-          {canBuildProcesses && <button type="button" className="btn btn--primary" onClick={save}
-            aria-label={t(saving ? 'customer.saving' : 'agreement.save')}
-            disabled={loading || saving || !ready || customizing || !companyId || !items[0]?.machineId || !values.no.trim() || (numberError && !hasEditedNumber)}>
+          {editing ? <button type="button" className="btn btn--primary" onClick={save}
+            disabled={!canSubmitAgreement || loading || saving || selectingReturn || !ready || customizing ||
+              !values.no.trim() || (numberError && !hasEditedNumber)}>
             <CheckIcon width={18} height={18} />
             <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
-          </button>}
-          {canSaveAgreement && canEditDocument && (editing ? <button type="button" className="btn btn--primary" onClick={save} disabled={loading || saving || selectingReturn || !ready || !values.no.trim() || (numberError && !hasEditedNumber)}>
-            <CheckIcon width={18} height={18} />
-            <span className="btn__label">{t(saving ? 'customer.saving' : 'agreement.save')}</span>
-          </button> : <button type="button" className="btn btn--primary" disabled={loading || saving || !ready}
+          </button> : canSaveAgreement && canEditDocument && <button type="button" className="btn btn--primary" disabled={loading || saving || !ready}
             onClick={startEditing}>
             <PencilIcon width={18} height={18} />
             <span className="btn__label">{t('row.edit')}</span>
-          </button>)}
+          </button>}
         </div>
 
         {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}

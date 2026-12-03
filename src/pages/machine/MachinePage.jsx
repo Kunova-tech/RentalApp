@@ -8,6 +8,7 @@ import TableCard from '../../components/TableCard'
 import useActionColumn from '../../hooks/useActionColumn'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
+import StatusFilter from '../../components/StatusFilter'
 import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
@@ -98,6 +99,7 @@ export default function MachinePage() {
     rows: visibleMachines,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
+    initialFilters: { status: ['enable'] },
     initialSort: { key: 'unitNo', dir: 1 },
   })
 
@@ -196,7 +198,7 @@ export default function MachinePage() {
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
-      disabled={!canEdit || Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
+      disabled={Boolean(busyId)} onChange={canEdit ? (status) => changeStatus(m, status) : undefined} /> },
     useActionColumn((m) => m.unitNo, {
       view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
       edit: canEdit ? (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) } : undefined,
@@ -216,6 +218,7 @@ export default function MachinePage() {
         search={{ placeholder: t('machine.search'), label: t('machine.searchLabel') }}
         filters={
           <>
+            <StatusFilter table={table} />
             <div className="machine-visibility-filter">
               <Dropdown
                 aria-label={t('machine.availability')}

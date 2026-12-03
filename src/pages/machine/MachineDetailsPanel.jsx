@@ -37,16 +37,18 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     <SidePanel
       open title={machine.unitNo} icon={MachineIcon}
       onRequestClose={onClose}
-      companion={canAccess(user, 'process') ? <MachineProcessesPanel machineId={machine.id} /> : undefined}
+      renderCompanion={canAccess(user, 'process')
+        ? (closeButton) => <MachineProcessesPanel machineId={machine.id} closeButton={closeButton} />
+        : undefined}
       actions={{
         onCancel: onClose,
         cancelLabel: t('form.close'),
         primary: onSave ? { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) } : undefined,
       }}
     >
-      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')}>
+      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')} className="machine-details">
         <DetailRow label={t('machine.availability')} value={t(`machine.availability.${machine.availability || 'in_stock'}`)} />
-        {['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo'].map(row)}
+        {['tesNo', 'unitNo', 'type', 'frpValue', 'brand', 'model', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
         {['supplier', 'purchaseDate', 'condition', 'cost', 'rentalRevenue'].map(row)}

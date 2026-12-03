@@ -13,6 +13,11 @@ export default function BadgeToggle({ value, options, onChange, label, switchTo,
     options.findIndex((o) => o.value === value),
   )
   const current = options[index]
+
+  if (!onChange) {
+    return <span className={`badge badge--dot ${current.badge}`}>{current.label}</span>
+  }
+
   const next = options[(index + 1) % options.length]
 
   return (

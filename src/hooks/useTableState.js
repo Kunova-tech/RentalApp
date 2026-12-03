@@ -64,11 +64,12 @@ const emptyFilters = (keys) => Object.fromEntries(keys.map((k) => [k, []]))
 // rows:         the full list (with any worked-out fields already added)
 // searchFields: fields the search box looks in (a constant list, defined outside the page)
 // filterKeys:   fields that have a filter pill
+// initialFilters: selected filters when the table opens
 // initialSort:  e.g. { key: 'name', dir: 1 }
 // Pass the result straight to <TableCard table={...}>.
-export function useTableState({ rows, searchFields, filterKeys = [], initialSort }) {
+export function useTableState({ rows, searchFields, filterKeys = [], initialFilters, initialSort }) {
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState(() => emptyFilters(filterKeys))
+  const [filters, setFilters] = useState(() => ({ ...emptyFilters(filterKeys), ...initialFilters }))
   const [sort, setSort] = useState(initialSort)
   const [page, setPage] = useState(1)
   const [pageSizeChoice, pageSize, savePageSize] = usePageSize()
@@ -114,6 +115,11 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialSort
     setPage(1)
   }
 
+  const resetFilters = () => {
+    setFilters({ ...emptyFilters(Object.keys(filters)), ...initialFilters })
+    setPage(1)
+  }
+
   return {
     total: rows.length,
     list,
@@ -122,6 +128,7 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialSort
     filters,
     filtering,
     clearFilters,
+    resetFilters,
     // Props for one <FilterPill>: its options (with counts), the choice and the change handler
     filter: (key, values, labelOf = (v) => v) => ({
       options: values.map((value) => ({
@@ -144,12 +151,15 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialSort
       savePageSize(size)
       setPage(1)
     },
-    // After adding a row: clear search and filters and go to the page where it lands.
+    // After adding a row: restore default filters and go to the page where it lands.
     // nextRows is the full list including the new row.
     showRow: (id, nextRows) => {
-      const index = sortRows(nextRows, sort).findIndex((r) => r.id === id)
+      const visible = nextRows.filter((row) => Object.entries(initialFilters ?? {}).every(
+        ([key, values]) => !values.length || values.includes(row[key]),
+      ))
+      const index = sortRows(visible, sort).findIndex((r) => r.id === id)
       setQuery('')
-      setFilters(emptyFilters(Object.keys(filters)))
+      resetFilters()
       setPage(Math.floor(Math.max(index, 0) / pageSize) + 1)
     },
   }
