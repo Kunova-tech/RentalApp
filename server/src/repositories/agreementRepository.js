@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { agreementDefaults } from '../models/agreementDefaults.js'
-import { agreementProcessIds, syncRentalProcessPrices } from '../utils/agreementProcesses.js'
+import { agreementProcessIds, checkRentalProcessLinks, syncRentalProcessPrices } from '../utils/agreementProcesses.js'
 
 const SAVED_AGREEMENTS = '(SELECT * FROM agreements UNION ALL SELECT * FROM return_agreements) AS saved_agreements'
 const tableFor = (kind) => {
@@ -49,7 +49,7 @@ export function createAgreementRepository(db) {
         snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
-    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null, prepareSnapshot) {
+    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null, prepareSnapshot, authorizeSave) {
       const table = tableFor(kind)
       const connection = await db.getConnection()
       let locked = false
@@ -73,13 +73,15 @@ export function createAgreementRepository(db) {
         stage = 'read-agreement'
         const [reports] = await connection.execute('SELECT deleted_at FROM agreement_reports WHERE id = ? FOR UPDATE', [id])
         if (reports[0]?.deleted_at) throw Object.assign(new Error('This agreement has been deleted.'), { status: 409 })
-        const [existing] = await connection.execute(`SELECT id, kind, number${prepareSnapshot ? ', snapshot' : ''} FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
+        const checkLinks = authorizeSave && kind === 'rental'
+        const [existing] = await connection.execute(`SELECT id, kind, number${prepareSnapshot || checkLinks ? ', snapshot' : ''} FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
+        authorizeSave?.(existing[0] && !prepareSnapshot ? 'edit' : 'create')
         if (existing[0] && existing[0].kind !== kind) {
           throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
         }
+        const stored = existing[0]?.snapshot
+        const savedSnapshot = typeof stored === 'string' ? JSON.parse(stored) : stored
         if (prepareSnapshot && existing[0]) {
-          const stored = existing[0].snapshot
-          const savedSnapshot = typeof stored === 'string' ? JSON.parse(stored) : stored
           const ids = new Set(savedSnapshot.items.map((item) => item.process?.id))
           if (savedSnapshot.items.length !== snapshot.items.length ||
               !snapshot.items.every((item) => ids.has((kind === 'return' ? item.process.id : item.id).toLowerCase()))) {
@@ -90,24 +92,25 @@ export function createAgreementRepository(db) {
           return { id, kind, number: existing[0].number, snapshot: savedSnapshot }
         }
         stage = 'prepare-processes'
-        const document = prepareSnapshot ? await prepareSnapshot(connection)
-          : kind === 'rental' ? await syncRentalProcessPrices(connection, snapshot) : snapshot
+        const prepared = prepareSnapshot ? await prepareSnapshot(connection) : snapshot
+        if (checkLinks) await checkRentalProcessLinks(connection, prepared, savedSnapshot)
+        const document = !prepareSnapshot && kind === 'rental' ? await syncRentalProcessPrices(connection, prepared) : prepared
         stage = 'calculate-number'
         const number = autoNumber ? existing[0]?.number ?? await nextSavedNumber(connection) : document.values.no
-        const savedSnapshot = { ...document, values: { ...document.values, no: number } }
+        const savedDocument = { ...document, values: { ...document.values, no: number } }
         stage = existing[0] ? 'update-agreement' : 'insert-agreement'
         if (existing[0]) {
           await connection.execute(`UPDATE ${table} SET number = ?, snapshot = ?, updated_by = ? WHERE id = ?`,
-            [number, JSON.stringify(savedSnapshot), userId, id])
+            [number, JSON.stringify(savedDocument), userId, id])
         } else {
           await connection.execute(`INSERT INTO ${table} (id, kind, number, snapshot, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)`,
-            [id, kind, number, JSON.stringify(savedSnapshot), userId, userId])
+            [id, kind, number, JSON.stringify(savedDocument), userId, userId])
         }
         stage = 'save-report'
-        const processIds = JSON.stringify(await agreementProcessIds(connection, savedSnapshot))
+        const processIds = JSON.stringify(await agreementProcessIds(connection, savedDocument))
         if (existing[0]) {
           await connection.execute('UPDATE agreement_reports SET number = ?, snapshot = ?, process_ids = ? WHERE id = ? AND deleted_at IS NULL',
-            [number, JSON.stringify(savedSnapshot), processIds, id])
+            [number, JSON.stringify(savedDocument), processIds, id])
         } else {
           await connection.execute(`INSERT INTO agreement_reports (id, kind, number, snapshot, process_ids, created_by, created_at)
             SELECT id, kind, number, snapshot, ?, ?, created_at FROM ${table} WHERE id = ?`,
@@ -122,7 +125,7 @@ export function createAgreementRepository(db) {
         stage = 'commit'
         await connection.commit()
         inTransaction = false
-        return { id, kind, number, ...(prepareSnapshot ? { snapshot: savedSnapshot } : {}) }
+        return { id, kind, number, ...(prepareSnapshot ? { snapshot: savedDocument } : {}) }
       } catch (error) {
         if (inTransaction) {
           try { await connection.rollback() }

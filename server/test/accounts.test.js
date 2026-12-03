@@ -429,14 +429,16 @@ test('only Super Admin can create and update roles, with validation and stale-wr
   assert.equal((await request('/api/roles', 'POST', body)).status, 403)
   actor = { ...employee, role: 'super_admin' }
   assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { employee: 'manage' } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { rentalAgreement: ['create'] } }, adminCookie)).status, 400)
   assert.equal((await request('/api/roles', 'POST', { ...body, name: 'Super Admin' }, adminCookie)).status, 400)
   const created = await request('/api/roles', 'POST', body, adminCookie)
   assert.equal(created.status, 201)
   const path = `/api/roles/${created.body.data.id}`
   assert.deepEqual((await request('/api/roles', 'GET', undefined, adminCookie)).body.data, [role])
-  const updated = await request(path, 'PUT', { ...body, permissions: { machine: 'manage' }, version: 1 }, adminCookie)
+  const updated = await request(path, 'PUT', { ...body, permissions: { machine: 'manage', rentalAgreement: ['view', 'create'], returnAgreement: [] }, version: 1 }, adminCookie)
   assert.equal(updated.body.data.version, 2)
   assert.equal(updated.body.data.permissions.machine, 'manage')
+  assert.deepEqual(updated.body.data.permissions.rentalAgreement, ['view', 'create'])
   assert.equal((await request(path, 'PUT', { ...body, version: 1 }, adminCookie)).status, 412)
   assert.equal((await request('/api/roles/super_admin', 'PUT', { ...body, version: 1 }, adminCookie)).status, 400)
 })
@@ -459,10 +461,12 @@ test('current role permissions govern existing sessions and block writes through
   assert.equal((await request('/api/customers', 'POST', {})).status, 403)
   assert.equal((await request('/api/machines')).status, 403)
   assert.equal((await request(`/api/reports/${roleId}`, 'DELETE')).status, 403)
+  assert.equal((await request('/api/processes', 'POST', {})).status, 403)
+  assert.equal((await request('/api/processes/batch', 'POST', {})).status, 403)
   const rental = { kind: 'rental', processCompanyId: roleId, snapshot: {
     values: { no: '00001' }, header: {}, template: [], machines: [], items: [{ rate: '50' }],
   } }
-  assert.equal((await request(`/api/agreements/${roleId}`, 'PUT', rental)).status, 403)
+  assert.equal((await request(`/api/agreements/${roleId}`, 'PUT', rental)).status, 400)
   permissions = { process: 'view', agreementReport: 'manage' }
   assert.equal((await request('/api/customers')).status, 403)
   assert.equal((await request(`/api/processes/${roleId}/agreements`)).status, 403)

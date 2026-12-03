@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES } from '../../../src/utils/permissions.js'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES } from '../../../src/utils/permissions.js'
 
 const fail = (message, status) => Object.assign(new Error(message), { status })
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -14,13 +14,20 @@ const publicRole = ({ id, name, permissions, version }) => ({
   id, name, permissions: typeof permissions === 'string' ? JSON.parse(permissions) : permissions, version,
 })
 
+function validPermission(module, value) {
+  if (module !== 'agreement' && !Object.hasOwn(PERMISSION_MODULES, module)) return false
+  if (!Array.isArray(value)) return PERMISSION_LEVELS.includes(value)
+  return CRUD_MODULES.includes(module) && new Set(value).size === value.length &&
+    value.every((action) => CRUD_ACTIONS.includes(action)) && (!value.length || value.includes('view'))
+}
+
 function validateRole(body, id) {
   const name = id === DEFAULT_ROLE_ID ? 'Employee' : typeof body?.name === 'string' ? body.name.trim() : ''
   if (!name || name.length > 80) throw fail('Role name is required (maximum 80 characters).', 400)
   if (id !== DEFAULT_ROLE_ID && reserved.has(name.toLowerCase())) throw fail('This role name is reserved.', 400)
   const permissions = body?.permissions
   if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions) ||
-      Object.entries(permissions).some(([key, value]) => !Object.hasOwn(PERMISSION_MODULES, key) || !PERMISSION_LEVELS.includes(value))) {
+      Object.entries(permissions).some(([key, value]) => !validPermission(key, value))) {
     throw fail('Invalid role permissions.', 400)
   }
   return { name, permissions }

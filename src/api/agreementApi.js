@@ -1,4 +1,10 @@
 export const agreementApi = {
+  async rentalOptions(signal) {
+    const response = await fetch('/api/agreements/rental-options', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load rental options.')
+    return result.data
+  },
   async defaults(kind, signal) {
     const response = await fetch(`/api/agreements/defaults/${kind}`, { signal, cache: 'no-store' })
     const result = await response.json()

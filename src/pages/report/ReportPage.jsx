@@ -24,7 +24,7 @@ const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'cust
 export default function ReportPage() {
   const { t, lang } = useLanguage()
   const { user } = useAuth()
-  const canDelete = canAccess(user, 'processReport', 'manage') && canAccess(user, 'process', 'manage')
+  const canDelete = canAccess(user, 'processReport', 'manage') && canAccess(user, 'process', 'delete')
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

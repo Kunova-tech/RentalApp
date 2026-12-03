@@ -5,7 +5,7 @@ import FormField from '../../components/FormField'
 import { LockIcon, PlusIcon } from '../../components/icons'
 import SidePanel from '../../components/SidePanel'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES } from '../../utils/permissions'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES, permissionActions } from '../../utils/permissions'
 
 const SUPER_ADMIN = { id: 'super_admin', permissions: DEFAULT_PERMISSIONS }
 const NEW_ROLE = { id: '', name: '', permissions: {} }
@@ -21,7 +21,8 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
   const superAdmin = draft.id === SUPER_ADMIN.id
   const original = superAdmin ? SUPER_ADMIN : roles.find((role) => role.id === draft.id) ?? NEW_ROLE
   const dirty = draft.name?.trim() !== original.name || Object.keys(PERMISSION_MODULES)
-    .some((module) => (draft.permissions[module] ?? 'none') !== (original.permissions[module] ?? 'none'))
+    .some((module) => CRUD_ACTIONS.some((action) =>
+      permissionActions(draft.permissions, module).includes(action) !== permissionActions(original.permissions, module).includes(action)))
   const changeDraft = (next) => {
     setDraft(next)
     setError('')
@@ -41,9 +42,9 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
     setError('')
     setConflict(false)
     try {
-      const permissions = Object.fromEntries(Object.keys(PERMISSION_MODULES)
-        .filter((module) => Object.hasOwn(draft.permissions, module))
-        .map((module) => [module, draft.permissions[module]]))
+      const permissions = Object.fromEntries(Object.keys(PERMISSION_MODULES).map((module) => [
+        module, CRUD_MODULES.includes(module) ? permissionActions(draft.permissions, module) : draft.permissions[module] ?? 'none',
+      ]))
       const values = { name: draft.name, permissions }
       const role = draft.id
         ? await accountApi.updateRole(draft.id, { ...values, version: draft.version })
@@ -73,6 +74,11 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
     }
   }
   const roleLabel = (role) => role.id === DEFAULT_ROLE_ID ? t('employee.employee') : role.name
+  const toggleAction = (module, action, checked) => {
+    const actions = permissionActions(draft.permissions, module)
+    const next = checked ? [...actions, action] : action === 'view' ? [] : actions.filter((value) => value !== action)
+    setDraft((current) => ({ ...current, permissions: { ...current.permissions, [module]: next } }))
+  }
 
   return <SidePanel open title={t('roles.title')} icon={LockIcon} onRequestClose={close} actions={{
     onCancel: close,
@@ -107,7 +113,18 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
         )}
       </section>
       <section className="form-section form-grid form-grid--2" aria-label={t('roles.permissions')}>
-        {Object.entries(PERMISSION_MODULES).map(([module, label]) => <FormField
+        {Object.entries(PERMISSION_MODULES).map(([module, label]) => CRUD_MODULES.includes(module) ?
+          <fieldset className="role-permissions" key={module} disabled={busy || superAdmin}>
+            <legend>{t(label)}</legend>
+            {CRUD_ACTIONS.map((action) => {
+              const permissions = permissionActions(draft.permissions, module)
+              return <label key={action} className="role-permission-action">
+                <input type="checkbox" checked={permissions.includes(action)} disabled={action !== 'view' && !permissions.includes('view')}
+                  onChange={(event) => toggleAction(module, action, event.target.checked)} />
+                {t(`roles.action.${action}`)}
+              </label>
+            })}
+          </fieldset> : <FormField
           key={module} id={`role-permission-${module}`} label={t(label)} disabled={busy || superAdmin}
           value={draft.permissions[module] ?? 'none'} onChange={(event) => {
             const level = event.target.value

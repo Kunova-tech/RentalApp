@@ -7,7 +7,6 @@ import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
 import { ChevronLeftIcon, FileCheckIcon, UsersIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
-import { customerApi } from '../../api/customerApi'
 import { agreementApi } from '../../api/agreementApi'
 import { agreedProcesses, malaysiaDate, processAgreementDrafts, returnAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
 import ProcessPriceSummary from './ProcessPriceSummary'
@@ -71,7 +70,7 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
         const agreements = await Promise.all(ids.map((id) => agreementApi.get(id)))
         drafts = returnAgreementDrafts(chosen, agreements)
       } else {
-        const customers = chosen.some((row) => row.customerId) ? await customerApi.list() : []
+        const { companies: customers } = chosen.some((row) => row.customerId) ? await agreementApi.rentalOptions() : { companies: [] }
         drafts = processAgreementDrafts(chosen, customers)
       }
       navigate('/agreement', { state: {

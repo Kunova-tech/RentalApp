@@ -11,7 +11,7 @@ import DateRangePicker, { dayKey, presetRange } from '../../components/DateRange
 import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { canAccess } from '../../utils/permissions'
+import { agreementModule, canAccess } from '../../utils/permissions'
 import { formatDate } from '../../utils/dates'
 import { useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
@@ -24,7 +24,8 @@ const SEARCH_FIELDS = ['number', 'processIdsLabel', 'customer', 'unitsLabel', 'e
 export default function AgreementReportPage() {
   const { t, lang } = useLanguage()
   const { user } = useAuth()
-  const canDelete = canAccess(user, 'agreementReport', 'manage') && canAccess(user, 'agreement', 'manage')
+  const canDelete = canAccess(user, 'agreementReport', 'manage') && canAccess(user, 'agreement', 'delete')
+  const canDeleteRow = (row) => canDelete && canAccess(user, agreementModule(row.kind), 'delete')
   const [agreements, setAgreements] = useState([])
   const [deleting, setDeleting] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -102,7 +103,7 @@ export default function AgreementReportPage() {
     { key: 'hireFrom', label: t('agreementReport.hireFrom'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.hireFrom) || '—'}</span> },
     { key: 'hireTo', label: t('agreementReport.hireTo'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.hireTo) || '—'}</span> },
     { key: 'total', label: t('agreementReport.total'), sortable: true, align: 'right', render: (row) => row.total == null ? <Clip text="" /> : <span className="report-amount">{money(row.total)}</span> },
-    ...(canDelete ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt ? null : <RowActions label={row.number} actions={[
+    ...(canDelete ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt || !canDeleteRow(row) ? null : <RowActions label={row.number} actions={[
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } } },
     ]} /> }] : []),
   ]
@@ -122,7 +123,7 @@ export default function AgreementReportPage() {
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('agreementReport.emptyText') }} filterEmpty={{ title: t('report.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} rowClassName={(row) => row.deletedAt ? 'report-row--deleted' : ''} />
     </TableCard>
-    <ConfirmDialog open={canDelete && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon} title={t('agreementReport.deleteTitle')} text={t('agreementReport.deleteText')}
+    <ConfirmDialog open={Boolean(deleting && canDeleteRow(deleting))} icon={TrashIcon} confirmIcon={TrashIcon} title={t('agreementReport.deleteTitle')} text={t('agreementReport.deleteText')}
       keepLabel={t('form.cancel')} confirmLabel={t(busy ? 'process.deleting' : 'row.delete')} busy={busy} onKeep={() => setDeleting(null)} onConfirm={remove}>
       {deleting && <div>{deleting.number} / {deleting.customer}</div>}
       {deleteError && <p role="alert">{deleteError}</p>}

@@ -29,7 +29,7 @@ function fixture(t, authenticated = true) {
     CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT, number TEXT, snapshot TEXT,
       process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT);
     CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, purchase_date DATE, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
-    CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
+    CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, created_at TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, process_label TEXT, machine_id INTEGER, customer_id TEXT, price NUMERIC,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
       status TEXT DEFAULT 'enable', created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
@@ -60,7 +60,7 @@ function fixture(t, authenticated = true) {
   }
   const app = createApp({ execute, getConnection: async () => connection }, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { ...actor, role: 'employee', permissions: DEFAULT_PERMISSIONS }
+    return { role: 'employee', permissions: DEFAULT_PERMISSIONS, ...actor }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
@@ -109,7 +109,7 @@ test('Checking and Scrap persist, block rental writes, and clearing them restore
 })
 
 test('return template saves only eligible returned equipment and retries the same agreement', async (t) => {
-  const { db, request, saveRental } = fixture(t)
+  const { db, request, saveRental, setActor } = fixture(t)
   const { body: { data: process } } = await request('/api/processes', 'POST', input)
   const snapshot = {
     version: 2, values: { no: '00001' }, header: {}, template: [], machines: [],
@@ -129,6 +129,10 @@ test('return template saves only eligible returned equipment and retries the sam
   assert.deepEqual((await save()).body, created.body)
   assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+  setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'delete'], agreementReport: 'manage' } })
+  assert.equal((await request(`/api/agreements/${id}`)).status, 403)
+  assert.equal((await request(`/api/agreement-reports/${id}`, 'DELETE')).status, 403)
+  assert.equal((await request(`/api/processes/${process.id}/agreements`)).body.data.some((row) => row.kind === 'return'), false)
 })
 
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
@@ -199,8 +203,17 @@ test('agreement batch creates one numbered process per machine and can be retrie
   assert.equal((await machines.find(2)).availability, 'rented_out')
 })
 
-test('saving a new rental agreement commits processes and reports together and replays the saved document', async (t) => {
-  const { db, request } = fixture(t)
+test('Rental Agreement Create generates Processes atomically without granting manual Process writes or Agreement Edit', async (t) => {
+  const { db, request, setActor } = fixture(t)
+  setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create'] } })
+  assert.equal((await request('/api/processes', 'POST', input)).status, 403)
+  assert.equal((await request('/api/processes/batch', 'POST', {})).status, 403)
+  assert.equal((await request('/api/customers')).status, 403)
+  assert.equal((await request('/api/machines')).status, 403)
+  const options = (await request('/api/agreements/rental-options')).body.data
+  assert.equal(options.companies[0].id, customerId)
+  assert.equal(options.machines[0].id, '1')
+  assert.equal(Object.hasOwn(options.machines[0], 'cost'), false)
   const id = '00000000-0000-4000-8000-000000000010'
   const processId = '00000000-0000-4000-8000-000000000011'
   const secondProcessId = '00000000-0000-4000-8000-000000000012'
@@ -243,6 +256,11 @@ test('saving a new rental agreement commits processes and reports together and r
   assert.equal(processes.length, 2)
   assert.equal(processes.find((row) => row.id === processId).price, 773.33)
   assert.equal(processes.find((row) => row.id === secondProcessId).price, 75)
+  assert.equal((await request(`/api/processes/${processId}`, 'PUT', input)).status, 403)
+  assert.equal((await request(`/api/processes/${processId}`, 'DELETE')).status, 403)
+  assert.equal((await request(`/api/processes/${processId}/agreements`)).body.data[0].id, id)
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: document })).status, 403)
+  setActor(deletingAccount)
   const machineRevenue = async () => Object.fromEntries((await request('/api/machines')).body.data.map((row) => [row.id, row.rentalRevenue]))
   assert.deepEqual(await machineRevenue(), { 1: 773.33, 2: 75 })
   assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
@@ -261,6 +279,19 @@ test('saving a new rental agreement commits processes and reports together and r
   assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
   assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 200)
   assert.deepEqual(await machineRevenue(), { 1: 870, 2: 0 })
+
+  db.exec("INSERT INTO machines (id, unit_no) VALUES (3, 'UNIT003')")
+  const existing = (await request('/api/processes', 'POST', { ...input, machineId: '3' })).body.data
+  setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create'] } })
+  const linked = { ...snapshot, values: { ...snapshot.values, no: '00002' },
+    items: [{ id: existing.id, unit: existing.machine.unitNo, process: existing, rate: '50', per: 'rental', qty: '1' }] }
+  const linkedPath = '/api/agreements/00000000-0000-4000-8000-000000000013'
+  assert.equal((await request(linkedPath, 'PUT', { kind: 'rental', snapshot: linked })).status, 200)
+  assert.equal((await request(linkedPath)).body.data.snapshot.items[0].process.id, existing.id)
+  assert.equal((await request('/api/processes')).body.data.length, 3)
+  assert.equal((await request('/api/agreements/00000000-0000-4000-8000-000000000014', 'PUT', {
+    kind: 'rental', snapshot: { ...linked, values: { ...linked.values, no: '00003' } },
+  })).status, 409)
 })
 
 test('process reports record the authenticated creator, ignore supplied creators and preserve the name across edits and deletion', async (t) => {
