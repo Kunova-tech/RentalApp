@@ -1,27 +1,89 @@
 import { json, readJson } from '../utils/http.js'
 import { validAgreementRate } from '../../../src/utils/agreementCharges.js'
+import { requirePermission } from '../middleware/permissions.js'
+import { agreementModule, canAccess, canSaveAgreementDefaults } from '../../../src/utils/permissions.js'
+import { agreedProcesses } from '../../../src/utils/processAgreements.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const agreementCompany = ({ id, name, location, company, companyNo, companyLocation }) =>
+  ({ id, name, location, company, companyNo, companyLocation })
+const agreementMachine = ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo }) =>
+  ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo })
 
-export function createAgreementRoutes(repository, processService) {
+export function createAgreementRoutes(repository, processService, customerService, machineService) {
   return async (req, res, path) => {
     const defaultsMatch = path.match(/^\/api\/agreements\/defaults\/(rental|return)$/)
     if (defaultsMatch) {
+      requirePermission(req.user, agreementModule(defaultsMatch[1]))
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
       else json(res, 200, { data: await repository.defaults(defaultsMatch[1]) })
       return true
     }
+    if (path === '/api/agreements/rental-options') {
+      requirePermission(req.user, 'rentalAgreement', 'create')
+      if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
+      else {
+        const [customers, equipment] = await Promise.all([customerService.list(), machineService.list()])
+        const companies = customers.filter((customer) => customer.status === 'enable')
+          .map(agreementCompany)
+        const machines = equipment.filter((machine) => machine.status === 'enable' && machine.availability === 'in_stock')
+          .map(agreementMachine)
+        json(res, 200, { data: { companies, machines } })
+      }
+      return true
+    }
+    if (path === '/api/agreements/return-options') {
+      requirePermission(req.user, 'returnAgreement', 'create')
+      if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
+      else {
+        const [processes, links, customers] = await Promise.all([processService.list(), repository.processLinks(), customerService.list()])
+        const returns = agreedProcesses(processes, links).map(({ id, processNumber, customerId, customer, machine, rentalDate, endDate }) =>
+          ({ id, processNumber, customerId, customer, machine: agreementMachine(machine), rentalDate, endDate }))
+        const companyIds = new Set(returns.map(({ customerId }) => customerId))
+        const companies = customers.filter(({ id }) => companyIds.has(id)).map(agreementCompany)
+        json(res, 200, { data: { companies, returns } })
+      }
+      return true
+    }
+    const returnSource = path.match(/^\/api\/agreements\/return-source\/([^/]+)$/)
+    if (returnSource) {
+      requirePermission(req.user, 'returnAgreement', 'create')
+      if (req.method !== 'GET') { json(res, 405, { error: 'Method not allowed.' }); return true }
+      if (!validId(returnSource[1])) throw Object.assign(new Error('Invalid process ID.'), { status: 400 })
+      const id = returnSource[1].toLowerCase()
+      const [process, links] = await Promise.all([processService.get(id), repository.forProcess(id)])
+      const rental = links.find(({ kind }) => kind === 'rental')
+      const source = process.returnedAt && rental && !links.some(({ kind }) => kind === 'return') && await repository.get(rental.id)
+      const item = source && source.snapshot.items.find((row) => row.process?.id === id)
+      if (!item) throw Object.assign(new Error('This Process is no longer available for a Return Agreement.'), { status: 409 })
+      const machine = source.snapshot.machines?.find(({ unitNo }) => unitNo === item.unit) ?? item.process.machine ?? process.machine
+      const { unit, title, rate, per, qty } = item
+      json(res, 200, { data: { kind: 'rental', snapshot: {
+        values: { ...source.snapshot.values, no: '' },
+        items: [{ unit: unit || machine.unitNo, title, rate, per, qty, process: { id } }],
+        machines: [agreementMachine(machine)],
+      } } })
+      return true
+    }
     if (path === '/api/agreements/process-links') {
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
-      else json(res, 200, { data: await repository.processLinks() })
+      else {
+        const links = await repository.processLinks()
+        const canViewProcess = canAccess(req.user, 'process')
+        json(res, 200, { data: links.flatMap((link) => canAccess(req.user, agreementModule(link.kind)) ? [link]
+          : canViewProcess ? [{ processId: link.processId, kind: link.kind }] : []) })
+      }
       return true
     }
     const processMatch = path.match(/^\/api\/processes\/([^/]+)\/agreements$/)
     if (processMatch) {
       if (!validId(processMatch[1])) throw Object.assign(new Error('Invalid process ID.'), { status: 400 })
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
-      else json(res, 200, { data: await repository.forProcess(processMatch[1].toLowerCase()) })
+      else {
+        const agreements = await repository.forProcess(processMatch[1].toLowerCase())
+        json(res, 200, { data: agreements.filter(({ kind }) => canAccess(req.user, agreementModule(kind))) })
+      }
       return true
     }
     const match = path.match(/^\/api\/agreements\/([^/]+)$/)
@@ -29,7 +91,9 @@ export function createAgreementRoutes(repository, processService) {
       if (!validId(match[1])) throw Object.assign(new Error('Invalid agreement ID.'), { status: 400 })
       const id = match[1].toLowerCase()
       if (req.method === 'GET') {
-        json(res, 200, { data: await repository.get(id) })
+        const agreement = await repository.get(id)
+        if (agreement) requirePermission(req.user, agreementModule(agreement.kind))
+        json(res, 200, { data: agreement })
       } else if (req.method === 'PUT') {
         const body = await readJson(req, 1024 * 1024)
         const snapshot = body?.snapshot
@@ -46,10 +110,15 @@ export function createAgreementRoutes(repository, processService) {
         if (invalidRateIndex !== -1) {
           throw Object.assign(new Error(`Enter a valid rate for equipment item ${invalidRateIndex + 1}.`), { status: 400 })
         }
+        const module = agreementModule(body.kind)
+        if (!canAccess(req.user, module, 'edit')) requirePermission(req.user, module, 'create')
         snapshot.values.no = snapshot.values.no.trim()
         const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)
           : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user)
-        json(res, 200, { data: await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, body.saveDefaults, req.user, prepareSnapshot) })
+        const saveDefaults = body.saveDefaults && canSaveAgreementDefaults(req.user, body.kind)
+        const saved = await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, saveDefaults, req.user, prepareSnapshot,
+          (action) => requirePermission(req.user, module, action))
+        json(res, 200, { data: saved })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true
     }
@@ -63,6 +132,7 @@ export function createAgreementRoutes(repository, processService) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body?.requestId) || !['rental', 'return'].includes(body?.kind)) {
       throw Object.assign(new Error('Invalid agreement number request.'), { status: 400 })
     }
+    requirePermission(req.user, agreementModule(body.kind), 'create')
     const number = await repository.reserveNumber(body.requestId.toLowerCase(), body.kind)
     json(res, 200, { data: { number } })
     return true

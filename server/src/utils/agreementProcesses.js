@@ -2,6 +2,30 @@ import { agreementCharges } from '../../../src/utils/agreementCharges.js'
 import { processErrors } from '../../../src/utils/processes.js'
 import { isProcessId } from '../validators/processValidator.js'
 
+const linkedIds = (snapshot) => snapshot.items
+  .map((item) => item.process?.id).filter(isProcessId).map((id) => id.toLowerCase()).sort()
+
+export async function checkRentalProcessLinks(connection, snapshot, savedSnapshot) {
+  const ids = linkedIds(snapshot)
+  if (savedSnapshot) {
+    const savedIds = linkedIds(savedSnapshot)
+    if (ids.length === savedIds.length && ids.every((id, index) => id === savedIds[index])) return
+    throw Object.assign(new Error('Equipment links cannot be changed on a saved Rental Agreement.'), { status: 409 })
+  }
+  const unavailable = () => Object.assign(new Error('One or more Processes are no longer available for this Rental Agreement.'), { status: 409 })
+  if (new Set(ids).size !== ids.length) throw unavailable()
+  let companyId
+  for (const id of ids) {
+    const item = JSON.stringify([{ process: { id } }])
+    const [rows] = await connection.execute(`SELECT p.customer_id,
+      EXISTS (SELECT 1 FROM agreements a WHERE JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental
+      FROM processes p WHERE p.id = ? AND p.returned_at IS NULL FOR UPDATE`, [item, id])
+    const row = rows[0]
+    if (!row || row.has_rental || (ids.length > 1 && (!row.customer_id || (companyId && companyId !== row.customer_id)))) throw unavailable()
+    companyId = row.customer_id
+  }
+}
+
 // Keep the user-facing IDs in report history even after a process is deleted.
 export async function agreementProcessIds(db, snapshot) {
   const processes = [...new Map((snapshot.items || [])

@@ -7,7 +7,9 @@ const SELECT = `SELECT machines.*, CASE
   WHEN machines.availability_override IS NOT NULL THEN machines.availability_override
   WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
     AND p.status = 'enable' AND p.returned_at IS NULL) THEN 'rented_out'
-  ELSE 'in_stock' END AS availability FROM machines`
+  ELSE 'in_stock' END AS availability,
+  COALESCE((SELECT SUM(p.price) FROM processes p WHERE p.machine_id = machines.id), 0) AS rental_revenue
+  FROM machines`
 
 export function createMachineRepository(db) {
   return {
@@ -33,12 +35,14 @@ export function createMachineRepository(db) {
     },
     async create(values) {
       const columns = Object.values(MACHINE_COLUMNS)
-      const [result] = await db.execute(`INSERT INTO machines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values)
+      const [result] = await db.execute(`INSERT INTO machines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values.map((value) => value ?? null))
       return result.insertId
     },
     async update(id, values, availability) {
-      const columns = [...Object.values(MACHINE_COLUMNS), ...(availability === undefined ? [] : ['availability_override'])]
-      const [result] = await db.execute(`UPDATE machines SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [...values, ...(availability === undefined ? [] : [availability]), id])
+      const fields = Object.values(MACHINE_COLUMNS).map((column, index) => [column, values[index]])
+      if (availability !== undefined) fields.push(['availability_override', availability])
+      const updates = fields.filter(([, value]) => value !== undefined)
+      const [result] = await db.execute(`UPDATE machines SET ${updates.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [...updates.map(([, value]) => value), id])
       return result.affectedRows
     },
     async changeCondition(id, condition) {

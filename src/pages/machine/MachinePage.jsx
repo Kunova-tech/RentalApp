@@ -8,10 +8,15 @@ import TableCard from '../../components/TableCard'
 import useActionColumn from '../../hooks/useActionColumn'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
+import StatusFilter from '../../components/StatusFilter'
 import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
+import { formatMachinePurchaseDate, machineMoney } from '../../utils/machines'
+import { malaysiaDate } from '../../utils/processAgreements'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
@@ -31,7 +36,12 @@ function matchesAvailability(machine, filter) {
 
 
 export default function MachinePage() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canCreate = canAccess(user, 'machine', 'create')
+  const canEdit = canAccess(user, 'machine', 'edit')
+  const canDelete = canAccess(user, 'machine', 'delete')
+  const today = malaysiaDate()
   const [machines, setMachines] = useState([])
   const [availabilityFilter, setAvailabilityFilter] = useState('default')
   const [loading, setLoading] = useState(true)
@@ -89,6 +99,7 @@ export default function MachinePage() {
     rows: visibleMachines,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
+    initialFilters: { status: ['enable'] },
     initialSort: { key: 'unitNo', dir: 1 },
   })
 
@@ -178,18 +189,21 @@ export default function MachinePage() {
     { key: 'brand', label: t('machine.col.brand'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.brand} /> },
     { key: 'model', label: t('machine.col.model'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.model} /> },
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
+    { key: 'purchaseDate', label: t('machineField.purchaseDate'), sortable: true, priority: 'p2',
+      render: (m) => <Clip text={formatMachinePurchaseDate(m.purchaseDate, today, lang)} /> },
+    { key: 'rentalRevenue', label: t('machineField.rentalRevenue'), sortable: true, align: 'right', render: (m) => `RM ${machineMoney.format(m.rentalRevenue ?? 0)}` },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
       const tone = { in_stock: 'green', rented_out: 'blue', checking: 'orange', scrap: 'red' }[availability] || 'grey'
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
-      disabled={Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
+      disabled={Boolean(busyId)} onChange={canEdit ? (status) => changeStatus(m, status) : undefined} /> },
     useActionColumn((m) => m.unitNo, {
       view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
-      edit: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) },
-      remove: (m) => { if (!mutation.current) setDeleting(m) },
-    }, { byStatus: true }),
+      edit: canEdit ? (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) } : undefined,
+      remove: canDelete ? (m) => { if (!mutation.current) setDeleting(m) } : undefined,
+    }),
   ]
 
   return (
@@ -204,6 +218,7 @@ export default function MachinePage() {
         search={{ placeholder: t('machine.search'), label: t('machine.searchLabel') }}
         filters={
           <>
+            <StatusFilter table={table} />
             <div className="machine-visibility-filter">
               <Dropdown
                 aria-label={t('machine.availability')}
@@ -233,7 +248,7 @@ export default function MachinePage() {
           </>
         }
         count={(n) => (n === 1 ? t('machine.countOne') : t('machine.count', { count: n }))}
-        addLabel={t('machine.add')}
+        addLabel={canCreate ? t('machine.add') : undefined}
         onAdd={() => setAdding(true)}
         empty={all.length > 0
           ? { icon: MachineIcon, title: t('machine.filterEmpty.title'), text: t('machine.filter.noAvailability') }
@@ -251,21 +266,21 @@ export default function MachinePage() {
       </TableCard>
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
-      <AddMachinePanel open={adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
+      <AddMachinePanel open={canCreate && adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
       {viewed && <MachineDetailsPanel
-        key={`${viewing.id}-${viewing.opened}`}
-        machine={viewed} machines={machines} startEditing={viewing.editing}
-        onClose={() => setViewing(null)} onSave={(values) => updateMachine(viewing.id, values)}
+        key={`${viewing.id}-${viewing.opened}-${canEdit}`}
+        machine={viewed} machines={machines} startEditing={canEdit && viewing.editing}
+        onClose={() => setViewing(null)} onSave={canEdit ? (values) => updateMachine(viewing.id, values) : undefined}
       />}
       <ConfirmDialog
-        open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+        open={canDelete && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
         title={t('deleteMachine.title')} text={t('deleteMachine.text')}
         keepLabel={t('form.cancel')} confirmLabel={busyId ? t('machine.deleting') : t('deleteMachine.confirm')}
         busy={Boolean(busyId)} onKeep={() => setDeleting(null)} onConfirm={deleteMachine}
       >
         {deleting && <div><strong>{deleting.unitNo}</strong><div className="sub">{deleting.tesNo} · {deleting.brand} {deleting.model}</div></div>}
       </ConfirmDialog>
-      <Toast message={toast} onDone={hideToast} action={undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
+      <Toast message={toast} onDone={hideToast} action={canDelete && undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
     </>
   )
 }

@@ -2,13 +2,18 @@ import { useState } from 'react'
 import { DetailRow, DetailSection } from '../../components/DetailList'
 import SidePanel from '../../components/SidePanel'
 import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../../components/icons'
-import { useLanguage } from '../../components/../contexts/LanguageContext'
-import { MACHINE_MONEY, machineMoney } from '../../components/../utils/machines'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { formatMachinePurchaseDate, MACHINE_MONEY, machineMoney } from '../../utils/machines'
 import AddMachinePanel from './AddMachinePanel'
 import { machineTypeLabel } from '../../utils/machineOptions'
+import { malaysiaDate } from '../../utils/processAgreements'
+import { canAccess } from '../../utils/permissions'
+import MachineProcessesPanel from './MachineProcessesPanel'
 
 export default function MachineDetailsPanel({ machine, machines, startEditing = false, onClose, onSave }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { user } = useAuth()
   const [editing, setEditing] = useState(startEditing)
   if (editing) return (
     <AddMachinePanel
@@ -22,6 +27,8 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
   const valueOf = (field) => {
     if (field === 'type') return machineTypeLabel(machine.type)
     if (field === 'condition') return t(`machine.condition.${machine.condition}`)
+    if (field === 'purchaseDate') return formatMachinePurchaseDate(machine.purchaseDate, malaysiaDate(), lang)
+    if (field === 'rentalRevenue') return `RM ${machineMoney.format(machine.rentalRevenue ?? 0)}`
     if (MACHINE_MONEY.includes(field)) return machine[field] == null ? '' : `RM ${machineMoney.format(machine[field])}`
     return machine[field]
   }
@@ -30,18 +37,21 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     <SidePanel
       open title={machine.unitNo} icon={MachineIcon}
       onRequestClose={onClose}
+      renderCompanion={canAccess(user, 'process')
+        ? (closeButton) => <MachineProcessesPanel machineId={machine.id} closeButton={closeButton} />
+        : undefined}
       actions={{
         onCancel: onClose,
         cancelLabel: t('form.close'),
-        primary: { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) },
+        primary: onSave ? { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) } : undefined,
       }}
     >
-      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')}>
+      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')} className="machine-details">
         <DetailRow label={t('machine.availability')} value={t(`machine.availability.${machine.availability || 'in_stock'}`)} />
-        {['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo'].map(row)}
+        {['tesNo', 'unitNo', 'type', 'frpValue', 'brand', 'model', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
-        {['supplier', 'condition', 'cost'].map(row)}
+        {['supplier', 'purchaseDate', 'condition', 'cost', 'rentalRevenue'].map(row)}
       </DetailSection>
     </SidePanel>
   )

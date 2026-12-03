@@ -180,8 +180,10 @@ export function createProcessRepository(db) {
     async remove(id, user) {
       return (await deleteProcessWithReport(db, id, false, user)).removed
     },
-    async list() {
-      const [rows] = await db.execute(`${SELECT} ORDER BY p.created_at DESC, pr.process_number DESC, p.id DESC`)
+    async list(machineId) {
+      const where = machineId === undefined ? '' : ' WHERE p.machine_id = ?'
+      const [rows] = await db.execute(`${SELECT}${where} ORDER BY p.created_at DESC, pr.process_number DESC, p.id DESC`,
+        machineId === undefined ? [] : [machineId])
       return rows
     },
     async find(id) {

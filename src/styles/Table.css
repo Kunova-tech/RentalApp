@@ -34,6 +34,16 @@
   gap: 10px;
 }
 
+.table-status-filter {
+  width: 150px;
+  min-width: 0;
+}
+
+.table-status-filter .dropdown .dropdown__trigger {
+  height: 46px;
+  font-weight: 600;
+}
+
 .data-toolbar__count {
   font-size: 14px;
   color: var(--text-muted);
@@ -578,40 +588,8 @@ th[aria-sort='descending'] .sort-btn svg {
   outline-offset: 2px;
 }
 
-/* Name of the action, shown to the left of the icon (never cut off by the header) */
-.row-actions__btn:not([data-tip])::after {
-  display: none;
-}
-
-.row-actions__btn::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: 5;
-  right: calc(100% + 8px);
-  top: 50%;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--text-strong);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(4px, -50%);
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
-}
-
-.row-actions__btn:is(:hover, :focus-visible)::after {
-  opacity: 1;
-  transform: translate(0, -50%);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .row-actions__btn,
-  .row-actions__btn::after {
+  .row-actions__btn {
     transition: none;
   }
 }
@@ -619,14 +597,19 @@ th[aria-sort='descending'] .sort-btn svg {
 /* ---------- Footer: "Showing 1–10 of 47 | Rows per page [10]"  ·  pages ---------- */
 
 .data-footer {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.data-footer__controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 16px;
-  padding-top: 14px;
-  font-size: 14px;
-  color: var(--text-muted);
 }
 
 .data-footer__info {
@@ -634,6 +617,69 @@ th[aria-sort='descending'] .sort-btn svg {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px 14px;
+}
+
+.data-footer__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 4px 4px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+
+.data-footer__criteria {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px 12px;
+}
+
+.data-footer__range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.data-footer__range svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.data-footer__filter {
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.data-footer__filter strong {
+  margin-inline-end: 4px;
+}
+
+.data-footer__total {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 12px;
+  text-align: right;
+}
+
+.data-footer__total strong {
+  color: var(--text-strong);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .data-footer__info strong {
@@ -988,7 +1034,7 @@ th[aria-sort='descending'] .sort-btn svg {
     width: 76px;
   }
 
-  .data-footer {
+  .data-footer__controls {
     justify-content: center;
   }
 

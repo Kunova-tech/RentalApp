@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { validateProcess } from '../src/validators/processValidator.js'
 import { initializeProcessSchema } from '../src/database/processSchema.js'
 import { createProcessRepository } from '../src/repositories/processRepository.js'
@@ -301,7 +302,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
       return [missingProcess || !row ? [] : [row]]
     },
   }
-  const app = createApp(db, { authenticate: async () => ({ role: 'employee' }) })
+  const app = createApp(db, { authenticate: async () => ({ role: 'employee', permissions: DEFAULT_PERMISSIONS }) })
   const request = (path = '', method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
     Object.assign(req, { url: `/api/processes${path}`, method, headers: body === undefined ? {} : { 'content-type': 'application/json' } })

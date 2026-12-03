@@ -133,19 +133,20 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
         <FormField ref={firstField} id="process-processNumber" label={t('process.id')} required maxLength={64}
           value={values.processNumber} onChange={change('processNumber')} disabled={busy}
           placeholder={suggestedNumber || 'P-00001'} error={fields.processNumber ? t(fields.processNumber) : ''}
-          keepHint hint={numberError ? <>
-            {t('process.number.loadError')} <button type="button" className="form-hint-btn" disabled={busy}
-              onPointerDown={(event) => event.preventDefault()} onClick={() => setNumberRetry((n) => n + 1)}>{t('customer.retry')}</button>
-          </> : suggestedNumber ? <>
-            {t('process.number.next', { number: suggestedNumber })}
-            <button type="button" className="form-hint-btn" disabled={busy}
-              onPointerDown={(event) => event.preventDefault()}
+          action={!numberError && suggestedNumber && (
+            <button type="button" className="form-field__action" disabled={busy}
               onClick={() => {
                 setValues((current) => ({ ...current, processNumber: suggestedNumber }))
                 setFields((current) => ({ ...current, processNumber: undefined }))
                 firstField.current?.focus()
-              }}>{t('machineField.tesNo.use')}</button>
-          </> : null} />
+              }}>
+              Auto
+            </button>
+          )}
+          keepHint hint={numberError ? <>
+            {t('process.number.loadError')} <button type="button" className="form-hint-btn" disabled={busy}
+              onPointerDown={(event) => event.preventDefault()} onClick={() => setNumberRetry((n) => n + 1)}>{t('customer.retry')}</button>
+          </> : suggestedNumber && t('process.number.next', { number: suggestedNumber })} />
         <RentalPeriodFields idPrefix="process" rentalDate={values.rentalDate} endDate={values.endDate}
           onChange={changePeriod} disabled={busy} errors={fields} />
         <FormField id="process-machineId" label={t('process.selectMachine')} required value={values.machineId} onChange={change('machineId')} disabled={busy || loading || Boolean(loadError) || !periodReady} error={fields.machineId ? t(fields.machineId) : ''}

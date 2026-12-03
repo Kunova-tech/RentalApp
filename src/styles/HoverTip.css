@@ -1,31 +1,18 @@
-/* Hover tip ("Navy pill"): a small dark-navy bubble with white text and a point
-   towards the text it explains. Shown at once, no delay. */
 .hover-tip {
-  cursor: default;
-  border-bottom: 1px dotted transparent;
-  transition: border-color 0.12s;
-}
-
-.hover-tip:hover {
-  border-bottom-color: var(--border-strong);
-}
-
-/* Around a cut table cell: fills the cell so the "…" still works, no dotted line */
-.hover-tip--cut {
-  display: block;
-  min-width: 0;
-}
-
-.hover-tip--cut:hover {
-  border-bottom-color: transparent;
+  display: inline-block;
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
 }
 
 .hover-tip__bubble {
   position: fixed;
-  z-index: 80;
+  z-index: 1100;
+  visibility: hidden;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
   padding: 6px 11px;
   border-radius: 9px;
   background: var(--text-strong);
@@ -33,18 +20,9 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   pointer-events: none;
-  transform: translate(-50%, calc(-100% - 9px));
-  box-shadow: 0 8px 20px rgba(13, 27, 76, 0.25);
-}
-
-.hover-tip__bubble--multiline {
-  width: 280px;
-  max-width: calc(100vw - 32px);
-  white-space: normal;
-  line-height: 1.5;
-  font-weight: 400;
+  box-shadow: 0 7px 16px rgba(13, 27, 76, 0.22);
 }
 
 .hover-tip__bubble svg {
@@ -52,13 +30,25 @@
   color: #8fb4ff;
 }
 
-/* The point under the bubble */
 .hover-tip__bubble::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: var(--tooltip-arrow);
   top: 100%;
   border: 5px solid transparent;
   border-top-color: var(--text-strong);
   transform: translateX(-50%);
+}
+
+.hover-tip__bubble[data-placement='below']::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: var(--text-strong);
+}
+
+@media print {
+  .hover-tip__bubble {
+    display: none;
+  }
 }

@@ -25,6 +25,7 @@ export default function SidePanel({
   primaryActionRef,
   children,
   initialFocusRef,
+  renderCompanion,
 }) {
   const { t } = useLanguage()
   const panelRef = useRef(null)
@@ -62,34 +63,46 @@ export default function SidePanel({
     }
   }
 
+  const closeButton = (
+    <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={requestClose} disabled={actions?.busy}>
+      <CloseIcon width={22} height={22} />
+    </button>
+  )
+
+  const companion = renderCompanion?.(closeButton)
+  const content = (
+    <>
+      <header className="side-panel__head">
+        {media ??
+          (Icon && (
+            <span className="side-panel__icon" aria-hidden="true">
+              <Icon width={24} height={24} />
+            </span>
+          ))}
+        <div className="side-panel__titles">
+          <h2 id="side-panel-title">{title}</h2>
+          {subtitle && <div className="side-panel__subtitle">{subtitle}</div>}
+        </div>
+        {!companion && closeButton}
+      </header>
+      <div className="side-panel__body">{children}</div>
+      {(actions || footer) && <footer className="side-panel__foot">{actions ? <PanelActions {...actions} primaryActionRef={primaryActionRef} /> : footer}</footer>}
+    </>
+  )
+
   return createPortal(
     <>
       <div className="side-panel__overlay" onClick={requestClose} />
       <aside
         ref={panelRef}
-        className="side-panel"
+        className={companion ? 'side-panel side-panel--paired' : 'side-panel'}
         role="dialog"
         aria-modal="true"
         aria-labelledby="side-panel-title"
         onKeyDown={onKeyDown}
       >
-        <header className="side-panel__head">
-          {media ??
-            (Icon && (
-              <span className="side-panel__icon" aria-hidden="true">
-                <Icon width={24} height={24} />
-              </span>
-            ))}
-          <div className="side-panel__titles">
-            <h2 id="side-panel-title">{title}</h2>
-            {subtitle && <div className="side-panel__subtitle">{subtitle}</div>}
-          </div>
-          <button type="button" className="side-panel__close" aria-label={t('form.close')} onClick={requestClose} disabled={actions?.busy}>
-            <CloseIcon width={22} height={22} />
-          </button>
-        </header>
-        <div className="side-panel__body">{children}</div>
-        {(actions || footer) && <footer className="side-panel__foot">{actions ? <PanelActions {...actions} primaryActionRef={primaryActionRef} /> : footer}</footer>}
+        {companion ? <div className="side-panel__main">{content}</div> : content}
+        {companion}
       </aside>
     </>,
     document.body,

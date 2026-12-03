@@ -1,7 +1,6 @@
 import { useLanguage } from '../contexts/LanguageContext'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import RowMenu from './RowMenu'
-import HoverTip from './HoverTip'
 
 // Action icons at the end of a table row.
 // label: what the row is (e.g. the customer's name), used in screen-reader names.
@@ -25,11 +24,11 @@ export default function RowActions({ actions, label }) {
   const danger = actions.filter((a) => a.danger)
 
   const renderButton = ({ label: name, icon: Icon, onClick, danger: isDanger, disabled, disabledReason }) => {
-    const button = <button
+    return <button
       key={name}
       type="button"
       className={`row-actions__btn${isDanger ? ' row-actions__btn--danger' : ''}`}
-      data-tip={disabled && disabledReason ? undefined : name}
+      data-tooltip={disabled && disabledReason ? disabledReason : name}
       aria-label={`${name} – ${label}`}
       aria-description={disabled ? disabledReason : undefined}
       aria-disabled={disabled || undefined}
@@ -37,9 +36,6 @@ export default function RowActions({ actions, label }) {
     >
       <Icon width={18} height={18} />
     </button>
-    return disabled && disabledReason
-      ? <HoverTip key={name} tip={disabledReason} icon={null} multiline>{button}</HoverTip>
-      : button
   }
 
   return (

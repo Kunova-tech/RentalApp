@@ -1,4 +1,22 @@
 export const agreementApi = {
+  async rentalOptions(signal) {
+    const response = await fetch('/api/agreements/rental-options', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load rental options.')
+    return result.data
+  },
+  async returnOptions(signal) {
+    const response = await fetch('/api/agreements/return-options', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load return options.')
+    return result.data
+  },
+  async returnSource(processId) {
+    const response = await fetch(`/api/agreements/return-source/${processId}`, { cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load the return draft.')
+    return result.data
+  },
   async defaults(kind, signal) {
     const response = await fetch(`/api/agreements/defaults/${kind}`, { signal, cache: 'no-store' })
     const result = await response.json()

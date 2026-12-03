@@ -27,6 +27,7 @@ export default function TableCard({
   addLabel,
   onAdd,
   toolbarActions,
+  footerSummary,
   empty,
   filterEmpty,
   children,
@@ -78,27 +79,13 @@ export default function TableCard({
       />
     )
   } else {
-    body = (
-      <>
-        {children}
-        <TableFooter
-          from={table.from}
-          to={table.to}
-          total={table.list.length}
-          page={table.currentPage}
-          pageCount={table.pageCount}
-          onPageChange={table.setPage}
-          pageSizeChoice={table.pageSizeChoice}
-          onPageSizeChange={table.changePageSize}
-        />
-      </>
-    )
+    body = children
   }
 
   return (
     <section className="data-card" aria-label={label}>
       <div className="data-toolbar">
-        <SearchBox value={table.query} onChange={table.search} placeholder={search.placeholder} label={search.label} />
+        {search && <SearchBox value={table.query} onChange={table.search} placeholder={search.placeholder} label={search.label} />}
         {filters && (
           <div className="filter-group">
             {filters}
@@ -117,6 +104,19 @@ export default function TableCard({
       </div>
 
       {body}
+      {!loading && !loadError && (table.list.length > 0 || footerSummary) && (
+        <TableFooter
+          from={table.from}
+          to={table.to}
+          total={table.list.length}
+          page={table.currentPage}
+          pageCount={table.pageCount}
+          onPageChange={table.setPage}
+          pageSizeChoice={table.pageSizeChoice}
+          onPageSizeChange={table.changePageSize}
+          summary={footerSummary}
+        />
+      )}
     </section>
   )
 }

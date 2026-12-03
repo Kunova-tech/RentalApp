@@ -117,6 +117,49 @@
   background: #fff;
 }
 
+.side-panel--paired {
+  display: grid;
+  grid-template-columns: clamp(360px, 37vw, 600px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+  width: min(1532px, calc(100vw - 24px));
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.side-panel__main,
+.side-panel__companion {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(13, 27, 76, 0.22);
+}
+
+@media (max-width: 900px) {
+  .side-panel--paired {
+    display: flex;
+    overflow: auto;
+    border-radius: 24px;
+  }
+
+  .side-panel__main,
+  .side-panel__companion {
+    flex: none;
+    box-shadow: none;
+  }
+
+  .side-panel__main > .side-panel__body,
+  .side-panel__companion > .side-panel__body {
+    overflow: visible;
+  }
+}
+
 @keyframes side-panel-in {
   from {
     opacity: 0;

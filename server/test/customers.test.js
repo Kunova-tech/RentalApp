@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { getDatabaseConfig } from '../src/config/database.js'
 import { openDatabase } from '../src/database/connection.js'
 import { CUSTOMER_COLUMNS, customerJson } from '../src/models/customerModel.js'
@@ -21,7 +22,7 @@ async function fixture(t, steps) {
     else if (step.params) assert.deepEqual(params, step.params)
     return [typeof step.result === 'function' ? step.result(params) : step.result]
   } }
-  const app = createApp(db, { authenticate: async () => ({ id: 'test-admin', role: 'admin' }) })
+  const app = createApp(db, { authenticate: async () => ({ id: 'test-admin', role: 'admin', permissions: DEFAULT_PERMISSIONS }) })
   t.after(() => {
     assert.equal(steps.length, 0, 'All expected database queries were executed')
   })
@@ -171,12 +172,13 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
   const pool = { execute: async (sql) => {
     queries.push(sql)
     if (sql === 'SHOW COLUMNS FROM customers') return [columns.map((Field) => ({ Field }))]
-    if (sql === 'SHOW COLUMNS FROM machines') return [['status', 'price_per_month', 'availability_override'].map((Field) => ({ Field }))]
+    if (sql === 'SHOW COLUMNS FROM machines') return [['status', 'price_per_month', 'availability_override', 'purchase_date'].map((Field) => ({ Field }))]
     if (sql === 'SHOW COLUMNS FROM process_reports') return [[{ Field: 'deleted_by' }, { Field: 'process_number' }, { Field: 'process_label' }]]
     if (sql === 'SHOW COLUMNS FROM agreement_reports') return [[{ Field: 'process_ids' }]]
     if (sql === "SHOW TABLES LIKE 'machine_options'") return [[{ table: 'machine_options' }]]
     if (sql === 'SHOW COLUMNS FROM machine_options') return [[{ Field: 'kind' }, { Field: 'name' }]]
     if (sql === "SHOW COLUMNS FROM employees LIKE 'status'") return [[{ Field: 'status' }]]
+    if (sql === "SHOW COLUMNS FROM employees LIKE 'role_id'") return [[{ Field: 'role_id' }]]
     if (sql === 'SHOW COLUMNS FROM processes') return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id', 'process_label'].map((Field) => ({ Field }))]
     if (sql.startsWith('ALTER TABLE')) {
       for (const match of sql.matchAll(/ADD COLUMN (\w+)/g)) columns.push(match[1])

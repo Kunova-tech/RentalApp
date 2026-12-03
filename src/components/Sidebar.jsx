@@ -5,6 +5,7 @@ import { BoxIcon, ChevronDownIcon, ChevronLeftIcon, GlobeIcon, LogoutIcon } from
 import { useLanguage } from '../contexts/LanguageContext'
 import { LANGUAGES } from '../i18n/translations'
 import { NAV_ITEMS } from '../constants/navItems'
+import { canAccess, DEFAULT_ROLE_ID } from '../utils/permissions'
 import '../styles/Sidebar.css'
 
 // Glass sidebar: brand, main menu, language switch, and the signed-in user.
@@ -14,7 +15,13 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
   const { t, lang, setLang } = useLanguage()
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
-  const items = NAV_ITEMS.filter((item) => !item.superAdminOnly || user?.role === 'super_admin')
+  const items = NAV_ITEMS.flatMap((item) => {
+    if (!item.children) return canAccess(user, item.module) ? [item] : []
+    const children = item.children.filter((child) => canAccess(user, child.module))
+    return children.length ? [{ ...item, children }] : []
+  })
+  const roleName = user?.role === 'super_admin' ? t('employee.superAdmin')
+    : (user?.roleId !== DEFAULT_ROLE_ID && user?.roleName) || t('employee.employee')
 
   return (
     <aside ref={ref} id="app-sidebar" className="sidebar" aria-label={t('nav.mainMenu')} inert={inert}>
@@ -30,7 +37,7 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
           type="button"
           className="sidebar__toggle"
           aria-label={toggleLabel}
-          title={toggleLabel}
+          data-tooltip={toggleLabel}
           aria-controls="app-sidebar"
           onClick={onToggle}
         >
@@ -42,7 +49,7 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
       <nav className="sidebar__nav">
         {items.map((item) => item.children
           ? <NavGroup key={item.path} item={item} rail={rail} pathname={pathname} onNavigate={onNavigate} />
-          : <MenuLink key={item.path} path={item.path} label={t(item.labelKey)} Icon={item.Icon} onNavigate={onNavigate} />)}
+          : <MenuLink key={item.path} path={item.path} label={t(item.labelKey)} Icon={item.Icon} onNavigate={onNavigate} tooltip={rail} />)}
       </nav>
 
       <div className="sidebar__spacer" />
@@ -69,7 +76,7 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
         <button
           type="button"
           className="sidebar__item sidebar__lang-compact"
-          data-label={t('lang.otherName')}
+          data-tooltip={t('lang.otherName')}
           aria-label={t('lang.switchToOther')}
           onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
         >
@@ -83,9 +90,9 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
         </span>
         <span className="sidebar__who">
           <strong>{user?.name || t('brand.name')}</strong>
-          <span>{t(user?.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee')}</span>
+          <span>{roleName}</span>
         </span>
-        <button type="button" onClick={async () => { try { await logout() } catch { window.alert(t('employee.logoutError')) } }} className="sidebar__logout" aria-label={t('user.logout')} title={t('user.logout')}>
+        <button type="button" onClick={async () => { try { await logout() } catch { window.alert(t('employee.logoutError')) } }} className="sidebar__logout" aria-label={t('user.logout')} data-tooltip={t('user.logout')}>
           <LogoutIcon width={20} height={20} />
         </button>
       </div>
@@ -95,14 +102,14 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
 
 // One menu row that opens a page. It is highlighted while that page is showing,
 // or, when `current` is given, whenever `current` is true (used for a group in the icon rail).
-function MenuLink({ path, label, Icon, onNavigate, current, className = 'sidebar__item' }) {
+function MenuLink({ path, label, Icon, onNavigate, current, tooltip, className = 'sidebar__item' }) {
   const body = <>
     {/* Blue highlight for the current page, animated in CSS */}
     <span className="sidebar__pill" aria-hidden="true" />
     {Icon && <Icon />}
     <span className="sidebar__text">{label}</span>
   </>
-  const props = { to: path, className, 'data-label': label, 'aria-label': label, onClick: onNavigate }
+  const props = { to: path, className, 'data-tooltip': tooltip ? label : undefined, 'aria-label': label, onClick: onNavigate }
   return current === undefined
     ? <NavLink {...props}>{body}</NavLink>
     : <Link {...props} aria-current={current ? 'page' : undefined}>{body}</Link>
@@ -123,7 +130,7 @@ function NavGroup({ item, rail, pathname, onNavigate }) {
   const listId = `nav-group-${item.path.slice(1)}`
 
   if (rail) {
-    return <MenuLink path={item.children[0].path} label={label} Icon={item.Icon} onNavigate={onNavigate} current={inside} />
+    return <MenuLink path={item.children[0].path} label={label} Icon={item.Icon} onNavigate={onNavigate} current={inside} tooltip />
   }
 
   return (

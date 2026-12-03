@@ -4,12 +4,16 @@ import DataTable from '../../components/DataTable'
 import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import HoverTip from '../../components/HoverTip'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import TableCard from '../../components/TableCard'
 import useActionColumn from '../../hooks/useActionColumn'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
+import StatusFilter from '../../components/StatusFilter'
 import { MapPinIcon, TrashIcon, UsersIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { displayNameOf, initials, withDerived } from '../../utils/customers'
 import { customerApi } from '../../api/customerApi'
 import { useTableState } from '../../hooks/useTableState'
@@ -21,15 +25,11 @@ const SEARCH_FIELDS = ['name', 'id', 'phone', 'place', 'company', 'companyNo', '
 const FILTER_KEYS = ['state']
 
 export default function CustomerPage() {
-  const { t, lang } = useLanguage()
-  // Created at: the date in the list, the time when the date is hovered
-  const [dateFormatter, timeFormatter] = useMemo(() => {
-    const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-    return [
-      new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' }),
-      new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
-    ]
-  }, [lang])
+  const { t } = useLanguage()
+  const { user } = useAuth()
+  const canCreate = canAccess(user, 'company', 'create')
+  const canEdit = canAccess(user, 'company', 'edit')
+  const canDelete = canAccess(user, 'company', 'delete')
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -88,6 +88,7 @@ export default function CustomerPage() {
     rows: all,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
+    initialFilters: { status: ['enable'] },
     initialSort: { key: 'displayName', dir: 1 },
   })
 
@@ -184,7 +185,7 @@ export default function CustomerPage() {
         <div className="customer-cell">
           <span className="customer-cell__avatar" aria-hidden="true">{initials(c.company)}</span>
           <div className="customer-cell__text">
-            <div className="customer-cell__name" title={c.company}>{c.company}</div>
+            <div className="customer-cell__name" data-tooltip={c.company}>{c.company}</div>
           </div>
         </div>
       ) : <Clip text="" />,
@@ -195,7 +196,7 @@ export default function CustomerPage() {
     {
       key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', className: 'customer-created-col',
       render: (c) => c.createdAt && !Number.isNaN(Date.parse(c.createdAt))
-        ? <HoverTip tip={timeFormatter.format(new Date(c.createdAt))}><time dateTime={c.createdAt}>{dateFormatter.format(new Date(c.createdAt))}</time></HoverTip>
+        ? <HoverTip tip={formatHoverTime(c.createdAt)}><time dateTime={c.createdAt}>{formatDate(c.createdAt)}</time></HoverTip>
         : <Clip text="" />,
     },
     /* Customer Details columns
@@ -207,12 +208,12 @@ export default function CustomerPage() {
     { key: 'location', label: t('customer.col.customerLocation'), priority: 'wide', render: (c) => <Clip text={c.location} /> },
     */
     { key: 'status', label: t('status.label'), sortable: true, render: (c) => <StatusToggle value={c.status} label={c.displayName}
-      disabled={Boolean(statusBusyId) || deletingBusy} onChange={(status) => changeStatus(c, status)} /> },
+      disabled={Boolean(statusBusyId) || deletingBusy} onChange={canEdit ? (status) => changeStatus(c, status) : undefined} /> },
     useActionColumn((c) => c.displayName, {
       view: (c) => setViewing({ id: c.id, editing: false, opened: Date.now() }),
-      edit: (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }),
-      remove: setDeleting,
-    }, { byStatus: true }),
+      edit: canEdit ? (c) => setViewing({ id: c.id, editing: true, opened: Date.now() }) : undefined,
+      remove: canDelete ? setDeleting : undefined,
+    }),
   ]
 
   return (
@@ -230,6 +231,7 @@ export default function CustomerPage() {
         search={{ placeholder: t('customer.search'), label: t('customer.searchLabel') }}
         filters={
           <>
+            <StatusFilter table={table} />
             <FilterPill
               icon={MapPinIcon}
               label={t('customer.col.location')}
@@ -238,7 +240,7 @@ export default function CustomerPage() {
           </>
         }
         count={(n) => (n === 1 ? t('customer.countOne') : t('customer.count', { count: n }))}
-        addLabel={t('customer.add')}
+        addLabel={canCreate ? t('customer.add') : undefined}
         onAdd={() => setAdding(true)}
         empty={{ icon: UsersIcon, title: t('customer.empty.title'), text: t('customer.empty.text') }}
         filterEmpty={{ title: t('filter.noResults.title'), text: t('filter.noResults.text') }}
@@ -247,18 +249,18 @@ export default function CustomerPage() {
       </TableCard>
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
-      <AddCustomerPanel open={adding} onClose={() => setAdding(false)} onSaved={addCustomer} />
+      <AddCustomerPanel open={canCreate && adding} onClose={() => setAdding(false)} onSaved={addCustomer} />
       {viewed && (
         <CustomerDetailsPanel
-          key={`${viewing.id}-${viewing.opened}`}
+          key={`${viewing.id}-${viewing.opened}-${canEdit}`}
           customer={viewed}
-          startEditing={viewing.editing}
+          startEditing={canEdit && viewing.editing}
           onClose={() => setViewing(null)}
-          onSave={(values) => updateCustomer(viewing.id, values)}
+          onSave={canEdit ? (values) => updateCustomer(viewing.id, values) : undefined}
         />
       )}
       <ConfirmDialog
-        open={Boolean(deleting)}
+        open={canDelete && Boolean(deleting)}
         icon={TrashIcon}
         confirmIcon={TrashIcon}
         title={t('deleteCustomer.title')}
@@ -287,7 +289,7 @@ export default function CustomerPage() {
       <Toast
         message={toast}
         onDone={hideToast}
-        action={undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined}
+        action={canDelete && undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined}
       />
     </>
   )

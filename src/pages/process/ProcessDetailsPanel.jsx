@@ -5,6 +5,8 @@ import SidePanel from '../../components/SidePanel'
 import { DetailRow, DetailSection } from '../../components/DetailList'
 import { PencilIcon, RefreshIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { processApi } from '../../api/processApi'
 import MachineSummary from './MachineSummary'
 import { displayNameOf } from '../../utils/customers'
@@ -12,6 +14,8 @@ import { formatDate, formatDateTime } from '../../utils/dates'
 
 export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canViewAgreements = canAccess(user, 'agreement')
   const [process, setProcess] = useState(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -19,6 +23,7 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   const [agreementError, setAgreementError] = useState('')
   const [agreementRetry, setAgreementRetry] = useState(0)
   useEffect(() => {
+    if (!canViewAgreements) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
       agreementApi.forProcess(id, controller.signal)
@@ -26,13 +31,13 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         .catch(() => { if (!controller.signal.aborted) setAgreementError(t('agreement.loadError')) })
     }, 0)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [id, agreementRetry, t])
+  }, [id, agreementRetry, t, canViewAgreements])
   useEffect(() => {
     let active = true
     processApi.get(id).then((row) => { if (active) setProcess(row) }).catch((e) => { if (active) setError(e.message) })
     return () => { active = false }
   }, [id, retry])
-  return <SidePanel open title={t('process.view')} icon={RefreshIcon} onRequestClose={onClose} actions={{ onCancel: onClose, cancelLabel: t('form.close'), primary: process ? { label: t('row.edit'), icon: PencilIcon, onClick: () => onEdit(process) } : undefined }}>
+  return <SidePanel open title={t('process.view')} icon={RefreshIcon} onRequestClose={onClose} actions={{ onCancel: onClose, cancelLabel: t('form.close'), primary: process && onEdit ? { label: t('row.edit'), icon: PencilIcon, onClick: () => onEdit(process) } : undefined }}>
     {error ? <div role="alert"><p>{error}</p><button className="btn" type="button" onClick={() => { setError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div> : !process ? <p role="status">{t('process.loading')}</p> : <>
       <DetailSection icon={RefreshIcon} title={t('nav.process')}>
         <DetailRow label={t('process.id')} value={process.processNumber} copy />
@@ -47,13 +52,13 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         <DetailRow label={t('customer.col.createdAt')} value={formatDateTime(process.createdAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
         <DetailRow label={t('process.updatedAt')} value={formatDateTime(process.updatedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
       </DetailSection>
-      <DetailSection icon={RefreshIcon} title={t('nav.agreement')}>
+      {canViewAgreements && <DetailSection icon={RefreshIcon} title={t('nav.agreement')}>
         {agreementError ? <div role="alert"><p>{agreementError}</p><button type="button" className="btn" onClick={() => { setAgreementError(''); setAgreementRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>
           : !agreements ? <p role="status">{t('process.loading')}</p>
           : !agreements.length ? <p>{t('process.noAgreements')}</p>
           : agreements.map((agreement) => <DetailRow key={agreement.id} label={t(`agreement.tab.${agreement.kind}`)}
             value={<Link to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: id }}>{agreement.number}</Link>} />)}
-      </DetailSection>
+      </DetailSection>}
       <MachineSummary machine={process.machine} />
     </>}
   </SidePanel>

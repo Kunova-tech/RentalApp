@@ -17,7 +17,7 @@ test('availability stays rented after the expected date until return confirmatio
     db.exec(`CREATE TABLE machines (id INTEGER PRIMARY KEY, availability_override TEXT DEFAULT NULL, deleted_at TEXT);
       CREATE TABLE agreements (kind TEXT, snapshot TEXT);
       INSERT INTO agreements VALUES ('rental', '{"items":[{"process":{"id":1}},{"process":{"id":3}},{"process":{"id":7}}]}');
-      CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL, updated_at TEXT);
+      CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL, updated_at TEXT, price DECIMAL(12,2));
       INSERT INTO machines (id) VALUES (1), (2), (3), (4), (5), (6);
       INSERT INTO processes (id, machine_id, status, rental_date, end_date) VALUES
         (1, 1, 'enable', '2026-11-20', '2026-12-19'),
@@ -37,6 +37,9 @@ test('availability stays rented after the expected date until return confirmatio
     const processes = createProcessRepository(adapter)
     const states = Object.fromEntries((await repository.list()).map((m) => [m.id, m.availability]))
     assert.deepEqual(states, { 1: 'rented_out', 2: 'rented_out', 3: 'rented_out', 4: 'in_stock', 5: 'rented_out', 6: 'in_stock' })
+    db.exec('UPDATE processes SET price = 100.25 WHERE id = 1; UPDATE processes SET price = 200.50 WHERE id = 6;')
+    assert.equal((await repository.find(1)).rental_revenue, 300.75)
+    assert.equal((await repository.find(2)).rental_revenue, 0)
     assert.equal(await processes.confirmReturn(3), 1)
     assert.equal(db.prepare('SELECT end_date FROM processes WHERE id = 3').get().end_date, '2026-11-20')
     assert.equal((await repository.find(3)).availability, 'in_stock')
@@ -79,7 +82,7 @@ test('availability API validates manual states and returns rental state after cl
 })
 
 test('availability migration moves legacy broken machines to Checking only once', async () => {
-  const columns = ['status', 'is_broken']
+  const columns = ['status', 'is_broken', 'purchase_date']
   const queries = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]

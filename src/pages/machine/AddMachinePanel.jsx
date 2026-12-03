@@ -1,26 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
+import RentalDateField from '../../components/RentalDateField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
-import { AlertIcon, MachineIcon, PlusIcon } from '../../components/icons'
+import { AlertIcon, MachineIcon, PlusIcon, TagIcon } from '../../components/icons'
+import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineOptionApi } from '../../api/machineOptionApi'
 import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber, nextMachineNumber } from '../../utils/machines'
 import { readCustomTypes } from '../../utils/customMachineTypes'
 import { machineOptionNames, machineTypeLabel } from '../../utils/machineOptions'
+import { canAccess } from '../../utils/permissions'
 import AddMachineOption from './AddMachineOption'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
-const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
+const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'purchaseDate', 'condition', 'cost']
 
 // "Add Machine" form in a right-side panel (same behaviour as Add Customer).
 // A field is checked when you leave it and everything when you press Save.
 // No and Unit No must not already belong to another machine.
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
+  const { user } = useAuth()
+  const canAddOption = canAccess(user, 'machine', 'create')
+  const canDeleteOption = canAccess(user, 'machine', 'delete')
   const [values, setValues] = useState(() => machineValues(machine))
   const initialAvailability = ['checking', 'scrap'].includes(machine?.availability) ? machine.availability : 'in_stock'
   const [availability, setAvailability] = useState(initialAvailability)
@@ -185,9 +191,12 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
 
   const optionField = (kind) => <FormField {...field(kind, {
     disabled: saving || optionsLoading || !optionsLoaded || optionsError,
-    action: <button type="button" className="form-field__action" aria-label={t('machineOption.add', { field: t(`machineField.${kind}`) })}
-      title={t('machineOption.add', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
-      disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}><PlusIcon width={20} height={20} /></button>,
+    action: (canAddOption || canDeleteOption) && <button type="button" className="form-field__action"
+      aria-label={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })}
+      data-tooltip={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
+      disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}>
+      {canAddOption ? <PlusIcon width={20} height={20} /> : <TagIcon width={20} height={20} />}
+    </button>,
   })}>
     <option value="" disabled>{t(`machineField.${kind}.ph`)}</option>
     {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name) : name}</option>)}
@@ -242,24 +251,20 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
               {...field('tesNo', {
                 placeholder: suggestedTes || undefined,
                 keepHint: true,
-                hint: !machine && (
-                  <>
-                    {t('machineField.tesNo.next', { tes: suggestedTes })}
-                    <button
-                      type="button"
-                      className="form-hint-btn"
-                      disabled={saving}
-                      // Keep blur validation from moving the button before the click.
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        set('tesNo', suggestedTes)
-                        setErrors((er) => ({ ...er, tesNo: null }))
-                        document.getElementById('machine-tesNo')?.focus()
-                      }}
-                    >
-                      {t('machineField.tesNo.use')}
-                    </button>
-                  </>
+                hint: !machine && t('machineField.tesNo.next', { tes: suggestedTes }),
+                action: !machine && (
+                  <button
+                    type="button"
+                    className="form-field__action"
+                    disabled={saving}
+                    onClick={() => {
+                      set('tesNo', suggestedTes)
+                      setErrors((er) => ({ ...er, tesNo: null }))
+                      firstFieldRef.current?.focus()
+                    }}
+                  >
+                    Auto
+                  </button>
                 ),
               })}
             />
@@ -267,15 +272,15 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             {optionField('type')}
             {optionField('brand')}
             {optionField('model')}
-            {addingOption && <AddMachineOption
+            {addingOption && (canAddOption || canDeleteOption) && <AddMachineOption
               kind={addingOption}
               options={optionNames(addingOption, false)}
               loading={optionsLoading}
               loadError={optionsError}
               onRetry={() => { setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}
               existingNames={new Set(optionNames(addingOption, false).flatMap((name) => [name.toLowerCase(), (addingOption === 'type' ? machineTypeLabel(name) : name).toLowerCase()]))}
-              onAdd={addOptions}
-              onDelete={deleteOption}
+              onAdd={canAddOption ? addOptions : undefined}
+              onDelete={canDeleteOption ? deleteOption : undefined}
               onCancel={() => { setAddingOption(''); document.getElementById(`machine-${addingOption}`)?.focus() }}
             />}
             <p className="visually-hidden" role="status">{optionAdded}</p>
@@ -298,6 +303,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
           />}
           <div className="form-subgroup form-grid">
             <FormField {...field('supplier', { placeholder: t('machineField.supplier.ph') })} />
+            <RentalDateField {...field('purchaseDate', { optional: true })} />
             <div className="form-grid form-grid--2">
               <SegmentedField
                 name="condition"

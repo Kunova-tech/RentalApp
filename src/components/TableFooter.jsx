@@ -13,6 +13,7 @@ export default function TableFooter({
   onPageChange,
   pageSizeChoice,
   onPageSizeChange,
+  summary,
 }) {
   const { t } = useLanguage()
 
@@ -33,17 +34,22 @@ export default function TableFooter({
 
   return (
     <div className="data-footer">
-      <div className="data-footer__info">
-        <span>{showing}</span>
-        <span className="data-footer__divider" aria-hidden="true" />
-        <PageSizeSelect
-          value={pageSizeChoice}
-          options={PAGE_SIZES}
-          defaultSize={DEFAULT_PAGE_SIZE}
-          onChange={onPageSizeChange}
-        />
-      </div>
-      <Pagination page={page} pageCount={pageCount} onChange={onPageChange} />
+      {summary}
+      {total > 0 && (
+        <div className="data-footer__controls">
+          <div className="data-footer__info">
+            <span>{showing}</span>
+            <span className="data-footer__divider" aria-hidden="true" />
+            <PageSizeSelect
+              value={pageSizeChoice}
+              options={PAGE_SIZES}
+              defaultSize={DEFAULT_PAGE_SIZE}
+              onChange={onPageSizeChange}
+            />
+          </div>
+          <Pagination page={page} pageCount={pageCount} onChange={onPageChange} />
+        </div>
+      )}
     </div>
   )
 }
