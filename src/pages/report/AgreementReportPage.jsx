@@ -12,7 +12,7 @@ import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { agreementModule, canAccess } from '../../utils/permissions'
-import { formatDate } from '../../utils/dates'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import { useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
 import '../../styles/ReportPage.css'
@@ -84,7 +84,7 @@ export default function AgreementReportPage() {
   const columns = [
     // When it was submitted: the date, and the time in a bubble on hover
     { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
-      ? <HoverTip tip={timeText(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
+      ? <HoverTip tip={formatHoverTime(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
       : <Clip text="" /> },
     { key: 'employeeLabel', label: t('report.createdBy'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.employeeLabel} /> },
     // A deleted agreement also says who deleted it and when

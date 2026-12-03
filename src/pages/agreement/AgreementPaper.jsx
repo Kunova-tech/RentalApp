@@ -110,7 +110,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           className="agr-tool agr-field__grip"
           draggable
           aria-label={t('agreement.drag', { name: field.label })}
-          title={t('agreement.drag', { name: field.label })}
+          data-tooltip={t('agreement.drag', { name: field.label })}
           onDragStart={(e) => {
             e.dataTransfer.effectAllowed = 'move'
             e.dataTransfer.setData('text/plain', field.id)
@@ -161,7 +161,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           inputMode={isMoney || field.type === 'number' ? 'decimal' : undefined}
           placeholder={isMoney ? '0.00' : undefined}
           value={value ?? ''}
-          title={field.type === 'text' && value ? value : undefined}
+          data-tooltip={field.type === 'text' && value ? value : undefined}
           onChange={(e) => onChange(field.id, e.target.value)}
           onBlur={isMoney ? (e) => onChange(field.id, tidyMoney(e.target.value)) : undefined}
         />

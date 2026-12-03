@@ -28,7 +28,8 @@ export default function BadgeToggle({ value, options, onChange, label, switchTo,
       // without rebuilding the button (which would lose keyboard focus)
       className={`badge badge--dot badge-toggle${flips ? ` badge-toggle--pop${flips % 2}` : ''} ${current.badge}`}
       aria-label={`${label}: ${current.label}`}
-      title={switchTo(next.label)}
+      aria-description={switchTo(next.label)}
+      data-tooltip={switchTo(next.label)}
       onClick={() => {
         setFlips((n) => n + 1)
         onChange(next.value)

@@ -3,6 +3,7 @@ import { processApi } from '../../api/processApi'
 import DataTable from '../../components/DataTable'
 import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
 import FilterPill from '../../components/FilterPill'
+import HoverTip from '../../components/HoverTip'
 // import StatusFilter from '../../components/StatusFilter'
 import TableCard from '../../components/TableCard'
 import { Clip } from '../../components/TableCells'
@@ -10,7 +11,7 @@ import { BuildingIcon, RefreshIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
 import { displayNameOf } from '../../utils/customers'
-import { formatDate } from '../../utils/dates'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import { machineMoney } from '../../utils/machines'
 import { malaysiaDate } from '../../utils/processAgreements'
 import ProcessPriceSummary from '../process/ProcessPriceSummary'
@@ -63,7 +64,8 @@ export default function MachineProcessesPanel({ machineId, closeButton }) {
   const columns = [
     { key: 'processNumber', label: t('process.id'), sortable: true },
     { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} tip /> },
-    { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, render: (row) => formatDate(row.createdDay) || '-' },
+    { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, render: (row) => row.createdAt
+      ? <HoverTip tip={formatHoverTime(row.createdAt, 'Asia/Kuala_Lumpur')}><time dateTime={row.createdAt}>{formatDate(row.createdDay)}</time></HoverTip> : '-' },
     { key: 'rentalDate', label: t('process.rentalDate'), sortable: true, render: (row) => formatDate(row.rentalDate) || '-' },
     { key: 'endDate', label: t('process.endDate'), sortable: true, render: (row) => formatDate(row.endDate) || '-' },
     { key: 'price', label: t('process.price'), sortable: true, align: 'right',

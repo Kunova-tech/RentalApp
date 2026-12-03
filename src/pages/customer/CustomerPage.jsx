@@ -4,6 +4,7 @@ import DataTable from '../../components/DataTable'
 import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import HoverTip from '../../components/HoverTip'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import TableCard from '../../components/TableCard'
 import useActionColumn from '../../hooks/useActionColumn'
 import Toast from '../../components/Toast'
@@ -24,19 +25,11 @@ const SEARCH_FIELDS = ['name', 'id', 'phone', 'place', 'company', 'companyNo', '
 const FILTER_KEYS = ['state']
 
 export default function CustomerPage() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const { user } = useAuth()
   const canCreate = canAccess(user, 'company', 'create')
   const canEdit = canAccess(user, 'company', 'edit')
   const canDelete = canAccess(user, 'company', 'delete')
-  // Created at: the date in the list, the time when the date is hovered
-  const [dateFormatter, timeFormatter] = useMemo(() => {
-    const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-    return [
-      new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' }),
-      new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
-    ]
-  }, [lang])
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -192,7 +185,7 @@ export default function CustomerPage() {
         <div className="customer-cell">
           <span className="customer-cell__avatar" aria-hidden="true">{initials(c.company)}</span>
           <div className="customer-cell__text">
-            <div className="customer-cell__name" title={c.company}>{c.company}</div>
+            <div className="customer-cell__name" data-tooltip={c.company}>{c.company}</div>
           </div>
         </div>
       ) : <Clip text="" />,
@@ -203,7 +196,7 @@ export default function CustomerPage() {
     {
       key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', className: 'customer-created-col',
       render: (c) => c.createdAt && !Number.isNaN(Date.parse(c.createdAt))
-        ? <HoverTip tip={timeFormatter.format(new Date(c.createdAt))}><time dateTime={c.createdAt}>{dateFormatter.format(new Date(c.createdAt))}</time></HoverTip>
+        ? <HoverTip tip={formatHoverTime(c.createdAt)}><time dateTime={c.createdAt}>{formatDate(c.createdAt)}</time></HoverTip>
         : <Clip text="" />,
     },
     /* Customer Details columns

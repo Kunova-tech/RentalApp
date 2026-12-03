@@ -665,7 +665,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         placeholder={t(directReturn && options && !options.companies.length ? 'agreement.noReturnedMachines' : 'process.selectCustomer')} onChange={selectCompany}
         options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />
       <button type="button" className="agr-tool agr-hirer-company__edit"
-        aria-label={t('customerView.edit')} title={t('customerView.edit')}
+        aria-label={t('customerView.edit')} data-tooltip={t('customerView.edit')}
         disabled={!canEditCompany || saving || selectingReturn}
         onClick={() => setEditingCompany(selectedCompany)}>
         <PencilIcon width={14} height={14} />
@@ -726,7 +726,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
           </button>}
           <button type="button" className="btn" onClick={print} disabled={!canPrint}
-            title={editing ? t('agreement.printAfterSave') : undefined}>
+            aria-description={editing ? t('agreement.printAfterSave') : undefined}
+            data-tooltip={editing ? t('agreement.printAfterSave') : undefined}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>

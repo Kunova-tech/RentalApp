@@ -109,7 +109,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
             const next = id === SUPER_ADMIN.id ? SUPER_ADMIN : roles.find((role) => role.id === id)
             if (next) leave(() => changeDraft(next))
           }} action={<button type="button" className="form-field__action"
-          aria-label={t('roles.add')} title={t('roles.add')} disabled={busy || !draft.id}
+          aria-label={t('roles.add')} data-tooltip={t('roles.add')} disabled={busy || !draft.id}
           onClick={() => leave(() => changeDraft(NEW_ROLE))}><PlusIcon width={20} height={20} /></button>}>
           <option value="" disabled>{t('roles.add')}</option>
           <option value={SUPER_ADMIN.id}>{t('employee.superAdmin')}</option>

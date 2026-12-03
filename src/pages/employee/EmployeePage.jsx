@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { accountApi } from '../../api/accountApi'
 import { useAuth } from '../../contexts/AuthContext'
@@ -8,6 +8,7 @@ import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import { Clip } from '../../components/TableCells'
 import HoverTip from '../../components/HoverTip'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import { EyeIcon, LockIcon, PencilIcon, TrashIcon, UsersIcon } from '../../components/icons'
 import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
@@ -23,15 +24,7 @@ import '../../styles/Form.css'
 const SEARCH_FIELDS = ['name', 'username']
 export default function EmployeePage() {
   const { user, setUser } = useAuth()
-  const { t, lang } = useLanguage()
-  // Created at: the date in the list, the time when the date is hovered (as on the Customer page)
-  const [dateFormatter, timeFormatter] = useMemo(() => {
-    const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-    return [
-      new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' }),
-      new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
-    ]
-  }, [lang])
+  const { t } = useLanguage()
   const [employees, setEmployees] = useState([])
   const [roles, setRoles] = useState(null)
   const [managingRoles, setManagingRoles] = useState(false)
@@ -111,7 +104,7 @@ export default function EmployeePage() {
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
       if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
-      return <HoverTip tip={timeFormatter.format(date)}><time dateTime={row.createdAt}>{dateFormatter.format(date)}</time></HoverTip>
+      return <HoverTip tip={formatHoverTime(date)}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (row) => row.role === 'super_admin'
       ? <span className="badge badge--dot badge--green">{t('status.enable')}</span>

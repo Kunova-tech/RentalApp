@@ -21,7 +21,7 @@ import ProcessFormPanel from './ProcessFormPanel'
 import ProcessDetailsPanel from './ProcessDetailsPanel'
 import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
-import { formatDate, formatDateTime } from '../../utils/dates'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import { malaysiaDate } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
@@ -164,11 +164,12 @@ export default function ProcessPage() {
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
       if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
-      const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-      return <HoverTip tip={date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
+      return <HoverTip tip={formatHoverTime(date)}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
     } },
     { key: 'returnedAt', label: t('process.returnStatus'), sortable: true, render: (row) => row.returnedAt
-      ? <span className="badge badge--dot badge--green" title={formatDateTime(row.returnedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')}>{t('process.returned')}</span>
+      ? <HoverTip tip={`${formatDate(row.returnedAt)}, ${formatHoverTime(row.returnedAt)}`}>
+        <span className="badge badge--dot badge--green">{t('process.returned')}</span>
+      </HoverTip>
       : <span className="badge badge--dot badge--grey">{t('process.notReturned')}</span> },
     // { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
     //   disabled={Boolean(statusBusyId) || deletingBusy || returnBusy} onChange={(status) => changeStatus(row, status)} /> },

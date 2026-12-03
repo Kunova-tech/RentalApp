@@ -180,7 +180,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
                 {options.map((name) => {
                   const label = kind === 'type' ? machineTypeLabel(name) : name
                   return <li key={name}><span>{label}</span>{onDelete && <button type="button" className="type-dialog__remove"
-                    aria-label={t('machineOption.deleteLabel', { name: label })} title={t('row.delete')}
+                    aria-label={t('machineOption.deleteLabel', { name: label })} data-tooltip={t('row.delete')}
                     disabled={saving} onClick={() => removeOption(name)}><TrashIcon width={17} height={17} /></button>}</li>
                 })}
               </ul> : <p>{t('machineOption.empty')}</p>}
@@ -200,7 +200,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
                     className="type-dialog__remove"
                     disabled={saving}
                     aria-label={t('machineType.removeRow', { n: i + 1 })}
-                    title={t('machineType.removeRow', { n: i + 1 })}
+                    data-tooltip={t('machineType.removeRow', { n: i + 1 })}
                     onClick={() => removeRow(i)}
                   >
                     <CloseIcon width={16} height={16} />

@@ -588,40 +588,8 @@ th[aria-sort='descending'] .sort-btn svg {
   outline-offset: 2px;
 }
 
-/* Name of the action, shown to the left of the icon (never cut off by the header) */
-.row-actions__btn:not([data-tip])::after {
-  display: none;
-}
-
-.row-actions__btn::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: 5;
-  right: calc(100% + 8px);
-  top: 50%;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--text-strong);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(4px, -50%);
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
-}
-
-.row-actions__btn:is(:hover, :focus-visible)::after {
-  opacity: 1;
-  transform: translate(0, -50%);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .row-actions__btn,
-  .row-actions__btn::after {
+  .row-actions__btn {
     transition: none;
   }
 }

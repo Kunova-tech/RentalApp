@@ -8,7 +8,7 @@ import FilterPill from '../../components/FilterPill'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
 import DateRangePicker, { dayKey, presetRange } from '../../components/DateRangePicker'
-import { formatDate } from '../../utils/dates'
+import { formatDate, formatHoverTime } from '../../utils/dates'
 import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
@@ -84,7 +84,7 @@ export default function ReportPage() {
     { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
     // When it was submitted: the date, and the time in a bubble on hover (like the other lists)
     { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
-      ? <HoverTip tip={timeText(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
+      ? <HoverTip tip={formatHoverTime(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
       : <Clip text="" /> },
     { key: 'createdByLabel', label: t('report.createdBy'), sortable: true, render: (row) => <Clip text={row.createdByLabel} /> },
     // Only the Unit No; a deleted record also says who deleted it and when

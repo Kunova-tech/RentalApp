@@ -193,7 +193,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     disabled: saving || optionsLoading || !optionsLoaded || optionsError,
     action: (canAddOption || canDeleteOption) && <button type="button" className="form-field__action"
       aria-label={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })}
-      title={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
+      data-tooltip={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
       disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}>
       {canAddOption ? <PlusIcon width={20} height={20} /> : <TagIcon width={20} height={20} />}
     </button>,

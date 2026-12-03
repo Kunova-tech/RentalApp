@@ -22,6 +22,12 @@ export function formatDateTime(value, locale = 'en-MY') {
   return `${formatDate(date)}, ${date.toLocaleTimeString(locale)}`
 }
 
+export function formatHoverTime(value, timeZone) {
+  const date = value ? new Date(value) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone }).toLowerCase()
+}
+
 export const dateInputValue = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? formatDate(value) : value ?? ''
 
 // Keep partial input so users can type or erase any part of a date.
