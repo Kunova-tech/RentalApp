@@ -12,6 +12,7 @@ test('measurement and paged agreements render without editing handlers or duplic
   try {
     const { default: AgreementPaper } = await vite.ssrLoadModule('/src/pages/agreement/AgreementPaper.jsx')
     const { LanguageContext } = await vite.ssrLoadModule('/src/contexts/LanguageContext.js')
+    const { AuthContext } = await vite.ssrLoadModule('/src/contexts/AuthContext.js')
     const props = {
       readOnly: true,
       header: { name: 'Sample Company', title: 'RENTAL AGREEMENT', terms: 'Sample terms' },
@@ -58,24 +59,25 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(render(priced), /agr-items__amount">800\.00<\/td>/)
 
     const { default: AgreementPage } = await vite.ssrLoadModule('/src/pages/agreement/AgreementPage.jsx')
+    const agreementPage = createElement(AuthContext.Provider, { value: { user: { role: 'super_admin' } } }, createElement(AgreementPage))
     const returnDraft = { id: 'return-draft', ...priced, machines: props.machines }
     const returnAgreement = renderToStaticMarkup(createElement(LanguageContext.Provider,
       { value: { t: (key) => key } }, createElement(MemoryRouter, {
         initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return', processAgreementDrafts: [returnDraft] } }],
-      }, createElement(AgreementPage))))
+      }, agreementPage)))
     assert.equal((returnAgreement.match(/agr-items__amount">773\.33<\/td>/g) || []).length, 2)
     assert.match(returnAgreement, />1,566\.66</)
     const returnTemplate = renderToStaticMarkup(createElement(LanguageContext.Provider,
       { value: { t: (key) => key } }, createElement(MemoryRouter, {
         initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return' } }],
-      }, createElement(AgreementPage))))
+      }, agreementPage)))
     assert.match(returnTemplate, /id="agr-panel-return"[\s\S]*aria-label="agreement.addReturnedMachine"/)
     for (const label of ['agreement.addMachine', 'agreement.addReturnedMachine']) {
       assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">process.selectCustomer</span>`))
     }
 
     const processControls = {
-      company: createElement('button', null, 'Select company'),
+      company: (id) => createElement('button', { id }, 'Select company'),
       equipment: createElement('button', null, 'Add In Stock machine'),
       machinePicker: (item) => createElement('button', null, `Change ${item.unit}`),
       removeMachine() {},
@@ -87,7 +89,7 @@ test('measurement and paged agreements render without editing handlers or duplic
       items: [{ ...props.items[0], machineId: 'sample' }],
       processControls,
     })
-    assert.match(editable, /<h3[^>]*>Hirer<\/h3><button>Select company/)
+    assert.match(editable, /<label[^>]*for="agr-rental-customer">Name<\/label><button id="agr-rental-customer">Select company/)
     assert.match(editable, /<th>Equipment<\/th>/)
     assert.doesNotMatch(editable, /Add In Stock machine/)
     assert.match(editable, /agr-unit--removable[^>]*>.*?agr-remove-machine/)

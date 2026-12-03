@@ -119,7 +119,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   } : {
     onCancel: onClose,
     cancelLabel: t('form.close'),
-    primary: { icon: PencilIcon, label: t('customerView.edit'), onClick: () => setEditing(true) },
+    primary: onSave ? { icon: PencilIcon, label: t('customerView.edit'), onClick: () => setEditing(true) } : undefined,
   }
 
   return (

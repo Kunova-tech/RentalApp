@@ -36,7 +36,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
       actions={{
         onCancel: onClose,
         cancelLabel: t('form.close'),
-        primary: { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) },
+        primary: onSave ? { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) } : undefined,
       }}
     >
       <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')}>

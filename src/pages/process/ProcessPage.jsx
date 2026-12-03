@@ -13,6 +13,8 @@ import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
 import { BoxIcon, BuildingIcon, CheckIcon, EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { useTableState } from '../../hooks/useTableState'
 import { processApi } from '../../api/processApi'
 import ProcessFormPanel from './ProcessFormPanel'
@@ -30,6 +32,11 @@ const allDates = () => ({ ...presetRange('all', malaysiaDate()), preset: 'all' }
 export default function ProcessPage() {
   const { state } = useLocation()
   const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canManage = canAccess(user, 'process', 'manage')
+  const canEditProcess = canManage && canAccess(user, 'company') && canAccess(user, 'machine')
+  const canManageAgreements = canAccess(user, 'agreement', 'manage')
+  const canCreateRental = canManageAgreements && canManage && canAccess(user, 'company')
   const [processes, setProcesses] = useState([])
   const [period, setPeriod] = useState(allDates)
   const [agreementLinks, setAgreementLinks] = useState([])
@@ -175,7 +182,7 @@ export default function ProcessPage() {
         }
       }
       return <RowActions label={row.machine.unitNo} actions={[
-        ...(!row.returnedAt ? [{
+        ...(canManage && !row.returnedAt ? [{
           label: t('process.confirmReturn'), icon: CheckIcon, disabled: Boolean(returnReason), disabledReason: returnReason,
           onClick: () => {
             if (mutation.current) return
@@ -183,21 +190,21 @@ export default function ProcessPage() {
             setReturning(row)
           },
         }] : []),
-        ...(disabled ? [
+        ...(disabled && canManage ? [
           { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
         ] : [
           { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
-          { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
+          ...(!disabled && canEditProcess ? [{ label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) }] : []),
         ]),
       ]} />
     } },
   ]
-  if (agreementMode) return <TodayProcesses key={agreementMode} kind={agreementMode} rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
+  if ((agreementMode === 'rental' && canCreateRental) || (agreementMode === 'return' && canManageAgreements)) return <TodayProcesses key={agreementMode} kind={agreementMode} rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
     loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
     onBack={() => setAgreementMode('')} />
   return <>
     <TableCard table={processTable} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
-      search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={t('process.add')} onAdd={() => setForm({})}
+      search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={canEditProcess ? t('process.add') : undefined} onAdd={() => setForm({})}
       filters={<>
         <FilterPill icon={BoxIcon} label={t('nav.machine')} {...table.filter('machineId', machineIds, (id) => machineLabels.get(id))} />
         <FilterPill icon={BuildingIcon} label={t('process.customer')} {...table.filter('customerId', companyIds, (id) => companyLabels.get(id))} />
@@ -213,27 +220,27 @@ export default function ProcessPage() {
         machines={table.filters.machineId.map((id) => machineLabels.get(id) ?? id)}
         companies={table.filters.customerId.map((id) => companyLabels.get(id) ?? (id || '-'))}
       />}
-      toolbarActions={<>
-        <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>
+      toolbarActions={canManageAgreements && <>
+        {canCreateRental && <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>}
         <button type="button" className="btn" onClick={() => setAgreementMode('return')} disabled={loading || Boolean(error)}>{t('process.returnAgreementCreation')}</button>
       </>}
       empty={{ icon: RefreshIcon, title: t('process.empty'), text: t('process.emptyText') }} filterEmpty={{ title: t('process.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} />
     </TableCard>
-    {form && <ProcessFormPanel key={form.process?.id || 'new'} process={form.process} onClose={() => setForm(null)} onSaved={(row) => {
+    {canEditProcess && form && <ProcessFormPanel key={form.process?.id || 'new'} process={form.process} onClose={() => setForm(null)} onSaved={(row) => {
       setProcesses((list) => form.process ? list.map((item) => item.id === row.id ? row : item) : [row, ...list])
       setForm(null)
       clearFilters()
       setToast(t('process.saved'))
     }} />}
-    {viewing && <ProcessDetailsPanel key={viewing} id={viewing} onClose={() => setViewing(null)} onEdit={(row) => { setViewing(null); setForm({ process: row }) }} />}
-    <ConfirmDialog open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+    {viewing && <ProcessDetailsPanel key={viewing} id={viewing} onClose={() => setViewing(null)} onEdit={canEditProcess ? (row) => { setViewing(null); setForm({ process: row }) } : undefined} />}
+    <ConfirmDialog open={canManage && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
       title={t('process.deleteTitle')} text={t('process.deleteText')}
       keepLabel={t('form.cancel')} confirmLabel={deletingBusy ? t('process.deleting') : t('row.delete')}
       busy={deletingBusy} onKeep={() => setDeleting(null)} onConfirm={deleteProcess}>
       {deleting && <><div>{deleting.machine.unitNo} · {deleting.machine.tesNo}</div><div className="sub">{deleting.rentalDate} – {deleting.endDate}</div></>}
     </ConfirmDialog>
-    <ConfirmDialog open={Boolean(returning)} title={t('process.confirmReturn')} text={t('process.returnText')}
+    <ConfirmDialog open={canManage && Boolean(returning)} title={t('process.confirmReturn')} text={t('process.returnText')}
       keepLabel={t('form.cancel')} confirmLabel={t(returnBusy ? 'process.returning' : 'process.confirmReturn')}
       busy={returnBusy} onKeep={() => setReturning(null)} onConfirm={confirmReturn}>
       {returning && <div>{returning.machine.unitNo} / {returning.machine.tesNo}</div>}

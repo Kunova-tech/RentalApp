@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { openDatabase } from '../src/database/connection.js'
 import { MACHINE_COLUMNS, machineJson } from '../src/models/machineModel.js'
 import { machineId, validateMachine } from '../src/validators/machineValidator.js'
@@ -19,7 +20,7 @@ function fixture(t, steps) {
     if (step.params) assert.deepEqual(params, step.params)
     if (step.error) throw step.error
     return [step.result]
-  } }, { authenticate: async () => ({ id: 'test-employee', role: 'employee' }) })
+  } }, { authenticate: async () => ({ id: 'test-employee', role: 'employee', permissions: DEFAULT_PERMISSIONS }) })
   t.after(() => assert.equal(steps.length, 0, 'Every expected database query was executed'))
   return (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])

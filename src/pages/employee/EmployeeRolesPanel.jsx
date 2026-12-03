@@ -1,0 +1,125 @@
+import { useRef, useState } from 'react'
+import { accountApi } from '../../api/accountApi'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import FormField from '../../components/FormField'
+import { LockIcon, PlusIcon } from '../../components/icons'
+import SidePanel from '../../components/SidePanel'
+import { useLanguage } from '../../contexts/LanguageContext'
+import { DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES } from '../../utils/permissions'
+
+const SUPER_ADMIN = { id: 'super_admin', permissions: DEFAULT_PERMISSIONS }
+const NEW_ROLE = { id: '', name: '', permissions: {} }
+
+export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }) {
+  const { t } = useLanguage()
+  const [draft, setDraft] = useState(() => roles.find((role) => role.id === DEFAULT_ROLE_ID) ?? NEW_ROLE)
+  const [error, setError] = useState('')
+  const [conflict, setConflict] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(null)
+  const saving = useRef(false)
+  const superAdmin = draft.id === SUPER_ADMIN.id
+  const original = superAdmin ? SUPER_ADMIN : roles.find((role) => role.id === draft.id) ?? NEW_ROLE
+  const dirty = draft.name?.trim() !== original.name || Object.keys(PERMISSION_MODULES)
+    .some((module) => (draft.permissions[module] ?? 'none') !== (original.permissions[module] ?? 'none'))
+  const changeDraft = (next) => {
+    setDraft(next)
+    setError('')
+    setConflict(false)
+  }
+  const leave = (callback) => {
+    if (saving.current || pending) return
+    if (dirty) setPending(() => callback)
+    else callback()
+  }
+  const close = () => leave(onClose)
+  const persist = async (event) => {
+    event.preventDefault()
+    if (saving.current || superAdmin || !dirty || !draft.name?.trim() || conflict) return
+    saving.current = true
+    setBusy(true)
+    setError('')
+    setConflict(false)
+    try {
+      const permissions = Object.fromEntries(Object.keys(PERMISSION_MODULES)
+        .filter((module) => Object.hasOwn(draft.permissions, module))
+        .map((module) => [module, draft.permissions[module]]))
+      const values = { name: draft.name, permissions }
+      const role = draft.id
+        ? await accountApi.updateRole(draft.id, { ...values, version: draft.version })
+        : await accountApi.createRole(values)
+      onSaved(role)
+      changeDraft(role)
+    } catch (failure) {
+      setError(failure.message)
+      setConflict(failure.status === 412)
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
+  }
+  const reload = async () => {
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    try {
+      const latest = await onReload()
+      changeDraft(latest.find((role) => role.id === draft.id) ?? NEW_ROLE)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
+  }
+  const roleLabel = (role) => role.id === DEFAULT_ROLE_ID ? t('employee.employee') : role.name
+
+  return <SidePanel open title={t('roles.title')} icon={LockIcon} onRequestClose={close} actions={{
+    onCancel: close,
+    cancelLabel: t('form.close'),
+    busy,
+    save: superAdmin ? undefined : {
+      form: 'employee-role-form', label: t('roles.save'), busyLabel: t('employee.saving'),
+      disabled: !dirty || !draft.name?.trim() || conflict,
+    },
+  }}>
+    <form id="employee-role-form" onSubmit={persist}>
+      {error && <div className="form-summary" role="alert">
+        {error}
+        {conflict && <button className="btn" type="button" disabled={busy} onClick={reload}>{t('roles.reload')}</button>}
+      </div>}
+      <section className="form-section form-grid">
+        <FormField id="employee-role-selector" label={t('employee.role')} value={draft.id} disabled={busy}
+          onChange={(event) => {
+            const id = event.target.value
+            const next = id === SUPER_ADMIN.id ? SUPER_ADMIN : roles.find((role) => role.id === id)
+            if (next) leave(() => changeDraft(next))
+          }} action={<button type="button" className="form-field__action"
+          aria-label={t('roles.add')} title={t('roles.add')} disabled={busy || !draft.id}
+          onClick={() => leave(() => changeDraft(NEW_ROLE))}><PlusIcon width={20} height={20} /></button>}>
+          <option value="" disabled>{t('roles.add')}</option>
+          <option value={SUPER_ADMIN.id}>{t('employee.superAdmin')}</option>
+          {roles.map((role) => <option key={role.id} value={role.id}>{roleLabel(role)}</option>)}
+        </FormField>
+        {superAdmin ? <p className="form-section__note">{t('roles.superAdminFixed')}</p> : draft.id !== DEFAULT_ROLE_ID && (
+          <FormField key={draft.id} id="employee-role-name" label={t('roles.name')} required maxLength={80} disabled={busy} autoFocus={!draft.id}
+            value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} />
+        )}
+      </section>
+      <section className="form-section form-grid form-grid--2" aria-label={t('roles.permissions')}>
+        {Object.entries(PERMISSION_MODULES).map(([module, label]) => <FormField
+          key={module} id={`role-permission-${module}`} label={t(label)} disabled={busy || superAdmin}
+          value={draft.permissions[module] ?? 'none'} onChange={(event) => {
+            const level = event.target.value
+            setDraft((current) => ({ ...current, permissions: { ...current.permissions, [module]: level } }))
+          }}>
+          {PERMISSION_LEVELS.map((level) => <option key={level} value={level}>{t(`roles.level.${level}`)}</option>)}
+        </FormField>)}
+      </section>
+      {!superAdmin && <p className="form-section__note">{t('roles.linkedPermissions')}</p>}
+    </form>
+    <ConfirmDialog open={Boolean(pending)} title={t('form.discard.title')} text={t('form.discard.text')}
+      keepLabel={t('form.discard.keep')} confirmLabel={t('form.discard.confirm')}
+      onKeep={() => setPending(null)} onConfirm={() => { setPending(null); pending?.() }} />
+  </SidePanel>
+}

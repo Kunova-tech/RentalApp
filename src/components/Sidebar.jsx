@@ -5,6 +5,7 @@ import { BoxIcon, ChevronDownIcon, ChevronLeftIcon, GlobeIcon, LogoutIcon } from
 import { useLanguage } from '../contexts/LanguageContext'
 import { LANGUAGES } from '../i18n/translations'
 import { NAV_ITEMS } from '../constants/navItems'
+import { canAccess, DEFAULT_ROLE_ID } from '../utils/permissions'
 import '../styles/Sidebar.css'
 
 // Glass sidebar: brand, main menu, language switch, and the signed-in user.
@@ -14,7 +15,13 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
   const { t, lang, setLang } = useLanguage()
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
-  const items = NAV_ITEMS.filter((item) => !item.superAdminOnly || user?.role === 'super_admin')
+  const items = NAV_ITEMS.flatMap((item) => {
+    if (!item.children) return canAccess(user, item.module) ? [item] : []
+    const children = item.children.filter((child) => canAccess(user, child.module))
+    return children.length ? [{ ...item, children }] : []
+  })
+  const roleName = user?.role === 'super_admin' ? t('employee.superAdmin')
+    : (user?.roleId !== DEFAULT_ROLE_ID && user?.roleName) || t('employee.employee')
 
   return (
     <aside ref={ref} id="app-sidebar" className="sidebar" aria-label={t('nav.mainMenu')} inert={inert}>
@@ -83,7 +90,7 @@ const Sidebar = forwardRef(function Sidebar({ toggleLabel, onToggle, onNavigate,
         </span>
         <span className="sidebar__who">
           <strong>{user?.name || t('brand.name')}</strong>
-          <span>{t(user?.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee')}</span>
+          <span>{roleName}</span>
         </span>
         <button type="button" onClick={async () => { try { await logout() } catch { window.alert(t('employee.logoutError')) } }} className="sidebar__logout" aria-label={t('user.logout')} title={t('user.logout')}>
           <LogoutIcon width={20} height={20} />

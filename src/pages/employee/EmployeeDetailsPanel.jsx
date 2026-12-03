@@ -7,7 +7,7 @@ import { accountApi } from '../../api/accountApi'
 import { useAuth } from '../../contexts/AuthContext'
 import { formatDateTime } from '../../utils/dates'
 
-export default function EmployeeDetailsPanel({ employeeId, onClose, onEdit }) {
+export default function EmployeeDetailsPanel({ employeeId, roleLabel, onClose, onEdit }) {
   const { t, lang } = useLanguage()
   const { user } = useAuth()
   const [employee, setEmployee] = useState(null)
@@ -29,7 +29,7 @@ export default function EmployeeDetailsPanel({ employeeId, onClose, onEdit }) {
       <DetailSection icon={UserIcon} title={t('nav.employee')}>
         <DetailRow label={t('employee.name')} value={employee.name} />
         <DetailRow label={t('login.username')} value={employee.username} copy />
-        <DetailRow label={t('employee.role')} value={t(employee.role === 'super_admin' ? 'employee.superAdmin' : 'employee.employee')} />
+        <DetailRow label={t('employee.role')} value={roleLabel(employee)} />
         <DetailRow label={t('customer.col.createdAt')} value={formatDateTime(employee.createdAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
       </DetailSection>}
   </SidePanel>

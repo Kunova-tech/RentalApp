@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { machineOptionNames, machineTypeLabel } from '../../src/utils/machineOptions.js'
 import { initializeMachineOptionSchema } from '../src/database/machineOptionSchema.js'
 
@@ -23,7 +24,7 @@ function fixture(t) {
     // Recreate the app each time: names persist independently of the frontend session.
     const app = createApp(adapter, { authenticate: async () => {
       if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-      return { role: 'employee' }
+      return { role: 'employee', permissions: DEFAULT_PERMISSIONS }
     } })
     return new Promise((resolve) => {
       const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])

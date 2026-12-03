@@ -11,6 +11,8 @@ import DateRangePicker, { dayKey, presetRange } from '../../components/DateRange
 import { formatDate } from '../../utils/dates'
 import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { useTableState } from '../../hooks/useTableState'
 import { displayNameOf } from '../../utils/customers'
 import { reportApi } from '../../api/reportApi'
@@ -21,6 +23,8 @@ const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'cust
 // A daily log of processes submitted in the chosen days.
 export default function ReportPage() {
   const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canDelete = canAccess(user, 'processReport', 'manage') && canAccess(user, 'process', 'manage')
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -97,9 +101,9 @@ export default function ReportPage() {
     // A dash when no return date was set
     { key: 'endDate', label: t('report.returnDate'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.endDate) || '—'}</span> },
     { key: 'price', label: t('report.rentalAmount'), sortable: true, align: 'right', render: (row) => row.price == null ? <Clip text="" /> : <span className="report-amount">{money(row.price)}</span> },
-    { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt ? null : <RowActions label={row.unitNo} actions={[
+    ...(canDelete ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt ? null : <RowActions label={row.unitNo} actions={[
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } } },
-    ]} /> },
+    ]} /> }] : []),
   ]
 
   const emptyTitle = from === to ? t('report.emptyDay', { date: dayText(from) }) : t('report.emptyRange')
@@ -116,7 +120,7 @@ export default function ReportPage() {
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('report.emptyDayText') }} filterEmpty={{ title: t('report.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} rowClassName={(row) => row.deletedAt ? 'report-row--deleted' : ''} />
     </TableCard>
-    <ConfirmDialog open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon} title={t('report.deleteTitle')} text={t('report.deleteText')}
+    <ConfirmDialog open={canDelete && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon} title={t('report.deleteTitle')} text={t('report.deleteText')}
       keepLabel={t('form.cancel')} confirmLabel={t(busy ? 'process.deleting' : 'row.delete')} busy={busy} onKeep={() => setDeleting(null)} onConfirm={remove}>
       {deleting && <div>{deleting.unitNo} / {deleting.tesNo}</div>}
       {deleteError && <p role="alert">{deleteError}</p>}

@@ -10,6 +10,8 @@ import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
 import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
 import { formatMachinePurchaseDate, machineMoney } from '../../utils/machines'
@@ -34,6 +36,8 @@ function matchesAvailability(machine, filter) {
 
 export default function MachinePage() {
   const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canManage = canAccess(user, 'machine', 'manage')
   const today = malaysiaDate()
   const [machines, setMachines] = useState([])
   const [availabilityFilter, setAvailabilityFilter] = useState('default')
@@ -190,12 +194,12 @@ export default function MachinePage() {
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
-      disabled={Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
+      disabled={!canManage || Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
     useActionColumn((m) => m.unitNo, {
       view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
       edit: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) },
       remove: (m) => { if (!mutation.current) setDeleting(m) },
-    }, { byStatus: true }),
+    }, { byStatus: true, readOnly: !canManage }),
   ]
 
   return (
@@ -239,7 +243,7 @@ export default function MachinePage() {
           </>
         }
         count={(n) => (n === 1 ? t('machine.countOne') : t('machine.count', { count: n }))}
-        addLabel={t('machine.add')}
+        addLabel={canManage ? t('machine.add') : undefined}
         onAdd={() => setAdding(true)}
         empty={all.length > 0
           ? { icon: MachineIcon, title: t('machine.filterEmpty.title'), text: t('machine.filter.noAvailability') }
@@ -257,14 +261,14 @@ export default function MachinePage() {
       </TableCard>
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
-      <AddMachinePanel open={adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
+      <AddMachinePanel open={canManage && adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
       {viewed && <MachineDetailsPanel
-        key={`${viewing.id}-${viewing.opened}`}
-        machine={viewed} machines={machines} startEditing={viewing.editing}
-        onClose={() => setViewing(null)} onSave={(values) => updateMachine(viewing.id, values)}
+        key={`${viewing.id}-${viewing.opened}-${canManage}`}
+        machine={viewed} machines={machines} startEditing={canManage && viewing.editing}
+        onClose={() => setViewing(null)} onSave={canManage ? (values) => updateMachine(viewing.id, values) : undefined}
       />}
       <ConfirmDialog
-        open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+        open={canManage && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
         title={t('deleteMachine.title')} text={t('deleteMachine.text')}
         keepLabel={t('form.cancel')} confirmLabel={busyId ? t('machine.deleting') : t('deleteMachine.confirm')}
         busy={Boolean(busyId)} onKeep={() => setDeleting(null)} onConfirm={deleteMachine}

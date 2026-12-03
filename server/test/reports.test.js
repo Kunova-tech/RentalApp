@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { initializeReportSchema } from '../src/database/reportSchema.js'
 import { createMachineRepository } from '../src/repositories/machineRepository.js'
 import { machineHasRentalConflict } from '../../src/utils/processes.js'
@@ -59,7 +60,7 @@ function fixture(t, authenticated = true) {
   }
   const app = createApp({ execute, getConnection: async () => connection }, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { ...actor, role: 'employee' }
+    return { ...actor, role: 'employee', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])

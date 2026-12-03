@@ -1,5 +1,7 @@
 import { json, readJson } from '../utils/http.js'
 import { validAgreementRate } from '../../../src/utils/agreementCharges.js'
+import { requirePermission } from '../middleware/permissions.js'
+import { canAccess } from '../../../src/utils/permissions.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -14,7 +16,10 @@ export function createAgreementRoutes(repository, processService) {
     }
     if (path === '/api/agreements/process-links') {
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
-      else json(res, 200, { data: await repository.processLinks() })
+      else {
+        const links = await repository.processLinks()
+        json(res, 200, { data: canAccess(req.user, 'agreement') ? links : links.map(({ processId, kind }) => ({ processId, kind })) })
+      }
       return true
     }
     const processMatch = path.match(/^\/api\/processes\/([^/]+)\/agreements$/)
@@ -45,6 +50,9 @@ export function createAgreementRoutes(repository, processService) {
         const invalidRateIndex = snapshot.items.findIndex((item) => !validAgreementRate(item.rate))
         if (invalidRateIndex !== -1) {
           throw Object.assign(new Error(`Enter a valid rate for equipment item ${invalidRateIndex + 1}.`), { status: 400 })
+        }
+        if (body.kind === 'rental' && (body.processCompanyId !== undefined || snapshot.items.some((item) => item.process?.id))) {
+          requirePermission(req.user, 'process', 'manage')
         }
         snapshot.values.no = snapshot.values.no.trim()
         const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)

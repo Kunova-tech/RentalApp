@@ -4,6 +4,7 @@ import { Readable } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { createAgreementRepository } from '../src/repositories/agreementRepository.js'
 import { initializeAgreementSchema } from '../src/database/agreementSchema.js'
 import { initializeAgreementReportSchema } from '../src/database/agreementReportSchema.js'
@@ -216,7 +217,7 @@ test('number endpoint requires login, validates requests and returns formatted n
   let loggedIn = true
   const app = createApp(db, { authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
-    return { id: 'employee' }
+    return { id: 'employee', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (body, method = 'POST') => new Promise((resolve) => {
     const req = Readable.from([Buffer.from(JSON.stringify(body))])
@@ -349,7 +350,7 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   let loggedIn = true
   const app = createApp(db, { authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
-    return { id: 'employee-1' }
+    return { id: 'employee-1', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (path, method, body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
@@ -544,7 +545,7 @@ test('agreement report endpoints authenticate and validate, and ignore client-su
   let authenticated = true
   const app = createApp(db, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { id: 'real-user', name: 'Real Employee' }
+    return { id: 'real-user', name: 'Real Employee', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
@@ -571,7 +572,7 @@ test('process agreement endpoint validates IDs and requires authentication', asy
   let loggedIn = true
   const app = createApp(db, { authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
-    return { id: 'employee-1' }
+    return { id: 'employee-1', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (id, method = 'GET') => new Promise((resolve) => {
     const req = Readable.from([])

@@ -16,4 +16,7 @@ export const accountApi = {
   update: (id, values) => request(`/employees/${encodeURIComponent(id)}`, values, 'PUT'),
   get: (id) => request(`/employees/${encodeURIComponent(id)}`),
   remove: (id) => request(`/employees/${encodeURIComponent(id)}`, undefined, 'DELETE'),
+  roles: () => request('/roles'),
+  createRole: (values) => request('/roles', values),
+  updateRole: (id, values) => request(`/roles/${encodeURIComponent(id)}`, values, 'PUT'),
 }
