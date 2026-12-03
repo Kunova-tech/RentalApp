@@ -81,7 +81,7 @@ function WrapInput({ className, ...props }) {
 }
 
 // One "Label  value" line. In customize mode: rename the label, drag ⋮⋮, ↑ ↓ and ×.
-function PaperField({ section, field, index, count, value, onChange, customizing, drag, on, locked, dateControls }) {
+function PaperField({ section, field, index, count, value, onChange, customizing, drag, on, locked, dateControls, renderControl }) {
   const { t } = useLanguage()
   const id = `${useContext(IdPrefix)}-${field.id}`
   const isMoney = field.type === 'money'
@@ -140,7 +140,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
           {field.label}
         </label>
       )}
-      {wraps ? (
+      {renderControl ? renderControl(id) : wraps ? (
         <WrapInput
           id={id}
           aria-label={customizing ? field.label : undefined}
@@ -278,19 +278,23 @@ function AddField({ section, open, onOpen, onClose, onAdd }) {
 }
 
 // The fields of one group, plus "Add field" while customizing
-function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on, lockedFields, hireDates }) {
+function FieldGroup({ section, className = '', values, onChange, customizing, adding, drag, on, lockedFields, hireDates, companyControl }) {
+  const fields = companyControl && !section.fields.some((field) => field.id === 'customer')
+    ? [{ id: 'customer', label: 'Name', type: 'text' }, ...section.fields]
+    : section.fields
   return (
     <div className={`agr-group ${className}`}>
-      {section.fields.map((field, i) => (
+      {fields.map((field, i) => (
         <PaperField
           key={field.id}
           section={section}
           field={field}
           index={i}
-          count={section.fields.length}
+          count={fields.length}
           value={values[field.id]}
           locked={lockedFields?.has(field.id)}
           dateControls={hireDates?.[field.id]}
+          renderControl={field.id === 'customer' ? companyControl : undefined}
           onChange={onChange}
           customizing={customizing}
           drag={drag}
@@ -527,6 +531,7 @@ export default function AgreementPaper({
       values={values}
       lockedFields={lockedFields}
       hireDates={hireDates}
+      companyControl={section.id === 'hirer' && !readOnly && !printLayout && !customizing ? processControls?.company : undefined}
       onChange={onChange}
       customizing={customizing}
       adding={adding}
@@ -603,10 +608,7 @@ export default function AgreementPaper({
     <div className="agr-cards">
       {sections('card').map((s, i) => (
         <section key={s.id} className={`agr-box${i >= 2 ? ' agr-box--wide' : ''}`}>
-          {s.id === 'hirer' && processControls ? <div className="agr-box__heading">
-            <h3 className="agr-box__title">{s.title}</h3>
-            {processControls.company}
-          </div> : <h3 className="agr-box__title">{s.title}</h3>}
+          <h3 className="agr-box__title">{s.title}</h3>
           {group(s, `agr-group--card${i >= 2 && !customizing ? ' agr-group--tiles' : ''}`)}
         </section>
       ))}

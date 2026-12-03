@@ -1786,17 +1786,20 @@
   overflow: visible;
 }
 
-.agr-box__heading,
-.agr-unit--removable {
-  position: relative;
+.agr-hirer-company {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
 }
 
-.agr-box__heading .dropdown {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  width: min(50%, 120px);
-  transform: translateY(-50%);
+.agr-hirer-company__edit {
+  flex: none;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border-radius: 5px;
+  color: #795248;
 }
 
 .agr-equipment-empty-picker {
@@ -1810,6 +1813,7 @@
 }
 
 .agr-unit--removable {
+  position: relative;
   padding-right: 20px;
 }
 

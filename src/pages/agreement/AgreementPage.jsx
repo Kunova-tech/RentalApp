@@ -14,6 +14,7 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
+import CustomerDetailsPanel from '../customer/CustomerDetailsPanel'
 import { agreementApi } from '../../api/agreementApi'
 import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { customerApi } from '../../api/customerApi'
@@ -150,6 +151,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? draft?.items.map((item) => ({ ...item })) ?? [])
   const [companyId, setCompanyId] = useState('')
+  const [editingCompany, setEditingCompany] = useState(null)
   const [options, setOptions] = useState(null)
   const [optionsError, setOptionsError] = useState(false)
   const [optionsRetry, setOptionsRetry] = useState(0)
@@ -200,6 +202,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         }
         setOptions({
           companies: [...availableCompanies.values()],
+          editableCompanyIds: new Set(companies.map((company) => company.id)),
           ...equipmentOptions,
         })
         setOptionsError(false)
@@ -417,14 +420,30 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     )
   }
 
-  const selectCompany = (event) => {
-    const company = options.companies.find((row) => row.id === event.target.value)
-    if (!company) return
-    setCompanyId(company.id)
+  const fillHirer = (company) => {
     setValues((current) => ({
-      ...current, customer: displayNameOf(company), hirerRegNo: company.companyNo || '', address: placeOf(company),
+      ...current, customer: displayNameOf(company), hirerRegNo: company.companyNo || '', address: placeOf(company) || '',
     }))
-    setSaveError('')
+  }
+
+  const selectCompany = (event) => {
+    const company = options?.companies.find((row) => row.id === event.target.value)
+    if (company) {
+      setCompanyId(company.id)
+      fillHirer(company)
+      setSaveError('')
+    }
+  }
+
+  const saveCompany = async (details) => {
+    const updated = await customerApi.update(editingCompany.id, details)
+    setOptions((current) => ({
+      ...current,
+      companies: current.companies.map((company) => company.id === updated.id ? updated : company),
+    }))
+    fillHirer(updated)
+    setEditingCompany(null)
+    setToast(t('editCustomer.saved', { name: displayNameOf(updated) }))
   }
 
   const putEquipment = (next, machine, item) => {
@@ -602,14 +621,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     ? selectableReturns.map(({ id, machine }) => ({ value: id, label: equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)) }))
     : selectableMachines.map((machine) => ({ value: machine.id, label: equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)) }))
   const keyboardAddEnabled = active && canPickEquipment && editing && ready && !loading && !saving &&
-    !selectingReturn && !customizing && equipmentOptions.length > 0
+    !selectingReturn && !customizing && !editingCompany && equipmentOptions.length > 0
   useEffect(() => {
     if (!keyboardAddEnabled) return
     const addOnEnter = (event) => {
       if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
       const { target } = event
       if (target !== document.body && target !== document.documentElement && !sectionRef.current?.contains(target)) return
-      if (target.closest?.('.fixed-date-input__picker')) return
+      if (target.closest?.('.fixed-date-input__picker, .agr-hirer-company')) return
       // Agreement textareas prevent newlines, while open dropdowns consume Enter to choose an option.
       if (event.defaultPrevented && !target.matches?.('textarea.agr-input--wrap')) return
       event.preventDefault()
@@ -637,11 +656,21 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const equipmentPlaceholder = !companyId ? 'process.selectCustomer'
     : options && !equipmentOptions.length ? (directReturn ? 'agreement.noReturnedMachines' : 'agreement.noStockMachines')
       : 'agreement.addMachineShort'
+  const selectedCompany = options?.companies.find((row) => row.id === companyId)
+  const canEditCompany = selectedCompany && options.editableCompanyIds.has(companyId)
   const processControls = canPickEquipment && !customizing ? {
-    company: <Dropdown compact value={companyId} aria-label={t('process.selectCustomer')}
-      disabled={!options || saving || selectingReturn || (directReturn && items.length > 0)}
-      placeholder={t('process.selectCustomer')} onChange={selectCompany}
-      options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />,
+    company: (id) => <div className="agr-hirer-company">
+      <Dropdown id={id} compact value={companyId} aria-label={t('process.selectCustomer')}
+        disabled={!options || saving || selectingReturn || (directReturn && items.length > 0)}
+        placeholder={t('process.selectCustomer')} onChange={selectCompany}
+        options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />
+      <button type="button" className="agr-tool agr-hirer-company__edit"
+        aria-label={t('customerView.edit')} title={t('customerView.edit')}
+        disabled={!canEditCompany || saving || selectingReturn}
+        onClick={() => setEditingCompany(selectedCompany)}>
+        <PencilIcon width={14} height={14} />
+      </button>
+    </div>,
     equipment: <Dropdown compact value="" aria-label={t(directReturn ? 'agreement.addReturnedMachine' : 'agreement.addMachine')}
       disabled={!equipmentOptions.length || saving || selectingReturn}
       data-focus="add-equipment"
@@ -782,6 +811,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         </div>
       </section>
 
+      {active && editingCompany && <CustomerDetailsPanel
+        customer={editingCompany}
+        startEditing
+        onClose={() => setEditingCompany(null)}
+        onSave={saveCompany}
+      />}
       <Toast
         message={active ? toast : ''}
         onDone={hideToast}
