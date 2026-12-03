@@ -151,7 +151,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const defaultsEdited = useRef(false)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? draft?.items.map((item) => ({ ...item })) ?? [])
-  const canEditCompanies = canAccess(user, 'company', 'manage')
+  const canEditCompanies = canAccess(user, 'company', 'edit')
   const canEditDocument = canAccess(user, agreementModule(kind), equipmentLocked ? 'edit' : 'create') &&
     (equipmentLocked || allowEditing)
   const editing = editingRequested && canEditDocument

@@ -11,7 +11,7 @@ export const PERMISSION_MODULES = {
 export const DEFAULT_PERMISSIONS = Object.fromEntries(Object.keys(PERMISSION_MODULES).map((module) => [module, 'manage']))
 export const PERMISSION_LEVELS = ['none', 'view', 'manage']
 export const CRUD_ACTIONS = ['view', 'create', 'edit', 'delete']
-export const CRUD_MODULES = ['process', 'rentalAgreement', 'returnAgreement']
+export const CRUD_MODULES = ['company', 'machine', 'process', 'rentalAgreement', 'returnAgreement']
 export const agreementModule = (kind) => kind === 'return' ? 'returnAgreement' : 'rentalAgreement'
 
 export function permissionActions(permissions, module) {

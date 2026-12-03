@@ -74,9 +74,9 @@ export default function Login() {
           </span>
           <span className="login__brand-name">{t('login.title')}</span>
         </span>
-        <a className="login__help" href="#">
+        {/* <a className="login__help" href="#">
           {t('login.help')}
-        </a>
+        </a> */}
       </header>
 
       <main className="login__main">
@@ -149,9 +149,9 @@ export default function Login() {
                 {t('login.remember')}
               </label>
 
-              <a className="login__forgot" href="#">
+              {/* <a className="login__forgot" href="#">
                 {t('login.forgot')}
-              </a>
+              </a> */}
             </div>
 
             <button type="submit" className="login__submit" disabled={busy}>

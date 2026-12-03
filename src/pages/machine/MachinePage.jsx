@@ -37,7 +37,9 @@ function matchesAvailability(machine, filter) {
 export default function MachinePage() {
   const { t, lang } = useLanguage()
   const { user } = useAuth()
-  const canManage = canAccess(user, 'machine', 'manage')
+  const canCreate = canAccess(user, 'machine', 'create')
+  const canEdit = canAccess(user, 'machine', 'edit')
+  const canDelete = canAccess(user, 'machine', 'delete')
   const today = malaysiaDate()
   const [machines, setMachines] = useState([])
   const [availabilityFilter, setAvailabilityFilter] = useState('default')
@@ -194,12 +196,12 @@ export default function MachinePage() {
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
     { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
-      disabled={!canManage || Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
+      disabled={!canEdit || Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
     useActionColumn((m) => m.unitNo, {
       view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
-      edit: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) },
-      remove: (m) => { if (!mutation.current) setDeleting(m) },
-    }, { byStatus: true, readOnly: !canManage }),
+      edit: canEdit ? (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) } : undefined,
+      remove: canDelete ? (m) => { if (!mutation.current) setDeleting(m) } : undefined,
+    }),
   ]
 
   return (
@@ -243,7 +245,7 @@ export default function MachinePage() {
           </>
         }
         count={(n) => (n === 1 ? t('machine.countOne') : t('machine.count', { count: n }))}
-        addLabel={canManage ? t('machine.add') : undefined}
+        addLabel={canCreate ? t('machine.add') : undefined}
         onAdd={() => setAdding(true)}
         empty={all.length > 0
           ? { icon: MachineIcon, title: t('machine.filterEmpty.title'), text: t('machine.filter.noAvailability') }
@@ -261,21 +263,21 @@ export default function MachinePage() {
       </TableCard>
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
-      <AddMachinePanel open={canManage && adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
+      <AddMachinePanel open={canCreate && adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
       {viewed && <MachineDetailsPanel
-        key={`${viewing.id}-${viewing.opened}-${canManage}`}
-        machine={viewed} machines={machines} startEditing={canManage && viewing.editing}
-        onClose={() => setViewing(null)} onSave={canManage ? (values) => updateMachine(viewing.id, values) : undefined}
+        key={`${viewing.id}-${viewing.opened}-${canEdit}`}
+        machine={viewed} machines={machines} startEditing={canEdit && viewing.editing}
+        onClose={() => setViewing(null)} onSave={canEdit ? (values) => updateMachine(viewing.id, values) : undefined}
       />}
       <ConfirmDialog
-        open={canManage && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+        open={canDelete && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
         title={t('deleteMachine.title')} text={t('deleteMachine.text')}
         keepLabel={t('form.cancel')} confirmLabel={busyId ? t('machine.deleting') : t('deleteMachine.confirm')}
         busy={Boolean(busyId)} onKeep={() => setDeleting(null)} onConfirm={deleteMachine}
       >
         {deleting && <div><strong>{deleting.unitNo}</strong><div className="sub">{deleting.tesNo} · {deleting.brand} {deleting.model}</div></div>}
       </ConfirmDialog>
-      <Toast message={toast} onDone={hideToast} action={undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
+      <Toast message={toast} onDone={hideToast} action={canDelete && undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
     </>
   )
 }

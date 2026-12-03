@@ -430,17 +430,56 @@ test('only Super Admin can create and update roles, with validation and stale-wr
   actor = { ...employee, role: 'super_admin' }
   assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { employee: 'manage' } }, adminCookie)).status, 400)
   assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { rentalAgreement: ['create'] } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { company: ['edit'] } }, adminCookie)).status, 400)
   assert.equal((await request('/api/roles', 'POST', { ...body, name: 'Super Admin' }, adminCookie)).status, 400)
   const created = await request('/api/roles', 'POST', body, adminCookie)
   assert.equal(created.status, 201)
   const path = `/api/roles/${created.body.data.id}`
   assert.deepEqual((await request('/api/roles', 'GET', undefined, adminCookie)).body.data, [role])
-  const updated = await request(path, 'PUT', { ...body, permissions: { machine: 'manage', rentalAgreement: ['view', 'create'], returnAgreement: [] }, version: 1 }, adminCookie)
+  const updated = await request(path, 'PUT', { ...body, permissions: { company: ['view', 'edit'], machine: ['view', 'create'], rentalAgreement: ['view', 'create'], returnAgreement: [] }, version: 1 }, adminCookie)
   assert.equal(updated.body.data.version, 2)
-  assert.equal(updated.body.data.permissions.machine, 'manage')
+  assert.deepEqual(updated.body.data.permissions.company, ['view', 'edit'])
+  assert.deepEqual(updated.body.data.permissions.machine, ['view', 'create'])
   assert.deepEqual(updated.body.data.permissions.rentalAgreement, ['view', 'create'])
   assert.equal((await request(path, 'PUT', { ...body, version: 1 }, adminCookie)).status, 412)
   assert.equal((await request('/api/roles/super_admin', 'PUT', { ...body, version: 1 }, adminCookie)).status, 400)
+})
+
+test('Company and Machine permissions independently authorize create, edit, delete and undo', async () => {
+  const roleId = '00000000-0000-4000-8000-000000000002'
+  let permissions
+  const request = requestWith({ async execute(sql) {
+    if (sql.includes('FROM employee_sessions')) {
+      return [[{ ...employee, role_id: roleId, role_name: 'Operator', role_permissions: JSON.stringify(permissions) }]]
+    }
+    assert.match(sql, /^UPDATE (?:customers|machines) SET deleted_at/)
+    return [{ affectedRows: 0 }]
+  } })
+  for (const [module, resource, id] of [['company', 'customers', roleId], ['machine', 'machines', '1']]) {
+    const path = `/api/${resource}`
+    const record = `${path}/${id}`
+    permissions = { [module]: ['view', 'create'] }
+    assert.equal((await request(path, 'POST', {})).status, 400)
+    assert.equal((await request(record, 'PUT', {})).status, 403)
+    assert.equal((await request(record, 'DELETE')).status, 403)
+    assert.equal((await request(`${record}/restore`, 'POST')).status, 403)
+    if (module === 'machine') {
+      assert.equal((await request('/api/machine-options', 'POST', {})).status, 400)
+      assert.equal((await request('/api/machine-options', 'DELETE', {})).status, 403)
+    }
+
+    permissions = { [module]: ['view', 'edit'] }
+    assert.equal((await request(path, 'POST', {})).status, 403)
+    assert.equal((await request(record, 'PUT', {})).status, 400)
+    assert.equal((await request(`${record}/status`, 'PATCH', {})).status, 400)
+    assert.equal((await request(record, 'DELETE')).status, 403)
+
+    permissions = { [module]: ['view', 'delete'] }
+    assert.equal((await request(path, 'POST', {})).status, 403)
+    assert.equal((await request(record, 'DELETE')).status, 404)
+    assert.equal((await request(`${record}/restore`, 'POST')).status, 404)
+    if (module === 'machine') assert.equal((await request('/api/machine-options', 'DELETE', {})).status, 400)
+  }
 })
 
 test('current role permissions govern existing sessions and block writes through linked resources', async () => {

@@ -2,13 +2,19 @@ import { useRef, useState } from 'react'
 import { accountApi } from '../../api/accountApi'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
-import { LockIcon, PlusIcon } from '../../components/icons'
+import { CheckIcon, LockIcon, PlusIcon } from '../../components/icons'
 import SidePanel from '../../components/SidePanel'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES, permissionActions } from '../../utils/permissions'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, permissionActions } from '../../utils/permissions'
 
 const SUPER_ADMIN = { id: 'super_admin', permissions: DEFAULT_PERMISSIONS }
 const NEW_ROLE = { id: '', name: '', permissions: {} }
+
+function storedPermission(module, actions) {
+  if (CRUD_MODULES.includes(module)) return actions
+  if (actions.includes('delete')) return 'manage'
+  return actions.includes('view') ? 'view' : 'none'
+}
 
 export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }) {
   const { t } = useLanguage()
@@ -43,7 +49,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
     setConflict(false)
     try {
       const permissions = Object.fromEntries(Object.keys(PERMISSION_MODULES).map((module) => [
-        module, CRUD_MODULES.includes(module) ? permissionActions(draft.permissions, module) : draft.permissions[module] ?? 'none',
+        module, storedPermission(module, permissionActions(draft.permissions, module)),
       ]))
       const values = { name: draft.name, permissions }
       const role = draft.id
@@ -77,7 +83,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
   const toggleAction = (module, action, checked) => {
     const actions = permissionActions(draft.permissions, module)
     const next = checked ? [...actions, action] : action === 'view' ? [] : actions.filter((value) => value !== action)
-    setDraft((current) => ({ ...current, permissions: { ...current.permissions, [module]: next } }))
+    setDraft((current) => ({ ...current, permissions: { ...current.permissions, [module]: storedPermission(module, next) } }))
   }
 
   return <SidePanel open title={t('roles.title')} icon={LockIcon} onRequestClose={close} actions={{
@@ -112,26 +118,39 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
             value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} />
         )}
       </section>
-      <section className="form-section form-grid form-grid--2" aria-label={t('roles.permissions')}>
-        {Object.entries(PERMISSION_MODULES).map(([module, label]) => CRUD_MODULES.includes(module) ?
-          <fieldset className="role-permissions" key={module} disabled={busy || superAdmin}>
-            <legend>{t(label)}</legend>
-            {CRUD_ACTIONS.map((action) => {
+      <section className="role-permissions" aria-labelledby="role-permissions-title">
+        <h3 id="role-permissions-title" className="role-permissions__title">{t('roles.permissions')}</h3>
+        <table className="role-permissions__table" aria-labelledby="role-permissions-title">
+          <colgroup>
+            <col />
+            {CRUD_ACTIONS.map((action) => <col key={action} className="role-permissions__action-column" />)}
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{t('roles.module')}</th>
+              {CRUD_ACTIONS.map((action) => <th key={action} scope="col" id={`role-action-${action}`}>{t(`roles.action.${action}`)}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(PERMISSION_MODULES).map(([module, label]) => {
               const permissions = permissionActions(draft.permissions, module)
-              return <label key={action} className="role-permission-action">
-                <input type="checkbox" checked={permissions.includes(action)} disabled={action !== 'view' && !permissions.includes('view')}
-                  onChange={(event) => toggleAction(module, action, event.target.checked)} />
-                {t(`roles.action.${action}`)}
-              </label>
+              const labelId = `role-module-${module}`
+              const hasCrud = CRUD_MODULES.includes(module)
+              return <tr key={module}>
+                <th scope="row" id={labelId}>{t(label)}</th>
+                {CRUD_ACTIONS.map((action) => <td key={action}>
+                  {hasCrud || action === 'view' || action === 'delete' ? <label className="role-permissions__control">
+                    <input type="checkbox" checked={permissions.includes(action)}
+                      aria-labelledby={`${labelId} role-action-${action}`}
+                      disabled={busy || superAdmin || (action !== 'view' && !permissions.includes('view'))}
+                      onChange={(event) => toggleAction(module, action, event.target.checked)} />
+                    <span aria-hidden="true"><CheckIcon width={14} height={14} /></span>
+                  </label> : <span className="role-permissions__unavailable">—</span>}
+                </td>)}
+              </tr>
             })}
-          </fieldset> : <FormField
-          key={module} id={`role-permission-${module}`} label={t(label)} disabled={busy || superAdmin}
-          value={draft.permissions[module] ?? 'none'} onChange={(event) => {
-            const level = event.target.value
-            setDraft((current) => ({ ...current, permissions: { ...current.permissions, [module]: level } }))
-          }}>
-          {PERMISSION_LEVELS.map((level) => <option key={level} value={level}>{t(`roles.level.${level}`)}</option>)}
-        </FormField>)}
+          </tbody>
+        </table>
       </section>
       {!superAdmin && <p className="form-section__note">{t('roles.linkedPermissions')}</p>}
     </form>

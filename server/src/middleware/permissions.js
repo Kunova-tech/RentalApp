@@ -1,4 +1,4 @@
-import { canAccess } from '../../../src/utils/permissions.js'
+import { canAccess, CRUD_MODULES } from '../../../src/utils/permissions.js'
 
 const modulesByResource = {
   customers: 'company',
@@ -22,8 +22,9 @@ export function authorizeBusinessRequest(req, path) {
   const resource = path.split('/')[2]
   const module = Object.hasOwn(modulesByResource, resource) && modulesByResource[resource]
   if (!module) return
-  const action = { GET: 'view', POST: 'create', PUT: 'edit', PATCH: 'edit', DELETE: 'delete' }[req.method] ?? 'view'
-  const level = module === 'process' ? action : action === 'view' || module === 'agreement' ? 'view' : 'manage'
+  const restore = req.method === 'POST' && /^(?:\/api\/customers|\/api\/machines)\/[^/]+\/restore$/.test(path)
+  const action = restore ? 'delete' : ({ GET: 'view', POST: 'create', PUT: 'edit', PATCH: 'edit', DELETE: 'delete' }[req.method] ?? 'view')
+  const level = CRUD_MODULES.includes(module) ? action : action === 'view' || module === 'agreement' ? 'view' : 'manage'
   if (level === 'view' && path === '/api/agreements/process-links' && canAccess(req.user, 'process')) return
   requirePermission(req.user, module, level)
   if (/^\/api\/processes\/[^/]+\/agreements$/.test(path)) requirePermission(req.user, 'agreement')
