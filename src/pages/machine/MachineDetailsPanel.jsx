@@ -46,7 +46,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
         primary: onSave ? { label: t('machine.edit'), icon: PencilIcon, onClick: () => setEditing(true) } : undefined,
       }}
     >
-      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')} className="machine-details">
+      <DetailSection icon={WrenchIcon} tone="teal" title={t('addMachine.section.detail')} className="detail-section--paired detail-section--lead-row">
         <DetailRow label={t('machine.availability')} value={t(`machine.availability.${machine.availability || 'in_stock'}`)} />
         {['tesNo', 'unitNo', 'type', 'frpValue', 'brand', 'model', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>

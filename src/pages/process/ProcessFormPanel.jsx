@@ -166,6 +166,6 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
       </section>
       <MachineSummary machine={machine} />
     </form>
-    <ConfirmDialog open={discard} title={t('form.discard.title')} text={t('form.discard.text')} keepLabel={t('form.discard.keep')} confirmLabel={t('form.discard.confirm')} onKeep={() => setDiscard(false)} onConfirm={onClose} />
+    <ConfirmDialog open={discard} title={t('process.discard.title')} text={t('form.discard.text')} keepLabel={t('form.discard.keep')} confirmLabel={t('form.discard.confirm')} onKeep={() => setDiscard(false)} onConfirm={onClose} />
   </SidePanel>
 }

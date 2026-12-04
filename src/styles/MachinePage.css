@@ -46,38 +46,6 @@
   font-weight: 600;
 }
 
-.machine-details .detail-section__list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(12px, 3vw, 24px);
-}
-
-.machine-details .detail-row:first-child {
-  grid-column: 1 / -1;
-}
-
-.machine-details .detail-row:not(:first-child) {
-  grid-template-columns: min(5.25rem, 52%) minmax(0, 1fr) auto;
-  column-gap: 4px;
-}
-
-.machine-details .detail-row:not(:first-child) dt {
-  grid-column: auto;
-}
-
-.machine-details .detail-row dt::after {
-  content: ':';
-}
-
-.machine-details .detail-row dd {
-  overflow-wrap: anywhere;
-}
-
-.machine-details .detail-row:not(:first-child) .copy-btn {
-  width: 24px;
-  height: 24px;
-}
-
 .machine-processes .data-card {
   padding: 0;
   border: 0;

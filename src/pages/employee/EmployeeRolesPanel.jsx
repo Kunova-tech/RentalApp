@@ -56,7 +56,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
         ? await accountApi.updateRole(draft.id, { ...values, version: draft.version })
         : await accountApi.createRole(values)
       onSaved(role)
-      changeDraft(role)
+      onClose()
     } catch (failure) {
       setError(failure.message)
       setConflict(failure.status === 412)
