@@ -12,7 +12,9 @@ export async function checkRentalProcessLinks(connection, snapshot, savedSnapsho
     if (ids.length === savedIds.length && ids.every((id, index) => id === savedIds[index])) return
     throw Object.assign(new Error('Equipment links cannot be changed on a saved Rental Agreement.'), { status: 409 })
   }
-  const unavailable = () => Object.assign(new Error('One or more Processes are no longer available for this Rental Agreement.'), { status: 409 })
+  const unavailable = () => Object.assign(new Error('One or more Processes are no longer available for this Rental Agreement.'), {
+    status: 409, fields: { rentalEquipment: true },
+  })
   if (new Set(ids).size !== ids.length) throw unavailable()
   let companyId
   for (const id of ids) {

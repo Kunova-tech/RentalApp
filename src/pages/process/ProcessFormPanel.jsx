@@ -8,13 +8,13 @@ import { machineApi } from '../../api/machineApi'
 import { customerApi } from '../../api/customerApi'
 import { displayNameOf } from '../../utils/customers'
 import { processApi } from '../../api/processApi'
-import { machineHasRentalConflict, processErrors } from '../../utils/processes'
+import { machineHasRentalConflict, PROCESS_PRICE_INPUT, processErrors } from '../../utils/processes'
 import MachineSummary from './MachineSummary'
 import RentalPeriodFields from '../../components/RentalPeriodFields'
 
 export default function ProcessFormPanel({ process, onClose, onSaved }) {
   const { t } = useLanguage()
-  const initial = { machineId: process?.machineId ?? '', customerId: process?.customerId ?? '', price: process?.price == null ? '' : String(process.price), rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '' }
+  const initial = { machineId: process?.machineId ?? '', customerId: process?.customerId ?? '', price: process?.price == null ? '' : Number(process.price).toFixed(2), rentalDate: process?.rentalDate ?? '', endDate: process?.endDate ?? '' }
   initial.processNumber = process?.processNumber ?? ''
   const [values, setValues] = useState(initial)
   const [machines, setMachines] = useState([])
@@ -79,6 +79,7 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
   }
   const change = (key) => (event) => {
     const value = event.target.value
+    if (key === 'price' && !PROCESS_PRICE_INPUT.test(value)) return
     if (key === 'machineId' && value && optionConflicts(value)) {
       setFields({ machineId: 'process.error.machineConflict' })
       return
@@ -93,11 +94,18 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
     })
     setFields({})
   }
+  const formatPriceOnBlur = () => {
+    setValues((current) => {
+      if (!current.price) return current
+      return { ...current, price: Number(current.price).toFixed(2) }
+    })
+  }
   const submit = async (event) => {
     event.preventDefault()
     if (saving.current || loading || loadError) return
     const errors = processErrors(values)
     if (conflicts(values.machineId)) errors.machineId = 'process.error.machineConflict'
+    if (!values.customerId) errors.customerId = 'process.error.customer'
     setFields(errors)
     if (Object.keys(errors).length) {
       document.getElementById(`process-${Object.keys(errors)[0]}`)?.focus()
@@ -154,15 +162,15 @@ export default function ProcessFormPanel({ process, onClose, onSaved }) {
           <option value="">{t(loading ? 'process.loadingMachines' : 'process.selectMachine')}</option>
           {machines.filter((row) => !optionConflicts(row.id)).map((row) => <option key={row.id} value={row.id}>{row.unitNo} / {row.tesNo} - {row.brand} {row.model}</option>)}
         </FormField>
-        <FormField id="process-customerId" label={t('process.customer')} optional value={values.customerId} onChange={change('customerId')}
+        <FormField id="process-customerId" label={t('process.customer')} required value={values.customerId} onChange={change('customerId')}
           disabled={busy || loading || Boolean(loadError)} error={fields.customerId ? t(fields.customerId) : ''}>
           <option value="">{t('process.selectCustomer')}</option>
           {process?.customerId && !customers.some((row) => row.id === process.customerId) &&
             <option value={process.customerId} disabled>{displayNameOf(process.customer || {}) || t('process.customer')} - {t('process.unavailable')}</option>}
           {customers.map((row) => <option key={row.id} value={row.id}>{displayNameOf(row)}{row.companyNo ? ` / ${row.companyNo}` : ''}</option>)}
         </FormField>
-        <FormField id="process-price" label={t('process.price')} optional prefix="RM" type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01"
-          placeholder="0.00" value={values.price} onChange={change('price')} disabled={busy} error={fields.price ? t(fields.price) : ''} />
+        <FormField id="process-price" label={t('process.price')} optional prefix="RM" type="text" inputMode="decimal"
+          placeholder="0.00" value={values.price} onChange={change('price')} onBlur={formatPriceOnBlur} disabled={busy} error={fields.price ? t(fields.price) : ''} />
       </section>
       <MachineSummary machine={machine} />
     </form>

@@ -24,12 +24,20 @@ export function createAgreementRoutes(repository, processService, customerServic
       requirePermission(req.user, 'rentalAgreement', 'create')
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
       else {
-        const [customers, equipment] = await Promise.all([customerService.list(), machineService.list()])
+        const [customers, equipment, processes, links] = await Promise.all([
+          customerService.list(), machineService.list(), processService.list(), repository.processLinks(),
+        ])
         const companies = customers.filter((customer) => customer.status === 'enable')
           .map(agreementCompany)
         const machines = equipment.filter((machine) => machine.status === 'enable' && machine.availability === 'in_stock')
           .map(agreementMachine)
-        json(res, 200, { data: { companies, machines } })
+        const companyIds = new Set(companies.map(({ id }) => id))
+        const linkedIds = new Set(links.filter(({ kind }) => kind === 'rental').map(({ processId }) => processId))
+        const rentals = processes.filter(({ id, status, returnedAt, customerId }) =>
+          status === 'enable' && !returnedAt && companyIds.has(customerId) && !linkedIds.has(id))
+          .map(({ id, processNumber, customerId, machine, rentalDate, endDate }) =>
+            ({ id, processNumber, customerId, machine: agreementMachine(machine), rentalDate, endDate }))
+        json(res, 200, { data: { companies, machines, rentals } })
       }
       return true
     }

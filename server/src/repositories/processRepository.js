@@ -112,14 +112,16 @@ export function createProcessRepository(db) {
       sequence ??= await nextProcessSequence(connection, true)
       return formatProcessNumber(sequence++)
     }
-    for (const { id, values } of entries) {
-      const [existing] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+    for (const { id, values, existingProcess } of entries) {
+      const [existing] = await connection.execute(`${SELECT} WHERE p.id = ?${existingProcess ? ' FOR UPDATE' : ''}`, [id])
       if (existing.length) {
         const row = processJson(existing[0])
         if (row.machineId !== String(values.machineId) || row.customerId !== values.customerId ||
             row.rentalDate !== values.rentalDate || row.endDate !== values.endDate ||
             row.returnedAt || row.status !== 'enable') {
-          throw Object.assign(new Error('This Process has already been saved with different details.'), { status: 409 })
+          throw Object.assign(new Error('This Process has already been saved with different details.'), {
+            status: 409, ...(existingProcess ? { fields: { rentalEquipment: true } } : {}),
+          })
         }
         if (values.price !== undefined) {
           const price = values.price === null ? null : Number(values.price)
@@ -128,6 +130,11 @@ export function createProcessRepository(db) {
         }
         results.push(row)
         continue
+      }
+      if (existingProcess) {
+        throw Object.assign(new Error('This Process is no longer available for this Rental Agreement.'), {
+          status: 409, fields: { rentalEquipment: true },
+        })
       }
       const machine = machines.get(values.machineId)
       if (!machine) {
