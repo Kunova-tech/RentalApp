@@ -568,14 +568,16 @@ test('agreement report startup backfills historical rental and return data once 
   assert.deepEqual(await createAgreementReportRepository(db).list(), before)
 })
 
-test('agreement reports remain readable while deletion is paused, including for Super Admin', async (t) => {
+test('agreement reports allow authorized deletion and keep the audit record', async (t) => {
   const { db, repository } = fixture(t)
   const id = randomUUID()
   await repository.save(id, 'rental', autoSnapshot, 'creator')
   let authenticated = true
+  let superAdmin = false
   const app = createApp(db, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { id: 'real-user', role: 'super_admin', permissions: DEFAULT_PERMISSIONS }
+    return superAdmin ? { id: 'real-user', role: 'super_admin' }
+      : { id: 'real-user', permissions: { ...DEFAULT_PERMISSIONS, rentalAgreement: 'view' } }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
@@ -589,6 +591,11 @@ test('agreement reports remain readable while deletion is paused, including for 
   assert.equal((await request(path, 'PUT')).status, 405)
   assert.equal((await request(path, 'DELETE')).status, 403)
   assert.equal((await request('/api/agreement-reports')).body.data[0].deletedAt, null)
+  superAdmin = true
+  assert.equal((await request(path, 'DELETE')).status, 200)
+  const [deleted] = (await request('/api/agreement-reports')).body.data
+  assert.ok(deleted.deletedAt)
+  assert.equal(deleted.deletedBy.id, 'real-user')
   authenticated = false
   assert.equal((await request('/api/agreement-reports')).status, 401)
   assert.equal((await request(path, 'DELETE')).status, 401)

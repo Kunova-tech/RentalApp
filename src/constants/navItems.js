@@ -5,9 +5,9 @@ import { BatteryIcon, ChartIcon, FileCheckIcon, RefreshIcon, UsersIcon } from '.
 export const NAV_ITEMS = [
   { path: '/customer', labelKey: 'nav.customer', Icon: UsersIcon, module: 'company' },
   { path: '/machine', labelKey: 'nav.machine', Icon: BatteryIcon, module: 'machine' },
-  { path: '/employee', labelKey: 'nav.employee', Icon: UsersIcon, module: 'employee' },
   { path: '/process', labelKey: 'nav.process', Icon: RefreshIcon, module: 'process' },
   { path: '/agreement', labelKey: 'nav.agreement', Icon: FileCheckIcon, module: 'agreement' },
+  { path: '/employee', labelKey: 'nav.employee', Icon: UsersIcon, module: 'employee' },
   { path: '/report', labelKey: 'nav.report', Icon: ChartIcon, children: [
     { path: '/report/process', labelKey: 'nav.processReport', module: 'processReport' },
     { path: '/report/agreement', labelKey: 'nav.agreementReport', module: 'agreementReport' },
