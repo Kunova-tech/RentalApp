@@ -760,7 +760,7 @@ export const translations = {
     'process.endDate': "结束日期",
     'process.loading': "正在加载流程...",
     'process.loadingMachines': "正在加载机器...",
-    'process.selectMachine': "请选择机器",
+    'process.selectMachine': "选择机器",
     'process.unavailable': "不可用",
     'process.autoFields': "UUID 和创建时间将在保存时自动生成。",
     'process.search': "搜索机器或租借日期。",

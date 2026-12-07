@@ -28,7 +28,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     if (field === 'type') return machineTypeLabel(machine.type)
     if (field === 'condition') return t(`machine.condition.${machine.condition}`)
     if (field === 'purchaseDate') return formatMachinePurchaseDate(machine.purchaseDate, malaysiaDate(), lang)
-    if (field === 'rentalRevenue') return `RM ${machineMoney.format(machine.rentalRevenue ?? 0)}`
+    // if (field === 'rentalRevenue') return `RM ${machineMoney.format(machine.rentalRevenue ?? 0)}`
     if (MACHINE_MONEY.includes(field)) return machine[field] == null ? '' : `RM ${machineMoney.format(machine[field])}`
     return machine[field]
   }
@@ -51,7 +51,9 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
         {['tesNo', 'unitNo', 'type', 'frpValue', 'brand', 'model', 'engineNo', 'serialNo'].map(row)}
       </DetailSection>
       <DetailSection icon={CartIcon} tone="blue" title={t('addMachine.section.purchase')}>
-        {['supplier', 'purchaseDate', 'condition', 'cost', 'rentalRevenue'].map(row)}
+        {['supplier', 'purchaseDate', 'condition', 'cost', 
+          // 'rentalRevenue'
+          ].map(row)}
       </DetailSection>
     </SidePanel>
   )

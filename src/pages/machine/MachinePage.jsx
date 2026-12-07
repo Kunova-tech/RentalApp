@@ -191,7 +191,7 @@ export default function MachinePage() {
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
     { key: 'purchaseDate', label: t('machineField.purchaseDate'), sortable: true, priority: 'p2',
       render: (m) => <Clip text={formatMachinePurchaseDate(m.purchaseDate, today, lang)} /> },
-    { key: 'rentalRevenue', label: t('machineField.rentalRevenue'), sortable: true, align: 'right', render: (m) => `RM ${machineMoney.format(m.rentalRevenue ?? 0)}` },
+    // { key: 'rentalRevenue', label: t('machineField.rentalRevenue'), sortable: true, align: 'right', render: (m) => `RM ${machineMoney.format(m.rentalRevenue ?? 0)}` },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
       const tone = { in_stock: 'green', rented_out: 'blue', checking: 'orange', scrap: 'red' }[availability] || 'grey'
@@ -219,22 +219,21 @@ export default function MachinePage() {
         filters={
           <>
             <StatusFilter table={table} />
-            <div className="machine-visibility-filter">
-              <Dropdown
-                aria-label={t('machine.availability')}
-                value={availabilityFilter}
-                onChange={(event) => {
-                  setAvailabilityFilter(event.target.value)
-                  table.setPage(1)
-                }}
-              >
-                <option value="default">{t('machine.filter.default')}</option>
-                <option value="all">{t('machine.filter.all')}</option>
-                {AVAILABILITY_STATES.map((state) => (
-                  <option key={state} value={state}>{t(`machine.availability.${state}`)}</option>
-                ))}
-              </Dropdown>
-            </div>
+            <Dropdown
+              filterIcon={MachineIcon}
+              aria-label={t('machine.availability')}
+              value={availabilityFilter}
+              onChange={(event) => {
+                setAvailabilityFilter(event.target.value)
+                table.setPage(1)
+              }}
+            >
+              <option value="default">{t('machine.filter.default')}</option>
+              <option value="all">{t('machine.filter.all')}</option>
+              {AVAILABILITY_STATES.map((state) => (
+                <option key={state} value={state}>{t(`machine.availability.${state}`)}</option>
+              ))}
+            </Dropdown>
             <FilterPill
               icon={TagIcon}
               label={t('machine.col.condition')}

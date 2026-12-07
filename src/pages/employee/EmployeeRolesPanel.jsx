@@ -5,9 +5,9 @@ import FormField from '../../components/FormField'
 import { CheckIcon, LockIcon, PlusIcon } from '../../components/icons'
 import SidePanel from '../../components/SidePanel'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, isAgreementActionPaused, permissionActions } from '../../utils/permissions'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, VIEW_ONLY_MODULES, isAgreementActionPaused, permissionActions } from '../../utils/permissions'
 
-const SUPER_ADMIN = { id: 'super_admin', permissions: DEFAULT_PERMISSIONS }
+const SUPER_ADMIN = { id: 'super_admin', permissions: { ...DEFAULT_PERMISSIONS, employee: 'view' } }
 const NEW_ROLE = { id: '', name: '', permissions: {} }
 
 function storedPermission(module, actions) {
@@ -142,7 +142,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
                 <th scope="row" id={labelId}>{t(label)}</th>
                 {CRUD_ACTIONS.map((action) => <td key={action}>
                   {!isAgreementActionPaused(module, action) && (hasCrud || action === 'view' ||
-                    (action === 'delete' && module !== 'machineRentalHistory')) ? <label className="role-permissions__control">
+                    (action === 'delete' && !VIEW_ONLY_MODULES.includes(module))) ? <label className="role-permissions__control">
                     <input type="checkbox" checked={permissions.includes(action)}
                       aria-labelledby={`${labelId} role-action-${action}`}
                       disabled={busy || superAdmin || (action !== 'view' && !permissions.includes('view')) ||

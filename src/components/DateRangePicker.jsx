@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLanguage } from '../contexts/LanguageContext'
 import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons'
 import '../styles/DateRangePicker.css'
+import '../styles/Filter.css'
 import { formatDate } from '../utils/dates'
 
 // Days are YYYY-MM-DD strings in this computer's time zone
@@ -77,11 +78,9 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
   const hasShortcuts = Boolean(shortcuts)
 
   const show = () => {
-    if (single) {
-      const button = buttonRef.current
-      const anchor = (anchorSelector && button.closest(anchorSelector)) || button
-      setPosition(calendarPosition(anchor, hasShortcuts))
-    }
+    const button = buttonRef.current
+    const anchor = (anchorSelector && button.closest(anchorSelector)) || button
+    setPosition(calendarPosition(anchor, !single || hasShortcuts))
     setDraft(value)
     setMonth(value.to.slice(0, 7))
     setHover('')
@@ -100,11 +99,11 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
     }
     document.addEventListener('mousedown', onDown)
     const onMove = (event) => {
-      if (!single || (event.target instanceof Node && panelRef.current?.contains(event.target))) return
+      if (event.target instanceof Node && panelRef.current?.contains(event.target)) return
       const button = buttonRef.current
       if (!button) return
       const anchor = (anchorSelector && button.closest(anchorSelector)) || button
-      setPosition(calendarPosition(anchor, hasShortcuts))
+      setPosition(calendarPosition(anchor, !single || hasShortcuts))
     }
     window.addEventListener('resize', onMove)
     window.addEventListener('scroll', onMove, true)
@@ -177,7 +176,7 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
   }
 
   const panel = open && (
-        <div className="drp-panel" style={single ? position : undefined} ref={panelRef} role="dialog" aria-label={triggerLabel || t('date.title')} onKeyDown={onPanelKeyDown}>
+        <div className="drp-panel" style={position} ref={panelRef} role="dialog" aria-label={triggerLabel || t('date.title')} onKeyDown={onPanelKeyDown}>
           {!single && <ul className="drp-presets" aria-label={t('date.quick')}>
             {(allowAll ? ['all', ...PRESETS] : PRESETS).map((p) => (
               <li key={p}>
@@ -239,18 +238,18 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
       )
 
   return (
-    <div className={single ? 'calendar-picker' : `drp${open ? ' drp--open' : ''}`} ref={rootRef}>
-      <button ref={buttonRef} type="button" className={single ? 'calendar-picker__trigger' : 'drp-trigger'} disabled={disabled}
+    <div className={single ? 'calendar-picker' : 'drp'} ref={rootRef}>
+      <button ref={buttonRef} type="button" className={single ? 'calendar-picker__trigger' : `drp-trigger${value.preset !== 'all' ? ' drp-trigger--active' : ''}`} disabled={disabled}
         aria-label={single ? triggerLabel || t('date.title') : undefined} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => (open ? close() : show())}>
-        <CalendarIcon width={17} height={17} aria-hidden="true" />
+        <CalendarIcon width={single ? 17 : 16} height={single ? 17 : 16} aria-hidden="true" />
         {!single && <>
           <span className="drp-trigger__label">{label}</span>
           {value.preset && value.preset !== 'all' && <span className="drp-trigger__range">{rangeText(value)}</span>}
           <ChevronDownIcon width={16} height={16} aria-hidden="true" />
         </>}
       </button>
-      {single ? open && createPortal(panel, document.body) : panel}
+      {open && createPortal(panel, document.body)}
     </div>
   )
 }

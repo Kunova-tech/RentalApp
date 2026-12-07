@@ -21,7 +21,7 @@ export default function EmployeeDetailsPanel({ employeeId, roleLabel, onClose, o
   return <SidePanel open title={t('employee.view')} icon={UserIcon} onRequestClose={onClose} actions={{
     onCancel: onClose,
     cancelLabel: t('employee.close'),
-    primary: employee && (employee.role === 'employee' || employee.id === user?.id)
+    primary: onEdit && employee && (employee.role === 'employee' || employee.id === user?.id)
       ? { label: t('row.edit'), icon: PencilIcon, onClick: () => onEdit(employee) }
       : undefined,
   }}>

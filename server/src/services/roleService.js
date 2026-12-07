@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES } from '../../../src/utils/permissions.js'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES, VIEW_ONLY_MODULES } from '../../../src/utils/permissions.js'
 
 const fail = (message, status) => Object.assign(new Error(message), { status })
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -15,7 +15,7 @@ const publicRole = ({ id, name, permissions, version }) => ({
 })
 
 function validPermission(module, value) {
-  if (module === 'machineRentalHistory') return value === 'none' || value === 'view'
+  if (VIEW_ONLY_MODULES.includes(module)) return value === 'none' || value === 'view'
   if (module !== 'agreement' && !Object.hasOwn(PERMISSION_MODULES, module)) return false
   if (!Array.isArray(value)) return PERMISSION_LEVELS.includes(value)
   return CRUD_MODULES.includes(module) && new Set(value).size === value.length &&
