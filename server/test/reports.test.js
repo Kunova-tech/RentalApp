@@ -178,6 +178,16 @@ test('machine process history includes returned rentals and excludes other machi
   assert.equal((await request('/api/processes?machineId=invalid')).status, 400)
   setActor({ ...deletingAccount, permissions: { machine: ['view'] } })
   assert.equal((await request(path)).status, 403)
+  setActor({ ...deletingAccount, permissions: { machine: 'view', process: 'view' } })
+  assert.equal((await request(path)).status, 200)
+  setActor({ ...deletingAccount, permissions: { machine: 'view', process: 'view', machineRentalHistory: 'none' } })
+  assert.equal((await request(path)).status, 403)
+  assert.equal((await request('/api/processes')).status, 200)
+  setActor({ ...deletingAccount, permissions: { machine: 'view', machineRentalHistory: 'view' } })
+  assert.equal((await request(path)).status, 200)
+  assert.equal((await request('/api/processes')).status, 403)
+  setActor({ ...deletingAccount, permissions: { machineRentalHistory: 'view' } })
+  assert.equal((await request(path)).status, 403)
 })
 
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {

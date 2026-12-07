@@ -141,7 +141,8 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
               return <tr key={module}>
                 <th scope="row" id={labelId}>{t(label)}</th>
                 {CRUD_ACTIONS.map((action) => <td key={action}>
-                  {!isAgreementActionPaused(module, action) && (hasCrud || action === 'view' || action === 'delete') ? <label className="role-permissions__control">
+                  {!isAgreementActionPaused(module, action) && (hasCrud || action === 'view' ||
+                    (action === 'delete' && module !== 'machineRentalHistory')) ? <label className="role-permissions__control">
                     <input type="checkbox" checked={permissions.includes(action)}
                       aria-labelledby={`${labelId} role-action-${action}`}
                       disabled={busy || superAdmin || (action !== 'view' && !permissions.includes('view')) ||

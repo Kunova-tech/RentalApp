@@ -37,7 +37,7 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     <SidePanel
       open title={machine.unitNo} icon={MachineIcon}
       onRequestClose={onClose}
-      renderCompanion={canAccess(user, 'process')
+      renderCompanion={canAccess(user, 'machineRentalHistory')
         ? (closeButton) => <MachineProcessesPanel machineId={machine.id} closeButton={closeButton} />
         : undefined}
       actions={{

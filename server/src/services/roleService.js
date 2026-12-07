@@ -15,6 +15,7 @@ const publicRole = ({ id, name, permissions, version }) => ({
 })
 
 function validPermission(module, value) {
+  if (module === 'machineRentalHistory') return value === 'none' || value === 'view'
   if (module !== 'agreement' && !Object.hasOwn(PERMISSION_MODULES, module)) return false
   if (!Array.isArray(value)) return PERMISSION_LEVELS.includes(value)
   return CRUD_MODULES.includes(module) && new Set(value).size === value.length &&

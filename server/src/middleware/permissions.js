@@ -19,6 +19,11 @@ export function requirePermission(user, module, level = 'view') {
 }
 
 export function authorizeBusinessRequest(req, path) {
+  if (req.method === 'GET' && path === '/api/processes' &&
+    new URL(req.url, 'http://localhost').searchParams.has('machineId')) {
+    requirePermission(req.user, 'machineRentalHistory')
+    return
+  }
   const resource = path.split('/')[2]
   const module = Object.hasOwn(modulesByResource, resource) && modulesByResource[resource]
   if (!module) return
