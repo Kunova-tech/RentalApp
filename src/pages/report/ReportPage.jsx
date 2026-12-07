@@ -22,7 +22,7 @@ const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'cust
 
 // A daily log of processes submitted in the chosen days.
 export default function ReportPage() {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const { user } = useAuth()
   const canDelete = canAccess(user, 'processReport', 'manage') && canAccess(user, 'process', 'delete')
   const [reports, setReports] = useState([])
@@ -75,32 +75,25 @@ export default function ReportPage() {
   const creators = [...new Set(rows.map((row) => row.createdByLabel).filter(Boolean))].sort()
   const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['createdByLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
 
-  const locale = lang === 'zh' ? 'zh-MY' : 'en-GB'
   const dayText = formatDate
-  const timeText = (value) => new Date(value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
 
   const columns = [
     { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
-    // When it was submitted: the date, and the time in a bubble on hover (like the other lists)
-    { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
-      ? <HoverTip tip={formatHoverTime(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
-      : <Clip text="" /> },
-    { key: 'createdByLabel', label: t('report.createdBy'), sortable: true, render: (row) => <Clip text={row.createdByLabel} /> },
-    // Only the Unit No; a deleted record also says who deleted it and when
-    { key: 'unitNo', label: t('machine.col.unitNo'), sortable: true, render: (row) => <div className="report-cell">
-      <Clip text={row.unitNo} />
-      {row.deletedAt && <span className="sub report-deleted-note">
-        {row.deletedByLabel
-          ? t('report.deletedByLine', { name: row.deletedByLabel, time: timeText(row.deletedAt) })
-          : t('report.deletedLine', { time: timeText(row.deletedAt) })}
-      </span>}
-    </div> },
+    { key: 'unitNo', label: t('machine.col.unitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'customerLabel', label: t('customer.col.company'), sortable: true, priority: 'p2', render: (row) => <Clip text={row.customerLabel} /> },
     { key: 'rentalDate', label: t('report.rentFrom'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.rentalDate) || '—'}</span> },
     // A dash when no return date was set
     { key: 'endDate', label: t('report.returnDate'), sortable: true, priority: 'p3', render: (row) => <span className="report-date">{dayText(row.endDate) || '—'}</span> },
     { key: 'price', label: t('report.rentalAmount'), sortable: true, align: 'right', render: (row) => row.price == null ? <Clip text="" /> : <span className="report-amount">{money(row.price)}</span> },
+    { key: 'createdAt', label: t('report.date'), sortable: true, render: (row) => row.createdAt
+      ? <HoverTip tip={formatHoverTime(row.createdAt)}><time dateTime={row.createdAt} className="report-date">{dayText(row.day)}</time></HoverTip>
+      : <Clip text="" /> },
+    { key: 'createdByLabel', label: t('report.createdBy'), sortable: true, render: (row) => <Clip text={row.createdByLabel} /> },
+    { key: 'deletedByLabel', label: t('report.deletedBy'), sortable: true, render: (row) => <Clip text={row.deletedByLabel} tip /> },
+    { key: 'deletedAt', label: t('report.deletedDate'), sortable: true, render: (row) => row.deletedAt
+      ? <HoverTip tip={formatHoverTime(row.deletedAt)}><time dateTime={row.deletedAt} className="report-date">{dayText(row.deletedAt)}</time></HoverTip>
+      : <Clip text="" /> },
     ...(canDelete ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => row.deletedAt ? null : <RowActions label={row.unitNo} actions={[
       { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } } },
     ]} /> }] : []),

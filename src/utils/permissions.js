@@ -61,3 +61,10 @@ export function canSaveAgreementDefaults(user, kind) {
   const actions = permissionActions(user?.permissions, agreementModule(kind))
   return actions.includes('view') && actions.includes('edit')
 }
+
+export function canDeleteAgreementReport(user, kind) {
+  if (!canAccess(user, 'agreementReport', 'manage')) return false
+  if (user.role === 'super_admin') return true
+  const actions = permissionActions(user.permissions, agreementModule(kind))
+  return actions.includes('view') && actions.includes('delete')
+}

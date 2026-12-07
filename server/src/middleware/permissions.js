@@ -1,4 +1,4 @@
-import { canAccess, CRUD_MODULES } from '../../../src/utils/permissions.js'
+import { canAccess, canDeleteAgreementReport, CRUD_MODULES } from '../../../src/utils/permissions.js'
 
 const modulesByResource = {
   customers: 'company',
@@ -34,5 +34,6 @@ export function authorizeBusinessRequest(req, path) {
   requirePermission(req.user, module, level)
   if (/^\/api\/processes\/[^/]+\/agreements$/.test(path)) requirePermission(req.user, 'agreement')
   if (req.method === 'DELETE' && module === 'processReport') requirePermission(req.user, 'process', 'delete')
-  if (req.method === 'DELETE' && module === 'agreementReport') requirePermission(req.user, 'agreement', 'delete')
+  if (req.method === 'DELETE' && module === 'agreementReport' &&
+    !['rental', 'return'].some((kind) => canDeleteAgreementReport(req.user, kind))) throw denied()
 }
