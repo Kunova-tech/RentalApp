@@ -23,6 +23,13 @@ export const agreementApi = {
     if (!response.ok) throw new Error(result.error || 'Unable to load agreement defaults.')
     return result.data
   },
+  async saveDefaults(kind, configuration) {
+    const response = await fetch(`/api/agreements/defaults/${kind}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to save the agreement layout.')
+  },
   async processLinks(signal) {
     const response = await fetch('/api/agreements/process-links', { signal, cache: 'no-store' })
     const result = await response.json()

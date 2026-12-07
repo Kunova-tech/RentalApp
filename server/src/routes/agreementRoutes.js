@@ -6,6 +6,8 @@ import { agreedProcesses } from '../../../src/utils/processAgreements.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const validLayout = (layout) => object(layout) && object(layout.header) && Array.isArray(layout.template) &&
+  layout.template.every((section) => object(section) && Array.isArray(section.fields) && section.fields.every(object))
 const agreementCompany = ({ id, name, location, company, companyNo, companyLocation }) =>
   ({ id, name, location, company, companyNo, companyLocation })
 const agreementMachine = ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo }) =>
@@ -15,9 +17,18 @@ export function createAgreementRoutes(repository, processService, customerServic
   return async (req, res, path) => {
     const defaultsMatch = path.match(/^\/api\/agreements\/defaults\/(rental|return)$/)
     if (defaultsMatch) {
-      requirePermission(req.user, agreementModule(defaultsMatch[1]))
-      if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
-      else json(res, 200, { data: await repository.defaults(defaultsMatch[1]) })
+      const kind = defaultsMatch[1]
+      requirePermission(req.user, agreementModule(kind))
+      if (req.method === 'GET') json(res, 200, { data: await repository.defaults(kind) })
+      else if (req.method === 'PUT') {
+        if (!canSaveAgreementDefaults(req.user, kind)) {
+          throw Object.assign(new Error('You do not have permission to save the default agreement layout.'), { status: 403 })
+        }
+        const configuration = await readJson(req, 1024 * 1024)
+        if (!validLayout(configuration)) throw Object.assign(new Error('Invalid agreement layout.'), { status: 400 })
+        await repository.saveDefaults(kind, configuration, req.user.id)
+        json(res, 200, { data: null })
+      } else json(res, 405, { error: 'Method not allowed.' })
       return true
     }
     if (path === '/api/agreements/rental-options') {
@@ -109,7 +120,7 @@ export function createAgreementRoutes(repository, processService, customerServic
           || (body.processCompanyId !== undefined && (body.kind !== 'rental' || typeof body.processCompanyId !== 'string'))
           || (body.verifyReturns !== undefined && (body.kind !== 'return' || body.verifyReturns !== true))
           || typeof snapshot.values.no !== 'string' || !snapshot.values.no.trim() || snapshot.values.no.length > 120
-          || !object(snapshot.header) || !Array.isArray(snapshot.template) || !snapshot.template.every((section) => object(section) && Array.isArray(section.fields) && section.fields.every(object))
+          || !validLayout(snapshot)
           || !Array.isArray(snapshot.items) || !snapshot.items.length || !snapshot.items.every(object)
           || !Array.isArray(snapshot.machines) || !snapshot.machines.every(object)) {
           throw Object.assign(new Error('Invalid agreement data. Include number, fields, header and machine items.'), { status: 400 })

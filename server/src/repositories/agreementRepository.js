@@ -17,12 +17,21 @@ async function nextSavedNumber(db) {
   return String(last + 1n).padStart(5, '0')
 }
 
+async function writeDefaults(db, kind, snapshot, userId) {
+  await db.execute(`INSERT INTO agreement_defaults (kind, configuration, updated_by) VALUES (?, ?, ?)
+    ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)`,
+  [kind, JSON.stringify(agreementDefaults(snapshot)), userId])
+}
+
 export function createAgreementRepository(db) {
   return {
     async defaults(kind) {
       const [rows] = await db.execute('SELECT configuration FROM agreement_defaults WHERE kind = ?', [kind])
       const config = rows[0]?.configuration
       return typeof config === 'string' ? JSON.parse(config) : config ?? null
+    },
+    async saveDefaults(kind, configuration, userId) {
+      await writeDefaults(db, kind, configuration, userId)
     },
     async processLinks() {
       const [rows] = await db.execute(`SELECT id, kind, number, snapshot FROM ${SAVED_AGREEMENTS} ORDER BY created_at DESC, id`)
@@ -118,9 +127,7 @@ export function createAgreementRepository(db) {
         }
         if (saveDefaults) {
           stage = 'save-defaults'
-          await connection.execute(`INSERT INTO agreement_defaults (kind, configuration, updated_by) VALUES (?, ?, ?)
-            ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)`,
-          [kind, JSON.stringify(agreementDefaults(snapshot)), userId])
+          await writeDefaults(connection, kind, snapshot, userId)
         }
         stage = 'commit'
         await connection.commit()

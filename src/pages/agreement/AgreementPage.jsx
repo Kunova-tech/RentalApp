@@ -148,10 +148,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [editingRequested, setEditing] = useState(!savedAgreement)
   const [equipmentLocked, setEquipmentLocked] = useState(Boolean(savedAgreement))
   const editSnapshot = useRef(null)
-  const defaultsEdited = useRef(false)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? draft?.items.map((item) => ({ ...item })) ?? [])
   const canEditCompanies = canAccess(user, 'company', 'edit')
+  const canSaveDefaults = canSaveAgreementDefaults(user, kind)
   const canEditDocument = canAccess(user, agreementModule(kind), equipmentLocked ? 'edit' : 'create') &&
     (equipmentLocked || allowEditing)
   const editing = editingRequested && canEditDocument
@@ -541,7 +541,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         version: snapshotVersion, values: documentValues, items: described,
         header, template, machines,
         totals: { rental, total },
-      }, !numberEdited.current, canSaveAgreementDefaults(user, kind) && (!equipmentLocked || defaultsEdited.current), canBuildProcesses ? companyId : undefined,
+      }, !numberEdited.current, false, canBuildProcesses ? companyId : undefined,
       kind === 'return' && !equipmentLocked ? true : undefined)
       setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
       setItems(saved.snapshot?.items ?? described)
@@ -557,7 +557,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setEquipmentLocked(true)
       setEditing(false)
       editSnapshot.current = null
-      defaultsEdited.current = false
       setToast(t(canBuildProcesses ? 'agreement.rentalAndProcessesSaved' : 'agreement.saved', { no: saved.number }))
     } catch (error) {
       setSaveError(error.fields?.rentalEquipment ? t('agreement.rentalEquipmentError')
@@ -574,9 +573,25 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     if (canPrint && !savingRef.current) window.print()
   }
 
-  const toggleCustomize = () => {
-    if (!customizing) defaultsEdited.current = true
-    setCustomizing((c) => !c)
+  const toggleCustomize = async () => {
+    if (savingRef.current) return
+    if (customizing && canSaveDefaults) {
+      savingRef.current = true
+      setSaving(true)
+      setSaveError('')
+      setToast('')
+      try {
+        await agreementApi.saveDefaults(kind, { header, template })
+        setToast(t('agreement.layoutSaved'))
+      } catch {
+        setSaveError(t('agreement.layoutSaveError'))
+        return
+      } finally {
+        savingRef.current = false
+        setSaving(false)
+      }
+    }
+    setCustomizing(!customizing)
     setAdding(null)
   }
 
@@ -613,7 +628,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setToast('')
     setEditing(false)
     editSnapshot.current = null
-    defaultsEdited.current = false
   }
 
   const selectableMachines = companyId ? options?.machines?.filter((machine) =>
@@ -722,7 +736,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           {customizing && (
             <p className="agr-toolbar__hint" role="status">
               <SlidersIcon width={16} height={16} />
-              {t('agreement.customizeHint')}
+              {t(canSaveDefaults ? 'agreement.customizeHint' : 'agreement.customizeDocumentHint')}
             </p>
           )}
           <span className="agr-toolbar__spacer" />
@@ -738,7 +752,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             disabled={loading || saving || selectingReturn || !ready}
           >
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
-            <span className="btn__label">{customizing ? t('agreement.done') : t('agreement.customize')}</span>
+            <span className="btn__label">{t(customizing ? (saving ? 'customer.saving' : 'agreement.done') : 'agreement.customize')}</span>
           </button>}
           <button type="button" className="btn" onClick={print} disabled={!canPrint}
             aria-description={editing ? t('agreement.printAfterSave') : undefined}

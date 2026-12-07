@@ -30,10 +30,14 @@ function fixture(t) {
     snapshot TEXT NOT NULL, process_ids TEXT, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     deleted_at TEXT, deleted_by TEXT)`)
   sqlite.exec('CREATE TABLE process_reports (id TEXT PRIMARY KEY, process_label TEXT)')
+  const defaultsUpsert = (sql) => sql.replace(
+    'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
+    'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
+  )
   let queue = Promise.resolve()
   const db = {
     async execute(sql, params = []) {
-      const statement = sqlite.prepare(sql)
+      const statement = sqlite.prepare(defaultsUpsert(sql))
       return [sql.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
     },
     async getConnection() {
@@ -60,10 +64,7 @@ function fixture(t) {
           unlock = null
           return [[{ released: 1 }]]
         }
-        const query = sql.replaceAll(' FOR UPDATE', '').replaceAll('CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP').replace(
-          'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
-          'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
-        )
+        const query = defaultsUpsert(sql.replaceAll(' FOR UPDATE', '').replaceAll('CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP'))
         const statement = sqlite.prepare(query)
         try {
           return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
@@ -111,6 +112,34 @@ test('defaults persist only reusable fields and owner details, independent of ag
   assert.deepEqual(await repository.defaults('rental'), expected)
   await repository.save(id, 'rental', changed, 'employee', false, true)
   assert.deepEqual((await repository.defaults('rental')).header, { name: 'Updated owner' })
+})
+
+test('the defaults endpoint saves a layout without creating or numbering an agreement', async (t) => {
+  const { db, sqlite } = fixture(t)
+  let permissions = { rentalAgreement: ['view', 'create'], returnAgreement: 'view' }
+  const app = createApp(db, { authenticate: async () => ({ id: 'employee-1', permissions }) })
+  const request = (kind, method = 'GET', body) => new Promise((resolve) => {
+    const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
+    Object.assign(req, { url: `/api/agreements/defaults/${kind}`, method, headers: { 'content-type': 'application/json' } })
+    let status
+    app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
+  })
+  const field = { id: 'custom-note', label: 'Note', type: 'text', lines: 3 }
+  const section = { id: 'hirer', title: 'Hirer', place: 'card' }
+  const configuration = {
+    header: { name: 'Owner company' },
+    template: [{ ...section, fields: [{ ...field, value: 'Private note' }] }],
+  }
+  assert.equal((await request('rental', 'PUT', configuration)).status, 403)
+  permissions = { ...permissions, rentalAgreement: ['view', 'create', 'edit'] }
+  assert.equal((await request('rental', 'PUT', { header: {} })).status, 400)
+  assert.equal((await request('rental', 'PUT', configuration)).status, 200)
+  assert.equal((await request('rental', 'PUT', { ...configuration, header: { name: 'New owner' } })).status, 200)
+  assert.deepEqual((await request('rental')).body.data, {
+    header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
+  })
+  assert.equal((await request('return')).body.data, null)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 0)
 })
 
 test('failure saving defaults rolls back the agreement too', async (t) => {
