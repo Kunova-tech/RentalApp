@@ -2,18 +2,25 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { agreementApi } from '../../api/agreementApi'
 import SidePanel from '../../components/SidePanel'
-import { DetailRow, DetailSection } from '../../components/DetailList'
-import { PencilIcon, RefreshIcon } from '../../components/icons'
+import HoverTip from '../../components/HoverTip'
+import { DetailNote, DetailRow, DetailSection } from '../../components/DetailList'
+import { FileCheckIcon, PencilIcon, RefreshIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { canAccess } from '../../utils/permissions'
 import { processApi } from '../../api/processApi'
 import MachineSummary from './MachineSummary'
 import { displayNameOf } from '../../utils/customers'
-import { formatDate, formatDateTime } from '../../utils/dates'
+import { formatDate, formatHoverTime } from '../../utils/dates'
+
+function dateWithHoverTime(value) {
+  const date = formatDate(value)
+  if (!date) return ''
+  return <HoverTip tip={formatHoverTime(value)}><time dateTime={value}>{date}</time></HoverTip>
+}
 
 export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
-  const { t, lang } = useLanguage()
+  const { t } = useLanguage()
   const { user } = useAuth()
   const canViewAgreements = canAccess(user, 'agreement')
   const [process, setProcess] = useState(null)
@@ -37,25 +44,25 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
     processApi.get(id).then((row) => { if (active) setProcess(row) }).catch((e) => { if (active) setError(e.message) })
     return () => { active = false }
   }, [id, retry])
-  return <SidePanel open title={t('process.view')} icon={RefreshIcon} onRequestClose={onClose} actions={{ onCancel: onClose, cancelLabel: t('form.close'), primary: process && onEdit ? { label: t('row.edit'), icon: PencilIcon, onClick: () => onEdit(process) } : undefined }}>
+  return <SidePanel open title={process?.processNumber || t('process.view')} icon={RefreshIcon} onRequestClose={onClose} actions={{ onCancel: onClose, cancelLabel: t('form.close'), primary: process && onEdit ? { label: t('process.edit'), icon: PencilIcon, onClick: () => onEdit(process) } : undefined }}>
     {error ? <div role="alert"><p>{error}</p><button className="btn" type="button" onClick={() => { setError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div> : !process ? <p role="status">{t('process.loading')}</p> : <>
-      <DetailSection icon={RefreshIcon} title={t('nav.process')}>
+      <DetailSection icon={RefreshIcon} tone="teal" title={t('nav.process')} className="detail-section--paired detail-section--lead-row">
         <DetailRow label={t('process.id')} value={process.processNumber} copy />
-        <DetailRow label={t('process.machineUnitNo')} value={process.machine.unitNo} copy />
-        <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy />
+        {/* <DetailRow label={t('process.machineUnitNo')} value={process.machine.unitNo} copy />
+        <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy /> */}
         <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />
         <DetailRow label={t('process.price')} value={process.price == null ? '' : process.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })} />
         <DetailRow label={t('process.rentalDate')} value={formatDate(process.rentalDate)} />
         <DetailRow label={t('process.endDate')} value={formatDate(process.endDate)} />
         <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
-        {process.returnedAt && <DetailRow label={t('process.returnedAt')} value={formatDateTime(process.returnedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />}
-        <DetailRow label={t('customer.col.createdAt')} value={formatDateTime(process.createdAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
-        <DetailRow label={t('process.updatedAt')} value={formatDateTime(process.updatedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')} />
+        <DetailRow label={t('customer.col.createdAt')} value={dateWithHoverTime(process.createdAt)} />
+        <DetailRow label={t('process.updatedAt')} value={dateWithHoverTime(process.updatedAt)} />
       </DetailSection>
-      {canViewAgreements && <DetailSection icon={RefreshIcon} title={t('nav.agreement')}>
+      {canViewAgreements && <DetailSection icon={FileCheckIcon} tone="violet" title={t('nav.agreement')}
+        className={!agreementError && agreements?.length > 1 ? 'detail-section--paired process-agreements' : undefined}>
         {agreementError ? <div role="alert"><p>{agreementError}</p><button type="button" className="btn" onClick={() => { setAgreementError(''); setAgreementRetry((n) => n + 1) }}>{t('customer.retry')}</button></div>
           : !agreements ? <p role="status">{t('process.loading')}</p>
-          : !agreements.length ? <p>{t('process.noAgreements')}</p>
+          : !agreements.length ? <DetailNote>{t('process.noAgreements')}</DetailNote>
           : agreements.map((agreement) => <DetailRow key={agreement.id} label={t(`agreement.tab.${agreement.kind}`)}
             value={<Link to={`/agreement?id=${agreement.id}`} state={{ fromProcessId: id }}>{agreement.number}</Link>} />)}
       </DetailSection>}

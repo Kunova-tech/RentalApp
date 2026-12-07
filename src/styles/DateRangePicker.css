@@ -23,40 +23,19 @@
 }
 @media print { .calendar-picker, body > .drp-panel { display: none !important; } }
 
-/* The pill and its panel are the same width, so their left and right edges line up */
 .drp {
-  --drp-width: 464px;
   position: relative;
-  flex: none;
-  width: var(--drp-width);
+  min-width: 0;
   max-width: 100%;
 }
 
 .drp-trigger {
-  width: 100%;
-  height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  border-radius: 14px;
-  border: 1.5px solid rgba(31, 107, 255, 0.45);
-  background: #eef4ff;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--primary);
-  white-space: nowrap;
-  cursor: pointer;
+  max-width: 100%;
 }
 
-.drp-trigger svg {
-  flex: none;
-}
-
-/* The chevron sits at the far right of the wide pill */
-.drp-trigger > svg:last-child {
-  margin-left: auto;
+.drp-trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .drp-trigger__range {
@@ -274,10 +253,6 @@
   }
 
   .drp-main {
-    width: auto;
-  }
-
-  .drp {
     width: auto;
   }
 

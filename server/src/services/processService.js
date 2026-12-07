@@ -4,12 +4,13 @@ import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
 import { rentalProcessPrices } from '../utils/agreementProcesses.js'
 
-function batchEntries(body, prices = []) {
+function batchEntries(body, prices = [], linkExisting = false) {
   const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
   if (!body?.customerId || !Array.isArray(body.items) || !body.items.length) throw invalid()
   const { customerId, rentalDate, endDate } = body
   const entries = body.items.map((item, index) => ({
     id: processId(item?.id),
+    ...(linkExisting && item.existingProcess === true ? { existingProcess: true } : {}),
     values: validateProcess({ machineId: item?.machineId, customerId, rentalDate, endDate, price: prices[index] }),
   }))
   if (new Set(entries.map(({ id }) => id)).size !== entries.length ||
@@ -54,12 +55,12 @@ export function createProcessService(repository) {
       const entries = batchEntries({
         customerId, items: snapshot.items,
         rentalDate: snapshot.values.hireFrom, endDate: snapshot.values.hireTo,
-      }, rentalProcessPrices(snapshot))
+      }, rentalProcessPrices(snapshot), true)
       return async (connection) => {
         const processes = await repository.saveBatch(connection, entries, user)
         return {
           ...snapshot,
-          items: snapshot.items.map((item, index) => {
+          items: snapshot.items.map(({ existingProcess: _existingProcess, ...item }, index) => {
             const process = processes[index]
             return { ...item, id: process.id, machineId: process.machineId, unit: process.machine.unitNo, process }
           }),

@@ -47,6 +47,28 @@ test('anonymous users cannot access business data or create accounts; employees 
   assert.equal((await request('/api/auth/setup', 'POST', {}, '')).status, 401)
 })
 
+test('Employee Accounts View permits reading accounts and role names only', async () => {
+  const assignedRole = { id: '00000000-0000-4000-8000-000000000002', name: 'Viewer', permissions: { employee: 'view' }, version: 1 }
+  const request = requestWith({ async execute(sql) {
+    if (sql.includes('FROM employee_sessions')) {
+      return [[{ ...employee, role_id: assignedRole.id, role_permissions: assignedRole.permissions }]]
+    }
+    if (sql.includes('FROM employee_roles')) return [[assignedRole]]
+    if (sql.startsWith('SELECT') && sql.includes('FROM employees')) return [[employee]]
+    assert.fail(`Unexpected SQL: ${sql}`)
+  } })
+  const path = `/api/employees/${employee.id}`
+  assert.equal((await request('/api/employees')).status, 200)
+  assert.equal((await request(path)).body.data.username, employee.username)
+  assert.deepEqual((await request('/api/roles')).body.data, [{ id: assignedRole.id, name: assignedRole.name }])
+  for (const [url, method] of [
+    ['/api/employees', 'POST'], [path, 'PUT'], [path, 'DELETE'], [`${path}/status`, 'PATCH'],
+    ['/api/roles', 'POST'], [`/api/roles/${assignedRole.id}`, 'PUT'],
+  ]) {
+    assert.equal((await request(url, method, {})).status, 403)
+  }
+})
+
 test('Super Admin creates only employee accounts even when a privileged role is submitted', async () => {
   let saved
   const request = requestWith({ execute: async (sql, params) => {
@@ -423,7 +445,7 @@ test('only Super Admin can create and update roles, with validation and stale-wr
     assert.match(sql, /^SELECT id/)
     return [[role]]
   } })
-  const body = { name: 'Workshop', permissions: { machine: 'view' } }
+  const body = { name: 'Workshop', permissions: { machine: 'view', employee: 'view' } }
   assert.equal((await request('/api/roles', 'GET', undefined, '')).status, 401)
   assert.equal((await request('/api/roles', 'GET')).status, 403)
   assert.equal((await request('/api/roles', 'POST', body)).status, 403)

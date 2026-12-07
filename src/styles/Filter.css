@@ -1,9 +1,8 @@
 /* Filter pills in table toolbars ("Type ▾", "Location ▾") */
 
-.filter-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
+.filter-pill,
+.drp-trigger,
+.filter-dropdown.dropdown .dropdown__trigger {
   height: 46px;
   border-radius: 14px;
   border: 1.5px solid var(--border);
@@ -13,24 +12,32 @@
     background-color 0.2s;
 }
 
-.filter-pill:hover {
+.filter-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.filter-pill:hover,
+.drp-trigger:hover:not(:disabled),
+.filter-dropdown.dropdown .dropdown__trigger:hover:not(:disabled) {
   border-color: rgba(31, 107, 255, 0.35);
 }
 
-.filter-pill--active {
-  border-color: rgba(31, 107, 255, 0.45);
-  background: #eef4ff;
+.filter-dropdown.dropdown {
+  width: max-content;
+  max-width: 100%;
 }
 
-.filter-pill__main {
-  height: 100%;
+.filter-pill__main,
+.drp-trigger,
+.filter-dropdown.dropdown .dropdown__trigger {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 0 14px;
-  border: 0;
-  border-radius: 13px;
-  background: transparent;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -39,18 +46,49 @@
   cursor: pointer;
 }
 
-.filter-pill__main svg {
+.filter-dropdown__icon {
+  display: flex;
   flex: none;
   color: var(--text-placeholder);
 }
 
-.filter-pill__main:hover,
-.filter-pill__main:hover svg {
+.filter-dropdown .dropdown__trigger svg,
+.filter-pill__main svg,
+.drp-trigger svg {
+  flex: none;
+  color: var(--text-placeholder);
+}
+
+:is(.filter-dropdown .dropdown__trigger, .filter-pill__main, .drp-trigger):hover:not(:disabled),
+:is(.filter-dropdown .dropdown__trigger, .filter-pill__main, .drp-trigger):hover:not(:disabled) svg {
   color: var(--primary);
 }
 
+.filter-pill--active,
+.drp-trigger--active {
+  border-color: rgba(31, 107, 255, 0.45);
+  background: #eef4ff;
+}
+
+.filter-pill__main {
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+}
+
+.filter-pill__main > span,
+.drp-trigger__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .filter-pill--active .filter-pill__main,
-.filter-pill--active .filter-pill__main svg {
+.filter-pill--active .filter-pill__main svg,
+.drp-trigger--active,
+.drp-trigger--active svg {
   color: var(--primary);
 }
 
@@ -190,14 +228,13 @@
 
 /* Phones: pills get their own row under the search; the last menu opens to the left */
 @media (max-width: 640px) {
-  /* Pills share one row; a long label or choice shortens with "…" */
+  /* Filters wrap below search on narrow toolbars. */
   .filter-group {
     order: 4;
     flex-basis: 100%;
   }
 
   .data-toolbar .filter-group {
-    flex-wrap: nowrap;
     min-width: 0;
   }
 
@@ -206,20 +243,12 @@
     display: none;
   }
 
-  .filter-group .filter-pill {
-    min-width: 0;
-  }
-
-  .filter-pill__main {
+  .filter-pill__main,
+  .drp-trigger,
+  .filter-dropdown.dropdown .dropdown__trigger {
     min-width: 0;
     padding: 0 12px;
     gap: 6px;
-  }
-
-  .filter-pill__main > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .filter-group .filter-pill:last-of-type .filter-pill__menu {

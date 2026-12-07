@@ -1,4 +1,5 @@
 import { json, readJson } from '../utils/http.js'
+import { requirePermission } from '../middleware/permissions.js'
 
 export function createAccountRoutes(accounts) {
   const attempts = new Map()
@@ -29,7 +30,7 @@ export function createAccountRoutes(accounts) {
       const user = await accounts.authenticate(req)
       if (path === '/api/auth/me' && req.method === 'GET') json(res, 200, { data: user })
       else if (path === '/api/employees' || employeeItem) {
-        if (user.role !== 'super_admin') throw Object.assign(new Error('Only the Super Admin can manage employee accounts.'), { status: 403 })
+        requirePermission(user, 'employee', req.method === 'GET' && !employeeItem?.[2] ? 'view' : 'manage')
         if (employeeItem) {
           const id = employeeItem[1]
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw Object.assign(new Error('Invalid employee ID.'), { status: 400 })

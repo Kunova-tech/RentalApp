@@ -4,7 +4,6 @@ import DataTable from '../../components/DataTable'
 import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
 import FilterPill from '../../components/FilterPill'
 import HoverTip from '../../components/HoverTip'
-// import StatusFilter from '../../components/StatusFilter'
 import TableCard from '../../components/TableCard'
 import { Clip } from '../../components/TableCells'
 import { BuildingIcon, RefreshIcon } from '../../components/icons'
@@ -83,7 +82,6 @@ export default function MachineProcessesPanel({ machineId, closeButton }) {
         loadError={error ? t('machine.processLoadError') : ''} onRetry={() => { setLoading(true); setError(false); setRetry((n) => n + 1) }}
         count={(count) => t('process.count', { count })}
         filters={<>
-          {/* <StatusFilter table={table} /> */}
           <FilterPill icon={BuildingIcon} label={t('process.customer')} {...customerFilter} />
           <div className="machine-processes__date">
             <span>{t('customer.col.createdAt')}</span>

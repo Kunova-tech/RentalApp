@@ -178,6 +178,16 @@ test('machine process history includes returned rentals and excludes other machi
   assert.equal((await request('/api/processes?machineId=invalid')).status, 400)
   setActor({ ...deletingAccount, permissions: { machine: ['view'] } })
   assert.equal((await request(path)).status, 403)
+  setActor({ ...deletingAccount, permissions: { machine: 'view', process: 'view' } })
+  assert.equal((await request(path)).status, 200)
+  setActor({ ...deletingAccount, permissions: { machine: 'view', process: 'view', machineRentalHistory: 'none' } })
+  assert.equal((await request(path)).status, 403)
+  assert.equal((await request('/api/processes')).status, 200)
+  setActor({ ...deletingAccount, permissions: { machine: 'view', machineRentalHistory: 'view' } })
+  assert.equal((await request(path)).status, 200)
+  assert.equal((await request('/api/processes')).status, 403)
+  setActor({ ...deletingAccount, permissions: { machineRentalHistory: 'view' } })
+  assert.equal((await request(path)).status, 403)
 })
 
 test('creating a process records its full original snapshot once, unaffected by subsequent edits', async (t) => {
@@ -246,6 +256,38 @@ test('agreement batch creates one numbered process per machine and can be retrie
   assert.deepEqual((await request('/api/reports')).body.data.map((row) => row.processNumber), ['P-00022', 'P-00021', 'P-00020'])
   assert.equal((await machines.find(1)).availability, 'rented_out')
   assert.equal((await machines.find(2)).availability, 'rented_out')
+})
+
+test('Rental Agreement equipment options and saves can reuse an unlinked Process', async (t) => {
+  const { db, request, setActor } = fixture(t)
+  const process = (await request('/api/processes', 'POST', input)).body.data
+  setActor({ ...deletingAccount, permissions: { rentalAgreement: ['view', 'create'] } })
+  const options = async () => (await request('/api/agreements/rental-options')).body.data
+  assert.deepEqual((await options()).rentals.map(({ id, processNumber, customerId, rentalDate, endDate }) =>
+    ({ id, processNumber, customerId, rentalDate, endDate })), [{
+    id: process.id, processNumber: process.processNumber, customerId, rentalDate: process.rentalDate, endDate: process.endDate,
+  }])
+  const path = '/api/agreements/00000000-0000-4000-8000-000000000010'
+  const anotherPath = '/api/agreements/00000000-0000-4000-8000-000000000011'
+  const body = {
+    kind: 'rental', processCompanyId: customerId,
+    snapshot: {
+      version: 2, values: { no: '00001', hireFrom: process.rentalDate, hireTo: '' },
+      items: [{ id: process.id, existingProcess: true, machineId: '1', rate: '75', per: 'rental', qty: '1' }],
+      machines: [], header: {}, template: [],
+    },
+  }
+  assert.equal((await request(path, 'PUT', { ...body, snapshot: {
+    ...body.snapshot, values: { ...body.snapshot.values, hireFrom: '2026-11-20' },
+  } })).status, 409)
+  const saved = await request(path, 'PUT', body)
+  assert.equal(saved.status, 200)
+  assert.equal(saved.body.data.snapshot.items[0].process.id, process.id)
+  assert.deepEqual((await request(path, 'PUT', body)).body, saved.body)
+  assert.deepEqual((await options()).rentals, [])
+  assert.equal((await request(anotherPath, 'PUT', body)).status, 409)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 1)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM process_reports').get().count, 1)
 })
 
 test('Rental Agreement Create generates Processes atomically without granting manual Process writes or Agreement Edit', async (t) => {

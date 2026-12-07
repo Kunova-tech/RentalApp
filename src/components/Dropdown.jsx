@@ -2,6 +2,7 @@ import { Children, Fragment, forwardRef, isValidElement, useEffect, useId, useIm
 import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronDownIcon } from './icons'
 import '../styles/Dropdown.css'
+import '../styles/Filter.css'
 
 function readOptions(children) {
   return Children.toArray(children).flatMap((child) => {
@@ -12,7 +13,7 @@ function readOptions(children) {
 }
 
 const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', options, children, placeholder,
-  onChange, onBlur, disabled, required, name, compact = false, className = '', ...props }, ref) {
+  onChange, onBlur, disabled, required, name, compact = false, filterIcon: FilterIcon, className = '', ...props }, ref) {
   const generatedId = useId()
   const controlId = id || generatedId
   const listId = `${controlId}-options`
@@ -20,6 +21,7 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
   const [localValue, setLocalValue] = useState(defaultValue)
   const currentValue = String(value ?? localValue)
   const selected = choices.findIndex((option) => String(option.value) === currentValue)
+  const chevronSize = compact ? 11 : FilterIcon ? 16 : 17
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const [position, setPosition] = useState({})
@@ -56,8 +58,9 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
     const below = window.innerHeight - rect.bottom - 16
     const above = rect.top - 16
     const up = below < 240 && above > below
-    const width = compact ? Math.min(Math.max(rect.width, 220), window.innerWidth - 16) : rect.width
-    const left = compact ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) : rect.left
+    const fitMenu = compact || FilterIcon
+    const width = fitMenu ? Math.min(Math.max(rect.width, 220), window.innerWidth - 16) : rect.width
+    const left = fitMenu ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) : rect.left
     setPosition({ left, width, maxHeight: Math.min(280, Math.max(80, up ? above : below)),
       ...(up ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }) })
     setActive(selected >= 0 && !choices[selected].disabled ? selected : choices.findIndex((option) => !option.disabled))
@@ -79,7 +82,7 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
       if (!choices[next].disabled) { setActive(next); break }
     }
   }
-  return <div ref={rootRef} className={`dropdown${open && !disabled ? ' dropdown--open' : ''}`}>
+  return <div ref={rootRef} className={`dropdown${open && !disabled ? ' dropdown--open' : ''}${FilterIcon ? ' filter-dropdown' : ''}`}>
     {name && <input type="hidden" name={name} value={currentValue} disabled={disabled} />}
     <button {...props} ref={buttonRef} id={controlId} type="button" role="combobox" disabled={disabled}
       aria-haspopup="listbox" aria-expanded={open && !disabled} aria-controls={open && !disabled ? listId : undefined}
@@ -108,10 +111,11 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
           if (match >= 0) setActive(match)
         }
       }}>
+      {FilterIcon && <span className="filter-dropdown__icon" aria-hidden="true"><FilterIcon width={16} height={16} /></span>}
       <span className="dropdown__value">
         {selected >= 0 ? choices[selected].triggerLabel ?? choices[selected].label : placeholder || '—'}
       </span>
-      <ChevronDownIcon width={compact ? 11 : 17} height={compact ? 11 : 17} />
+      <ChevronDownIcon width={chevronSize} height={chevronSize} />
     </button>
     {/* Keep fixed positioning relative to the viewport, even inside blurred cards. */}
     {open && !disabled && createPortal(<div ref={menuRef} id={listId} role="listbox" aria-labelledby={controlId}

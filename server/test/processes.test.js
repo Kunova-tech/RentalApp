@@ -449,14 +449,14 @@ test('process price and customer save, list, edit and clear without altering the
 
 test('process prices reject negative, excessive and malformed values and customer IDs', async () => {
   const { request, events } = fixture()
-  for (const price of [-1, '1.234', '10000000000', '1e3', 'NaN', {}, true, '1,000.00']) {
+  for (const price of [-1, '1.234', '1000000000000', '1e3', 'NaN', {}, true, '1,000.00']) {
     const result = await request('', 'POST', { ...input, price })
     assert.equal(result.status, 400)
     assert.equal(result.body.fields.price, 'process.error.price')
   }
   assert.equal((await request('', 'POST', { ...input, customerId: 'invalid' })).status, 400)
   assert.deepEqual(events, [])
-  assert.equal(validateProcess({ ...input, price: '9999999999.99' }).price, '9999999999.99')
+  assert.equal(validateProcess({ ...input, price: '999999999999.99' }).price, '999999999999.99')
   assert.equal(validateProcess({ ...input, price: null, customerId: null }).price, null)
 })
 
@@ -488,7 +488,25 @@ test('price and customer migration preserves legacy records and becomes a no-op 
   await initializeProcessSchema(db)
   assert.equal(alterations.length, 2)
   assert.match(alterations[0], /customer_id CHAR\(36\) NULL.*REFERENCES customers\(id\) ON DELETE RESTRICT/)
-  assert.match(alterations[1], /price DECIMAL\(12,2\) NULL/)
+  assert.match(alterations[1], /price DECIMAL\(14,2\) NULL/)
+})
+
+test('process startup widens the original price column once', async () => {
+  const columns = ['updated_at', 'id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'customer_id']
+    .map((Field) => ({ Field }))
+  const price = { Field: 'price', Type: 'decimal(12,2)' }
+  const alterations = []
+  const db = { async execute(sql) {
+    if (sql.startsWith('SHOW COLUMNS')) return [[...columns, price]]
+    if (sql.startsWith('ALTER TABLE')) {
+      alterations.push(sql)
+      price.Type = 'decimal(14,2)'
+    }
+    return [[]]
+  } }
+  await initializeProcessSchema(db)
+  await initializeProcessSchema(db)
+  assert.deepEqual(alterations, ['ALTER TABLE processes MODIFY COLUMN price DECIMAL(14,2) NULL'])
 })
 
 test('process startup migrates legacy return dates and leaves current tables unchanged', async () => {
