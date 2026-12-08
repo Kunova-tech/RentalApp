@@ -127,11 +127,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const numberResolved = useRef(false)
   const [numberRetry, setNumberRetry] = useState(0)
   const [editableTemplate, setDefaultTemplate] = useAgreementTemplate()
-  const [editableHeader, setDefaultHeader] = useAgreementHeader(kind)
+  const [editableHeader, setDefaultHeader, replaceDefaultHeader] = useAgreementHeader(kind)
   const [documentTemplate, setDocumentTemplate] = useState(() => savedAgreement?.snapshot.template)
   const [documentHeader, setDocumentHeader] = useState(() => savedAgreement?.snapshot.header)
   const template = savedAgreement ? documentTemplate : editableTemplate
   const header = savedAgreement ? documentHeader : editableHeader
+  const replaceHeader = savedAgreement ? setDocumentHeader : replaceDefaultHeader
   // Editing a saved document changes its snapshot, preserving the defaults for new documents.
   const setTemplate = useCallback((update) => {
     if (savedAgreement) setDocumentTemplate(update)
@@ -158,6 +159,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [editingRequested, setEditing] = useState(!savedAgreement)
   const [equipmentLocked, setEquipmentLocked] = useState(Boolean(savedAgreement))
   const editSnapshot = useRef(null)
+  const customizeSnapshot = useRef(null)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => savedAgreement?.snapshot.items ?? draft?.items.map((item) => ({ ...item })) ?? [])
   const canEditCompanies = canAccess(user, 'company', 'edit')
@@ -659,6 +661,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
 
   const toggleCustomize = async () => {
     if (savingRef.current) return
+    if (!customizing) customizeSnapshot.current = { header, template }
     if (customizing && canSaveDefaults) {
       savingRef.current = true
       setSaving(true)
@@ -675,8 +678,24 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         setSaving(false)
       }
     }
+    if (customizing) customizeSnapshot.current = null
     setCustomizing(!customizing)
     setAdding(null)
+  }
+
+  const cancelCustomize = () => {
+    const snapshot = customizeSnapshot.current
+    if (savingRef.current || !snapshot) return
+    setTemplate(snapshot.template)
+    replaceHeader(snapshot.header)
+    customizeSnapshot.current = null
+    focusNext.current = ''
+    setCustomizing(false)
+    setAdding(null)
+    setUndo(null)
+    setDrag({ section: null, moving: null, over: null })
+    setSaveError('')
+    setToast('')
   }
 
   const startEditing = () => {
@@ -700,7 +719,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setItems(snapshot.items)
     setMachines(snapshot.machines)
     setTemplate(snapshot.template)
-    Object.entries(snapshot.header).forEach(([key, value]) => setHeader(key, value))
+    replaceHeader(snapshot.header)
     setHasEditedNumber(snapshot.hasEditedNumber)
     numberEdited.current = snapshot.numberEdited
     setCustomizing(false)
@@ -830,9 +849,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             </p>
           )}
           <span className="agr-toolbar__spacer" />
-          {onBack && <button type="button" className="btn" onClick={back} disabled={saving || selectingReturn}>
+          {onBack && !onSwitch && <button type="button" className="btn" onClick={back} disabled={saving || selectingReturn}>
             <ChevronLeftIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.back')}</span>
+          </button>}
+          {customizing && <button type="button" className="btn" onClick={cancelCustomize} disabled={saving}>
+            <span className="btn__label">{t('form.cancel')}</span>
           </button>}
           {editing && <button
             type="button"
@@ -842,7 +864,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             disabled={loading || saving || selectingReturn || !ready}
           >
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
-            <span className="btn__label">{t(customizing ? (saving ? 'customer.saving' : 'agreement.done') : 'agreement.customize')}</span>
+            <span className="btn__label">{t(customizing ? (saving ? 'customer.saving' : 'agreement.saveLayout') : 'agreement.customize')}</span>
           </button>}
           {canPrint && <button type="button" className="btn" onClick={print}>
             <PrinterIcon width={18} height={18} />

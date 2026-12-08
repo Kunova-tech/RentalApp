@@ -159,7 +159,7 @@ export function useAgreementHeader(kind = 'rental') {
   const setHeader = useCallback((key, value) => {
     setHeaderState((current) => ({ ...current, [key]: value }))
   }, [])
-  return [header, setHeader]
+  return [header, setHeader, setHeaderState]
 }
 
 // ---------- Helpers for the items and the charges ----------
