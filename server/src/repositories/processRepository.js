@@ -1,10 +1,11 @@
 import { processJson } from '../models/processModel.js'
 import { deleteProcessWithReport } from './reportRepository.js'
 import { formatProcessNumber } from '../utils/processNumbers.js'
+import { updateRentalProcessPricing } from '../utils/agreementProcesses.js'
 
 const SELECT = `SELECT m.*, p.id AS process_id, pr.process_number, COALESCE(p.process_label, pr.process_label) AS process_label,
   p.status AS process_status,
-  p.price, p.customer_id, c.name AS customer_name, c.company AS customer_company,
+  p.price, p.rate, p.rate_unit, p.customer_id, c.name AS customer_name, c.company AS customer_company,
   DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
   DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
   p.rental_time, p.return_time, p.returned_at,
@@ -81,7 +82,10 @@ export function createProcessRepository(db) {
     if (values.rentalTime !== undefined || values.returnTime !== undefined) {
       await connection.execute('UPDATE processes SET rental_time = ?, return_time = ? WHERE id = ?', [values.rentalTime ?? null, values.returnTime ?? null, id])
     }
-    if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
+    if (values.pricing) await updateRentalProcessPricing(connection, id, values.pricing)
+    else if (values.price !== undefined) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
+    if (values.rate !== undefined) await connection.execute('UPDATE processes SET rate = ? WHERE id = ?', [values.rate, id])
+    if (values.rateUnit !== undefined) await connection.execute('UPDATE processes SET rate_unit = ? WHERE id = ?', [values.rateUnit, id])
     if (values.customerId !== undefined) await connection.execute('UPDATE processes SET customer_id = ? WHERE id = ?', [values.customerId, id])
     if (editing) await connection.execute('UPDATE processes SET updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [id])
     let processLabel = values.processNumber
@@ -124,11 +128,7 @@ export function createProcessRepository(db) {
             status: 409, ...(existingProcess ? { fields: { rentalEquipment: true } } : {}),
           })
         }
-        if (values.price !== undefined) {
-          const price = values.price === null ? null : Number(values.price)
-          if (row.price !== price) await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [values.price, id])
-          row.price = price
-        }
+        if (values.pricing) Object.assign(row, await updateRentalProcessPricing(connection, id, values.pricing))
         results.push(row)
         continue
       }

@@ -24,7 +24,7 @@ import { displayNameOf, placeOf } from '../../utils/customers'
 import { machineTypeLabel } from '../../utils/machineOptions'
 import { processErrors } from '../../utils/processes'
 import { malaysiaDate, returnAgreementDrafts } from '../../utils/processAgreements'
-import { formatRentalDays, rentalPeriodCalendar } from '../../utils/rentalPeriod'
+import { formatRentalDays, rentalAgreementDateError, rentalPeriodCalendar } from '../../utils/rentalPeriod'
 import { agreementModule, canAccess, canSaveAgreementDefaults } from '../../utils/permissions'
 
 function numberRequestId(pageKey, scope, kind) {
@@ -59,7 +59,6 @@ const newItem = (unit = '', extra = {}) => ({
 
 const KINDS = ['rental', 'return']
 const PROCESS_DATES = new Set(['hireFrom', 'hireTo'])
-const PROCESS_START_DATE = new Set(['hireFrom'])
 
 function equipmentLabel(unit, typeLabel) {
   return typeLabel && typeLabel !== unit ? `${unit} · ${typeLabel}` : unit
@@ -166,7 +165,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const directReturn = kind === 'return' && !draft && !savedAgreement
   const processesSaved = directRental && items.some((item) => item.process)
   const linkedRental = directRental && items.find((item) => item.existingProcess)
-  const lockedDateFields = processesSaved ? PROCESS_DATES : linkedRental ? PROCESS_START_DATE : undefined
+  const lockedDateFields = processesSaved ? PROCESS_DATES : undefined
   const canBuildProcesses = editing && directRental && !equipmentLocked && !processesSaved
   const canSelectReturns = editing && directReturn && !equipmentLocked
   const canPickEquipment = canBuildProcesses || canSelectReturns
@@ -480,11 +479,21 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     setToast(t('editCustomer.saved', { name: displayNameOf(updated) }))
   }
 
+  const updateLinkedDates = (equipment) => {
+    const linked = equipment.filter((item) => item.existingProcess)
+    const first = linked[0]
+    const start = first && linked.every((item) => item.rentalDate === first.rentalDate) ? first.rentalDate : ''
+    const end = first && linked.every((item) => item.endDate === first.endDate) ? first.endDate : ''
+    setValues((current) => withHireDates(current, start, end))
+  }
+
   const putEquipment = (next, machine, item) => {
     const index = item ? items.findIndex((row) => row.id === item.id) : items.length
     if (index < 0) return
     setMachines(machines.toSpliced(index, item ? 1 : 0, machine))
-    setItems(items.toSpliced(index, item ? 1 : 0, next))
+    const equipment = items.toSpliced(index, item ? 1 : 0, next)
+    setItems(equipment)
+    if (next.existingProcess || item?.existingProcess) updateLinkedDates(equipment)
     if (!item) setAddingEquipment(false)
     focusNext.current = `unit-${next.id}`
     setSaveError('')
@@ -498,9 +507,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     const next = newItem(machine.unitNo, {
       title: defaultTitle(machine), machineId: machine.id,
       ...(item ? { per: item.per } : {}),
-      ...(process ? { id: process.id, existingProcess: true } : {}),
+      ...(process ? {
+        id: process.id, existingProcess: true, rentalDate: process.rentalDate, endDate: process.endDate ?? '',
+        ...(process.rate != null ? { rate: Number(process.rate).toFixed(2) } : {}),
+        ...(process.rateUnit ? { per: process.rateUnit } : {}),
+      } : {}),
     })
-    if (process && !linkedRental) setValues((current) => withHireDates(current, process.rentalDate, process.endDate ?? ''))
     putEquipment(next, machine, item)
   }
 
@@ -524,6 +536,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const removeMachine = (id) => {
     const remaining = items.filter((item) => item.id !== id)
     setItems(remaining)
+    if (items.some((item) => item.id === id && item.existingProcess)) updateLinkedDates(remaining)
     setMachines(machines.filter((_, index) => items[index].id !== id))
     if (!remaining.length) setAddingEquipment(true)
     setSaveError('')
@@ -547,17 +560,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       paperRef.current?.querySelector(`[data-rate-index="${invalidRateIndex}"]`)?.focus()
       return
     }
-    let documentValues = { ...values, no: values.no.trim() }
-    if (canBuildProcesses) {
-      const rentalDate = values.hireFrom || values.deliveryDate || ''
+    const documentValues = { ...values, no: values.no.trim() }
+    const dateError = kind === 'rental' && rentalAgreementDateError(documentValues)
+    if (dateError) {
+      setSaveError(t(dateError))
+      return
+    }
+    const newEquipment = canBuildProcesses && items.find((item) => !item.existingProcess)
+    if (newEquipment) {
+      const rentalDate = values.hireFrom
       const endDate = values.hireTo || ''
-      const errors = processErrors({ machineId: items[0].machineId, customerId: companyId, rentalDate, endDate })
+      const errors = processErrors({ machineId: newEquipment.machineId, customerId: companyId, rentalDate, endDate })
       const validationError = Object.values(errors)[0]
       if (validationError) {
         setSaveError(t(validationError))
         return
       }
-      documentValues = withHireDates(documentValues, rentalDate, endDate)
     }
     savingRef.current = true
     setSaving(true)
@@ -665,8 +683,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const selectableMachines = companyId ? options?.machines?.filter((machine) =>
     !machines.some((row) => row.id === machine.id)) ?? [] : []
   const selectableRentals = companyId ? options?.rentals?.filter((process) =>
-    process.customerId === companyId && !machines.some((machine) => machine.id === process.machine.id) &&
-    (!linkedRental || (process.rentalDate === values.hireFrom && (!values.hireTo || process.endDate === values.hireTo)))
+    process.customerId === companyId && !machines.some((machine) => machine.id === process.machine.id)
   ) ?? [] : []
   const selectableReturns = companyId ? options?.returns?.filter((process) =>
     process.customerId === companyId &&
@@ -678,7 +695,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       ...selectableRentals.map(({ id, processNumber, machine }) => ({
         value: id, label: `${equipmentLabel(machine.unitNo, machineTypeLabel(machine.type))} · ${processNumber}`,
       })),
-      ...selectableMachines.map((machine) => ({ value: machine.id, label: equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)) })),
+      ...selectableMachines.map((machine) => {
+        const label = equipmentLabel(machine.unitNo, machineTypeLabel(machine.type))
+        return { value: machine.id, label: `${label} · ${t('agreement.newProcessOption')}`, triggerLabel: label }
+      }),
     ]
   const keyboardAddEnabled = active && canPickEquipment && editing && ready && !loading && !saving &&
     !selectingReturn && !customizing && !editingCompany && equipmentOptions.length > 0
@@ -699,17 +719,17 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   }, [keyboardAddEnabled, openAddMachine])
   const visibleFields = new Set(template.flatMap((section) => section.fields.map((field) => field.id)))
   const { start, end } = rentalPeriodCalendar({
-    rentalDate: values.hireFrom || (!visibleFields.has('hireFrom') ? values.deliveryDate : '') || '',
+    rentalDate: values.hireFrom || '',
     endDate: values.hireTo ?? '',
     onChange: ({ rentalDate, endDate }) => setValues((current) => withHireDates(current, rentalDate, endDate)),
     t,
   })
   const hireDates = {
-    hireFrom: { ...start, anchorSelector: '.fixed-date-input' },
+    hireFrom: { ...start, required: kind === 'rental', anchorSelector: '.fixed-date-input' },
     hireTo: { ...end, anchorSelector: '.fixed-date-input' },
   }
   const missingProcessDates = [
-    !visibleFields.has('hireFrom') && !visibleFields.has('deliveryDate') && ['hireFrom', 'process.rentalDate'],
+    !visibleFields.has('hireFrom') && ['hireFrom', 'process.rentalDate'],
     !visibleFields.has('hireTo') && ['hireTo', 'process.endDate'],
   ].filter(Boolean)
   const selectEquipment = directReturn ? selectReturnedMachine : selectMachine
@@ -818,9 +838,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         <div ref={scrollRef} className="agr-scroll">
           <div className="agr-preview" style={{ '--agr-zoom': zoom / 100, '--agr-preview-height': `${previewHeight}px` }}>
           <fieldset ref={previewRef} className="agr-preview__content" disabled={!editing || loading || saving || selectingReturn || !ready}>
-          {canBuildProcesses && missingProcessDates.length > 0 && <div className="agr-process-dates">
+          {kind === 'rental' && editing && missingProcessDates.length > 0 && <div className="agr-process-dates">
             {missingProcessDates.map(([field, label]) => <div key={field}>
-              <label htmlFor={`${scope}-process-${field}`}>{t(label)}</label>
+              <label htmlFor={`${scope}-process-${field}`}>{t(label)}{hireDates[field].required && <span aria-hidden="true"> *</span>}</label>
               <DateInput {...hireDates[field]} id={`${scope}-process-${field}`} aria-label={t(label)} value={values[field] ?? ''} disabled={lockedDateFields?.has(field)} />
             </div>)}
           </div>}
@@ -831,6 +851,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             processControls={processControls}
             onAddEquipment={processControls ? openAddMachine : undefined}
             addEquipmentDisabled={!equipmentOptions.length}
+            addEquipmentHint={options && companyId && !equipmentOptions.length ? t(directReturn ? 'agreement.noReturnedMachines' : 'agreement.noMoreRentalEquipment') : ''}
             lockedFields={lockedDateFields}
             hireDates={hireDates}
             machines={machines}

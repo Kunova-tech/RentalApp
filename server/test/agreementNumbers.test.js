@@ -389,7 +389,7 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   })
   const id = randomUUID()
   const path = `/api/agreements/${id}`
-  const snapshot = { values: { no: '00001', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
+  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
   assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
   for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
     { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {

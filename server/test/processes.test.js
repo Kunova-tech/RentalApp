@@ -69,7 +69,7 @@ test('return confirmation requires a saved rental agreement and ignores forged c
 })
 
 test('return confirmation migration defaults old records to unreturned and is a no-op on restart', async () => {
-  const columns = ['updated_at', 'status', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['updated_at', 'status', 'end_date', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id']
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
@@ -102,7 +102,7 @@ test('open-ended rentals reserve all dates from their start', () => {
 
 test('return date migration allows NULL once and preserves existing rows', async () => {
   for (const field of ['end_date', 'return_date']) {
-    const columns = ['updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field, Null: 'YES' }))
+    const columns = ['updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id'].map((Field) => ({ Field, Null: 'YES' }))
     const dateColumn = { Field: field, Null: 'NO' }
     columns.push(dateColumn)
     const alterations = []
@@ -345,7 +345,7 @@ test('process editing preserves the UUID and creation time', async () => {
 })
 
 test('process updated_at migration runs once and leaves historical timestamps unknown', async () => {
-  const columns = ['status', 'returned_at', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['status', 'returned_at', 'end_date', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id']
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
@@ -378,7 +378,7 @@ test('invalid process requests stop before SQL and the schema enforces machine r
   assert.deepEqual(events, [])
   let schema
   await initializeProcessSchema({ execute: async (sql) => {
-    if (sql.startsWith('SHOW COLUMNS')) return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+    if (sql.startsWith('SHOW COLUMNS')) return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id'].map((Field) => ({ Field }))]
     schema = sql
     return [[]]
   } })
@@ -404,7 +404,7 @@ test('process status persists independently of the linked machine and can be re-
 })
 
 test('process status migration adds the default once without modifying rental records', async () => {
-  const columns = ['updated_at', 'id', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['updated_at', 'id', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id']
   const queries = []
   const db = { async execute(sql) {
     queries.push(sql)
@@ -473,7 +473,7 @@ test('unavailable customers roll back new associations and historical customers 
   assert.equal((await request(`/${id}`, 'PUT', { ...input, customerId, price: '200' })).status, 200)
 })
 
-test('price and customer migration preserves legacy records and becomes a no-op on restart', async () => {
+test('pricing and customer migration preserves legacy records and becomes a no-op on restart', async () => {
   const columns = ['updated_at', 'id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time']
   const alterations = []
   const db = { async execute(sql) {
@@ -486,13 +486,15 @@ test('price and customer migration preserves legacy records and becomes a no-op 
   } }
   await initializeProcessSchema(db)
   await initializeProcessSchema(db)
-  assert.equal(alterations.length, 2)
+  assert.equal(alterations.length, 4)
   assert.match(alterations[0], /customer_id CHAR\(36\) NULL.*REFERENCES customers\(id\) ON DELETE RESTRICT/)
   assert.match(alterations[1], /price DECIMAL\(14,2\) NULL/)
+  assert.match(alterations[2], /rate DECIMAL\(14,2\) NULL/)
+  assert.match(alterations[3], /rate_unit VARCHAR\(6\) NULL/)
 })
 
 test('process startup widens the original price column once', async () => {
-  const columns = ['updated_at', 'id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'customer_id']
+  const columns = ['updated_at', 'id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'customer_id', 'rate', 'rate_unit']
     .map((Field) => ({ Field }))
   const price = { Field: 'price', Type: 'decimal(12,2)' }
   const alterations = []
@@ -517,7 +519,7 @@ test('process startup migrates legacy return dates and leaves current tables unc
   ]) {
     const alterations = []
     await initializeProcessSchema({ execute: async (sql) => {
-      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id'].map((Field) => ({ Field }))]
       if (sql.startsWith('ALTER TABLE')) alterations.push(sql)
       return [[]]
     } })

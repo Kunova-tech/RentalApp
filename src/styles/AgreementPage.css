@@ -1280,6 +1280,13 @@
   cursor: default;
 }
 
+.agr-paper .agr-add-equipment-hint {
+  margin: 5px 0 0;
+  color: var(--mute);
+  font-size: 12px;
+  text-align: center;
+}
+
 @media print {
   .agr-add.agr-add-equipment {
     display: none;

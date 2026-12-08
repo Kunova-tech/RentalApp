@@ -1,5 +1,5 @@
 import { agreementCharges } from '../../../src/utils/agreementCharges.js'
-import { processErrors } from '../../../src/utils/processes.js'
+import { PROCESS_RATE_UNITS, processErrors } from '../../../src/utils/processes.js'
 import { isProcessId } from '../validators/processValidator.js'
 
 const linkedIds = (snapshot) => snapshot.items
@@ -43,29 +43,35 @@ export async function agreementProcessIds(db, snapshot) {
   }
   return [...new Set(processes.map((process) => process.processNumber || labels.get(process.id)).filter(Boolean))]
 }
-export function rentalProcessPrices(snapshot) {
+export function rentalProcessPricing(snapshot) {
   const { amounts } = agreementCharges(snapshot.items, snapshot.values, snapshot.version >= 2)
   return snapshot.items.map((item, index) => {
     if (item.rate === undefined) return undefined
-    if (item.rate == null || String(item.rate).trim() === '') return null
+    if (item.rate == null || String(item.rate).trim() === '') return { price: null, rate: null, rateUnit: null }
     const price = amounts[index].toFixed(2)
-    const error = processErrors({ price }).price
+    const rate = Number(String(item.rate).replace(/[,\s]/g, '')).toFixed(2)
+    const error = processErrors({ price }).price || processErrors({ price: rate }).price
     if (error) throw Object.assign(new Error('An equipment amount is outside the supported price range.'), { status: 400, fields: { price: error } })
-    return price
+    const rateUnit = PROCESS_RATE_UNITS.includes(item.per) ? item.per : null
+    return { price, rate, rateUnit }
   })
+}
+
+export async function updateRentalProcessPricing(connection, id, { price, rate, rateUnit }) {
+  await connection.execute('UPDATE processes SET price = ?, rate = ?, rate_unit = ? WHERE id = ?', [price, rate, rateUnit, id])
+  return { price: price === null ? null : Number(price), rate: rate === null ? null : Number(rate), rateUnit }
 }
 
 export async function syncRentalProcessPrices(connection, snapshot) {
   if (!snapshot.items?.some((item) => isProcessId(item.process?.id) && item.rate !== undefined)) return snapshot
-  const prices = rentalProcessPrices(snapshot)
+  const pricing = rentalProcessPricing(snapshot)
   const items = [...snapshot.items]
   const linked = items.map((item, index) => ({ item, index }))
-    .filter(({ item, index }) => isProcessId(item.process?.id) && prices[index] !== undefined)
+    .filter(({ item, index }) => isProcessId(item.process?.id) && pricing[index] !== undefined)
     .sort((a, b) => a.item.process.id.localeCompare(b.item.process.id))
   for (const { item, index } of linked) {
-    const price = prices[index]
-    await connection.execute('UPDATE processes SET price = ? WHERE id = ?', [price, item.process.id])
-    items[index] = { ...item, process: { ...item.process, price: price === null ? null : Number(price) } }
+    const fields = await updateRentalProcessPricing(connection, item.process.id, pricing[index])
+    items[index] = { ...item, process: { ...item.process, ...fields } }
   }
   return { ...snapshot, items }
 }

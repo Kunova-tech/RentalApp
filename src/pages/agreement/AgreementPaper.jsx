@@ -137,7 +137,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
         />
       ) : (
         <label className="agr-field__label" htmlFor={id}>
-          {field.label}
+          {field.label}{dateControls?.required && <span aria-hidden="true"> *</span>}
         </label>
       )}
       {renderControl ? renderControl(id) : wraps ? (
@@ -514,6 +514,7 @@ export default function AgreementPaper({
   processControls,
   onAddEquipment,
   addEquipmentDisabled,
+  addEquipmentHint,
   lockedFields,
   hireDates,
   customizing,
@@ -670,13 +671,14 @@ export default function AgreementPaper({
     </table>
   )
 
-  const addEquipment = !readOnly && !printLayout && onAddEquipment && (
+  const addEquipment = !readOnly && !printLayout && onAddEquipment && (<>
     <button type="button" className="agr-add agr-add-equipment"
       disabled={addEquipmentDisabled} onClick={onAddEquipment}>
       <PlusIcon width={14} height={14} aria-hidden="true" />
       {t('agreement.addEquipment')}
     </button>
-  )
+    {addEquipmentHint && <p className="agr-add-equipment-hint" role="status">{addEquipmentHint}</p>}
+  </>)
 
   // Faint ruled lines filling the printed page: room for more items
   const rules = <div className="agr-rules" aria-hidden="true" />

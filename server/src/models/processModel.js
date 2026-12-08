@@ -10,6 +10,8 @@ export function processJson(row) {
     machineId: machine.id,
     machine,
     price: row.price == null ? null : Number(row.price),
+    rate: row.rate == null ? null : Number(row.rate),
+    rateUnit: row.rate_unit ?? null,
     customerId: row.customer_id ?? null,
     customer: row.customer_id ? { id: row.customer_id, name: row.customer_name ?? '', company: row.customer_company ?? '' } : null,
     rentalDate: row.rental_date,

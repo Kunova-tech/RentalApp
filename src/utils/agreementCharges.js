@@ -1,4 +1,5 @@
 import { rentalPeriodUnits } from './rentalPeriod.js'
+import { PROCESS_PRICE_INPUT, PROCESS_RATE_UNITS } from './processes.js'
 
 export function validAgreementRate(value) {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0
@@ -20,7 +21,7 @@ export function agreementCharges(items, values, prorate) {
   }
   const hireFrom = values.hireFrom || values.deliveryDate
   const lineCents = items.map((item) => {
-    const units = rentalPeriodUnits(item.per, hireFrom, values.hireTo)
+    const units = rentalPeriodUnits(item.per, item.rentalDate || hireFrom, item.endDate ?? values.hireTo)
     return Math.round(Math.round(toNumber(item.rate) * 100) * toNumber(item.qty) * units)
   })
   const rentalCents = lineCents.reduce((sum, cents) => sum + cents, 0)
@@ -29,4 +30,10 @@ export function agreementCharges(items, values, prorate) {
     rental: rentalCents / 100,
     total: (rentalCents + Math.round(toNumber(values.mobDemob) * 100)) / 100,
   }
+}
+
+export function processPriceFromRate({ rate, rateUnit, rentalDate, endDate }) {
+  if (!validAgreementRate(rate) || !PROCESS_PRICE_INPUT.test(String(rate)) || !PROCESS_RATE_UNITS.includes(rateUnit)) return null
+  const { rental } = agreementCharges([{ rate, per: rateUnit, qty: 1 }], { hireFrom: rentalDate, hireTo: endDate }, true)
+  return rental.toFixed(2)
 }

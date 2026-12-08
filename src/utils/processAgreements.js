@@ -79,7 +79,7 @@ export function processAgreementDrafts(processes, customers = [], now = new Date
       machines: rows.map((row) => row.machine),
       items: rows.map((row) => ({
         id: row.id, unit: row.machine.unitNo, title: '',
-        rate: row.price == null ? '' : String(row.price), per: 'rental', qty: '1',
+        rate: String(row.rate ?? row.price ?? ''), per: row.rateUnit || 'rental', qty: '1',
         process: row,
       })),
     }]
