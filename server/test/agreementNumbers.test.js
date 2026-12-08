@@ -138,7 +138,9 @@ test('the defaults endpoint saves a layout without creating or numbering an agre
   assert.deepEqual((await request('rental')).body.data, {
     header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
   })
-  assert.equal((await request('return')).body.data, null)
+  assert.deepEqual((await request('return')).body.data, {
+    header: {}, template: [{ ...section, fields: [field] }],
+  })
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 0)
 })
 

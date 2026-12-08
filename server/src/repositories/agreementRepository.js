@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { agreementDefaults } from '../models/agreementDefaults.js'
-import { agreementProcessIds, checkRentalProcessLinks, syncRentalProcessPrices } from '../utils/agreementProcesses.js'
+import { agreementProcessIds, checkRentalProcessLinks, syncRentalProcesses } from '../utils/agreementProcesses.js'
 
 const SAVED_AGREEMENTS = '(SELECT * FROM agreements UNION ALL SELECT * FROM return_agreements) AS saved_agreements'
 const tableFor = (kind) => {
@@ -103,7 +103,7 @@ export function createAgreementRepository(db) {
         stage = 'prepare-processes'
         const prepared = prepareSnapshot ? await prepareSnapshot(connection) : snapshot
         if (checkLinks) await checkRentalProcessLinks(connection, prepared, savedSnapshot)
-        const document = !prepareSnapshot && kind === 'rental' ? await syncRentalProcessPrices(connection, prepared) : prepared
+        const document = kind === 'rental' ? await syncRentalProcesses(connection, prepared, Boolean(prepareSnapshot)) : prepared
         stage = 'calculate-number'
         const number = autoNumber ? existing[0]?.number ?? await nextSavedNumber(connection) : document.values.no
         const savedDocument = { ...document, values: { ...document.values, no: number } }

@@ -1,8 +1,8 @@
 import { json, readJson } from '../utils/http.js'
-import { validAgreementRate } from '../../../src/utils/agreementCharges.js'
+import { agreementCharges, validAgreementRate } from '../../../src/utils/agreementCharges.js'
 import { requirePermission } from '../middleware/permissions.js'
 import { agreementModule, canAccess, canSaveAgreementDefaults } from '../../../src/utils/permissions.js'
-import { agreedProcesses } from '../../../src/utils/processAgreements.js'
+import { agreedProcesses, returnAgreementValues } from '../../../src/utils/processAgreements.js'
 import { rentalAgreementDateError } from '../../../src/utils/rentalPeriod.js'
 
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
@@ -20,7 +20,11 @@ export function createAgreementRoutes(repository, processService, customerServic
     if (defaultsMatch) {
       const kind = defaultsMatch[1]
       requirePermission(req.user, agreementModule(kind))
-      if (req.method === 'GET') json(res, 200, { data: await repository.defaults(kind) })
+      if (req.method === 'GET') {
+        const defaults = await repository.defaults(kind)
+        const rentalLayout = !defaults && kind === 'return' ? await repository.defaults('rental') : null
+        json(res, 200, { data: defaults ?? (rentalLayout ? { template: rentalLayout.template, header: {} } : null) })
+      }
       else if (req.method === 'PUT') {
         if (!canSaveAgreementDefaults(req.user, kind)) {
           throw Object.assign(new Error('You do not have permission to save the default agreement layout.'), { status: 403 })
@@ -47,8 +51,8 @@ export function createAgreementRoutes(repository, processService, customerServic
         const linkedIds = new Set(links.filter(({ kind }) => kind === 'rental').map(({ processId }) => processId))
         const rentals = processes.filter(({ id, status, returnedAt, customerId }) =>
           status === 'enable' && !returnedAt && companyIds.has(customerId) && !linkedIds.has(id))
-          .map(({ id, processNumber, customerId, machine, rentalDate, endDate, rate, rateUnit }) =>
-            ({ id, processNumber, customerId, machine: agreementMachine(machine), rentalDate, endDate, rate, rateUnit }))
+          .map(({ id, processNumber, customerId, machine, rentalDate, endDate, price, rate, rateUnit }) =>
+            ({ id, processNumber, customerId, machine: agreementMachine(machine), rentalDate, endDate, price, rate, rateUnit }))
         json(res, 200, { data: { companies, machines, rentals } })
       }
       return true
@@ -79,9 +83,11 @@ export function createAgreementRoutes(repository, processService, customerServic
       if (!item) throw Object.assign(new Error('This Process is no longer available for a Return Agreement.'), { status: 409 })
       const machine = source.snapshot.machines?.find(({ unitNo }) => unitNo === item.unit) ?? item.process.machine ?? process.machine
       const { unit, title, rate, per, qty } = item
+      const { amounts } = agreementCharges(source.snapshot.items, source.snapshot.values, source.snapshot.version >= 2)
+      const rentalAmount = item.process.price ?? amounts[source.snapshot.items.indexOf(item)]
       json(res, 200, { data: { kind: 'rental', snapshot: {
-        values: { ...source.snapshot.values, no: '' },
-        items: [{ unit: unit || machine.unitNo, title, rate, per, qty, process: { id } }],
+        values: returnAgreementValues(source.snapshot),
+        items: [{ unit: unit || machine.unitNo, title, rate, per, qty, rentalAmount, process: { id } }],
         machines: [agreementMachine(machine)],
       } } })
       return true

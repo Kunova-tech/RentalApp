@@ -1,5 +1,6 @@
 import { agreementCharges } from '../../../src/utils/agreementCharges.js'
 import { PROCESS_RATE_UNITS, processErrors } from '../../../src/utils/processes.js'
+import { rentalAgreementDateError } from '../../../src/utils/rentalPeriod.js'
 import { isProcessId } from '../validators/processValidator.js'
 
 const linkedIds = (snapshot) => snapshot.items
@@ -62,15 +63,26 @@ export async function updateRentalProcessPricing(connection, id, { price, rate, 
   return { price: price === null ? null : Number(price), rate: rate === null ? null : Number(rate), rateUnit }
 }
 
-export async function syncRentalProcessPrices(connection, snapshot) {
-  if (!snapshot.items?.some((item) => isProcessId(item.process?.id) && item.rate !== undefined)) return snapshot
-  const pricing = rentalProcessPricing(snapshot)
+export async function syncRentalProcesses(connection, snapshot, pricingAlreadySaved) {
+  if (!snapshot.items?.some((item) => isProcessId(item.process?.id))) return snapshot
+  const pricing = pricingAlreadySaved ? [] : rentalProcessPricing(snapshot)
+  const rentalDate = snapshot.values.hireFrom
+  const endDate = snapshot.values.hireTo || null
+  const syncDates = !rentalAgreementDateError(snapshot.values)
   const items = [...snapshot.items]
   const linked = items.map((item, index) => ({ item, index }))
-    .filter(({ item, index }) => isProcessId(item.process?.id) && pricing[index] !== undefined)
+    .filter(({ item }) => isProcessId(item.process?.id))
     .sort((a, b) => a.item.process.id.localeCompare(b.item.process.id))
   for (const { item, index } of linked) {
-    const fields = await updateRentalProcessPricing(connection, item.process.id, pricing[index])
+    const id = item.process.id
+    const fields = pricing[index] ? await updateRentalProcessPricing(connection, id, pricing[index]) : {}
+    if (syncDates) {
+      const [result] = await connection.execute(
+        'UPDATE processes SET rental_date = ?, end_date = ? WHERE id = ? AND returned_at IS NULL',
+        [rentalDate, endDate, id],
+      )
+      if (result.affectedRows) Object.assign(fields, { rentalDate, endDate })
+    }
     items[index] = { ...item, process: { ...item.process, ...fields } }
   }
   return { ...snapshot, items }

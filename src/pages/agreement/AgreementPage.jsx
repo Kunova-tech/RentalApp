@@ -57,6 +57,16 @@ const newItem = (unit = '', extra = {}) => ({
   ...extra,
 })
 
+const linkedRentalItem = (process, per) => {
+  const rate = process.rate ?? process.price
+  return newItem(process.machine.unitNo, {
+    id: process.id, title: defaultTitle(process.machine), machineId: process.machine.id,
+    existingProcess: true, rentalDate: process.rentalDate, endDate: process.endDate ?? '',
+    rate: rate == null ? '' : Number(rate).toFixed(2),
+    per: process.rate != null ? process.rateUnit || per || 'month' : process.price != null ? 'rental' : per || 'month',
+  })
+}
+
 const KINDS = ['rental', 'return']
 const PROCESS_DATES = new Set(['hireFrom', 'hireTo'])
 
@@ -134,7 +144,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? {
     ...draft?.values,
     no: '',
-    date: draft?.values?.date || malaysiaDate(),
+    date: kind === 'return' ? '' : draft?.values?.date || malaysiaDate(),
     terms: formatRentalDays(draft?.values?.hireFrom, draft?.values?.hireTo) || draft?.values?.terms || '',
   })
   const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [])
@@ -459,12 +469,41 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     }))
   }
 
-  const selectCompany = (event) => {
+  const selectCompany = async (event) => {
     const company = options?.companies.find((row) => row.id === event.target.value)
     if (company) {
       setCompanyId(company.id)
       fillHirer(company)
       setSaveError('')
+      if (directRental) {
+        const rentals = options.rentals.filter((process) => process.customerId === company.id)
+        if (rentals.length || linkedRental) {
+          const equipment = rentals.map((process) => linkedRentalItem(process))
+          setItems(equipment)
+          setMachines(rentals.map((process) => process.machine))
+          setAddingEquipment(!equipment.length)
+          updateLinkedDates(equipment)
+        }
+      }
+      if (directReturn) {
+        const processes = options.returns.filter((process) => process.customerId === company.id)
+        setItems([])
+        setMachines([])
+        setAddingEquipment(true)
+        if (!processes.length) return
+        setSelectingReturn(true)
+        try {
+          const sources = await Promise.all(processes.map((process) => agreementApi.returnSource(process.id)))
+          const [returned] = returnAgreementDrafts(processes, sources)
+          setItems(returned.items)
+          setMachines(returned.machines)
+          setAddingEquipment(false)
+        } catch {
+          setSaveError(t('agreement.returnEquipmentError'))
+        } finally {
+          setSelectingReturn(false)
+        }
+      }
     }
   }
 
@@ -504,14 +543,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     const process = selectableRentals.find(({ id }) => id === event.target.value)
     const machine = process?.machine ?? selectableMachines.find(({ id }) => id === event.target.value)
     if (!machine || machines.some((row) => row.id === machine.id)) return
-    const next = newItem(machine.unitNo, {
+    const next = process ? linkedRentalItem(process, item?.per) : newItem(machine.unitNo, {
       title: defaultTitle(machine), machineId: machine.id,
       ...(item ? { per: item.per } : {}),
-      ...(process ? {
-        id: process.id, existingProcess: true, rentalDate: process.rentalDate, endDate: process.endDate ?? '',
-        ...(process.rate != null ? { rate: Number(process.rate).toFixed(2) } : {}),
-        ...(process.rateUnit ? { per: process.rateUnit } : {}),
-      } : {}),
     })
     putEquipment(next, machine, item)
   }
@@ -525,7 +559,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       const source = await agreementApi.returnSource(process.id)
       const [returned] = returnAgreementDrafts([process], [source])
       const [machine] = returned.machines
-      putEquipment({ ...returned.items[0], machineId: machine.id }, machine, item)
+      putEquipment(returned.items[0], machine, item)
     } catch {
       setSaveError(t('agreement.returnEquipmentError'))
     } finally {
@@ -586,7 +620,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       return m && !it.title ? { ...it, title: defaultTitle(m) } : it
     })
     try {
-      const { rental, total } = agreementCharges(described, documentValues, prorate)
+      const { rental, total } = agreementCharges(described, documentValues, prorate, kind)
       const saved = await agreementApi.save(requestId, kind, {
         version: snapshotVersion, values: documentValues, items: described,
         header, template, machines,
@@ -689,12 +723,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     process.customerId === companyId &&
     !items.some((item) => item.process?.id === process.id),
   ) ?? [] : []
+  const rentalEquipmentOption = ({ id, processNumber, machine }) => ({
+    value: id, label: [equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)), processNumber].filter(Boolean).join(' · '),
+  })
   const equipmentOptions = directReturn
-    ? selectableReturns.map(({ id, machine }) => ({ value: id, label: equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)) }))
+    ? selectableReturns.map(rentalEquipmentOption)
     : [
-      ...selectableRentals.map(({ id, processNumber, machine }) => ({
-        value: id, label: `${equipmentLabel(machine.unitNo, machineTypeLabel(machine.type))} · ${processNumber}`,
-      })),
+      ...selectableRentals.map(rentalEquipmentOption),
       ...selectableMachines.map((machine) => {
         const label = equipmentLabel(machine.unitNo, machineTypeLabel(machine.type))
         return { value: machine.id, label: `${label} · ${t('agreement.newProcessOption')}`, triggerLabel: label }
@@ -724,8 +759,11 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     onChange: ({ rentalDate, endDate }) => setValues((current) => withHireDates(current, rentalDate, endDate)),
     t,
   })
-  const hireDates = {
-    hireFrom: { ...start, required: kind === 'rental', anchorSelector: '.fixed-date-input' },
+  const hireDates = kind === 'return' ? {
+    hireFrom: { onChange: (event) => changeValue('hireFrom', event.target.value) },
+    hireTo: { onChange: (event) => changeValue('hireTo', event.target.value) },
+  } : {
+    hireFrom: { ...start, required: true, anchorSelector: '.fixed-date-input' },
     hireTo: { ...end, anchorSelector: '.fixed-date-input' },
   }
   const missingProcessDates = [
@@ -742,7 +780,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const processControls = canPickEquipment && !customizing ? {
     company: (id) => <div className="agr-hirer-company">
       <Dropdown id={id} compact value={companyId} aria-label={t('process.selectCustomer')}
-        disabled={!options || saving || selectingReturn || Boolean(linkedRental) || (directReturn && (!options.companies.length || items.length > 0))}
+        disabled={!options || saving || selectingReturn || (directReturn && !options.companies.length)}
         placeholder={t(directReturn && options && !options.companies.length ? 'agreement.noReturnedMachines' : 'process.selectCustomer')} onChange={selectCompany}
         options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />
       <button type="button" className="agr-tool agr-hirer-company__edit"
@@ -838,7 +876,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         <div ref={scrollRef} className="agr-scroll">
           <div className="agr-preview" style={{ '--agr-zoom': zoom / 100, '--agr-preview-height': `${previewHeight}px` }}>
           <fieldset ref={previewRef} className="agr-preview__content" disabled={!editing || loading || saving || selectingReturn || !ready}>
-          {kind === 'rental' && editing && missingProcessDates.length > 0 && <div className="agr-process-dates">
+          {editing && missingProcessDates.length > 0 && <div className="agr-process-dates">
             {missingProcessDates.map(([field, label]) => <div key={field}>
               <label htmlFor={`${scope}-process-${field}`}>{t(label)}{hireDates[field].required && <span aria-hidden="true"> *</span>}</label>
               <DateInput {...hireDates[field]} id={`${scope}-process-${field}`} aria-label={t(label)} value={values[field] ?? ''} disabled={lockedDateFields?.has(field)} />

@@ -401,7 +401,7 @@ function RemoveEquipmentButton({ label, onClick }) {
 }
 
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, machinePicker }) {
+function ItemRow({ item, index, amount, fixedPrice, equipmentLocked, onItem, removeMachine, machinePicker }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const pre = useContext(IdPrefix)
@@ -451,19 +451,19 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
           inputMode="decimal"
           placeholder={machinePicker && item.machineId ? undefined : '0.00'}
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
-          aria-required={!readOnly || undefined}
+          aria-required={!(readOnly || fixedPrice) || undefined}
           data-rate-index={index}
-          readOnly={readOnly}
+          readOnly={readOnly || fixedPrice}
           value={item.rate ?? ''}
           onChange={(e) => onItem(item.id, 'rate', e.target.value)}
           onBlur={(e) => {
-            if (!readOnly && validAgreementRate(e.target.value)) onItem(item.id, 'rate', tidyMoney(e.target.value))
+            if (!readOnly && !fixedPrice && validAgreementRate(e.target.value)) onItem(item.id, 'rate', tidyMoney(e.target.value))
           }}
         />
         <select
           className="agr-per"
           aria-label={t('agreement.perLabel', { n: index + 1 })}
-          disabled={item.readOnly}
+          disabled={item.readOnly || fixedPrice}
           value={item.per}
           onChange={(e) => onItem(item.id, 'per', e.target.value)}
         >
@@ -543,7 +543,7 @@ export default function AgreementPaper({
     />
   )
 
-  const { amounts, rental, total } = agreementCharges(items, values, prorate)
+  const { amounts, rental, total } = agreementCharges(items, values, prorate, kind)
   const charge = (id, label) => (
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
@@ -660,6 +660,7 @@ export default function AgreementPaper({
             key={items[i].id}
             item={items[i]}
             amount={amounts[i]}
+            fixedPrice={kind === 'return' && Number.isFinite(items[i].rentalAmount)}
             index={i}
             equipmentLocked={equipmentLocked}
             onItem={onItem}

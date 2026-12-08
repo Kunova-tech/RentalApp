@@ -13,15 +13,17 @@ const toNumber = (value) => {
   return Number.isFinite(number) ? number : 0
 }
 
-export function agreementCharges(items, values, prorate) {
-  if (!prorate) {
+export function agreementCharges(items, values, prorate, kind = 'rental') {
+  const fixedAmounts = kind === 'return' && items.some((item) => Number.isFinite(item.rentalAmount))
+  if (!prorate && !fixedAmounts) {
     const amounts = items.map((item) => toNumber(item.rate) * toNumber(item.qty))
     const rental = amounts.reduce((sum, amount) => sum + amount, 0)
     return { amounts, rental, total: rental + toNumber(values.mobDemob) }
   }
   const hireFrom = values.hireFrom || values.deliveryDate
   const lineCents = items.map((item) => {
-    const units = rentalPeriodUnits(item.per, item.rentalDate || hireFrom, item.endDate ?? values.hireTo)
+    if (kind === 'return' && Number.isFinite(item.rentalAmount)) return Math.round(item.rentalAmount * 100)
+    const units = prorate ? rentalPeriodUnits(item.per, hireFrom, values.hireTo) : 1
     return Math.round(Math.round(toNumber(item.rate) * 100) * toNumber(item.qty) * units)
   })
   const rentalCents = lineCents.reduce((sum, cents) => sum + cents, 0)

@@ -147,6 +147,7 @@ test('Return Agreement Create can load eligible equipment and save without acces
   assert.equal(source.snapshot.values.no, '')
   assert.equal(Object.hasOwn(source.snapshot.machines[0], 'cost'), false)
   const [draft] = returnAgreementDrafts(options.returns, [source])
+  assert.equal(draft.items[0].machineId, options.returns[0].machine.id)
   const document = { ...snapshot, ...draft, values: { ...draft.values, no: '00001' } }
   const created = await save(id, document)
   assert.equal(created.status, 200)
@@ -311,9 +312,9 @@ test('a Rental Agreement can link an existing Process and create a new Process t
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.snapshot.items[0].process.id, process.id)
   assert.equal(saved.body.data.snapshot.values.hireFrom, '2026-11-20')
-  assert.equal(saved.body.data.snapshot.items[0].process.rentalDate, process.rentalDate)
+  assert.equal(saved.body.data.snapshot.items[0].process.rentalDate, '2026-11-20')
   assert.equal(saved.body.data.snapshot.values.hireTo, '')
-  assert.equal(saved.body.data.snapshot.items[0].process.endDate, '2026-11-30')
+  assert.equal(saved.body.data.snapshot.items[0].process.endDate, null)
   assert.equal(saved.body.data.snapshot.items[0].process.rate, 75)
   assert.equal(saved.body.data.snapshot.items[0].process.rateUnit, 'rental')
   assert.equal(saved.body.data.snapshot.items[1].process.machineId, '2')
@@ -325,7 +326,7 @@ test('a Rental Agreement can link an existing Process and create a new Process t
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM process_reports').get().count, 2)
 })
 
-test('one Rental Agreement can retain different dates on its linked Processes', async (t) => {
+test('saving a Rental Agreement updates dates and pricing on linked Processes', async (t) => {
   const { db, request } = fixture(t)
   db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002'), (3, 'UNIT003')")
   const first = (await request('/api/processes', 'POST', { ...input, endDate: '2026-11-30' })).body.data
@@ -338,21 +339,29 @@ test('one Rental Agreement can retain different dates on its linked Processes', 
     snapshot: {
       version: 2, values: { no: '00001', hireFrom: '', hireTo: '', deliveryDate: '2026-11-23' },
       items: [first, second].map(({ id, machineId, rentalDate, endDate }) => ({
-        id, machineId, existingProcess: true, rentalDate, endDate, rate: '100', per: 'rental', qty: '1',
+        id, machineId, existingProcess: true, rentalDate, endDate, rate: '1', per: 'day', qty: '1',
       })).concat({ id: '00000000-0000-4000-8000-000000000012', machineId: '3', rate: '100', per: 'rental', qty: '1' }),
       machines: [], header: {}, template: [],
     },
   }
   assert.equal((await request(path, 'PUT', body)).status, 400)
   body.snapshot.values.hireFrom = '2026-11-23'
+  body.snapshot.values.hireTo = '2026-12-24'
   const result = await request(path, 'PUT', body)
   assert.equal(result.status, 200)
   const { values, items } = result.body.data.snapshot
   assert.equal(values.hireFrom, '2026-11-23')
-  assert.equal(values.hireTo, '')
+  assert.equal(values.hireTo, '2026-12-24')
+  assert.deepEqual(items.slice(0, 2).map(({ process }) => process.price), [32, 32])
   assert.deepEqual(items.map(({ process }) => [process.rentalDate, process.endDate]), [
-    ['2026-11-19', '2026-11-30'], ['2026-11-21', '2026-12-02'], ['2026-11-23', null],
+    ['2026-11-23', '2026-12-24'], ['2026-11-23', '2026-12-24'], ['2026-11-23', '2026-12-24'],
   ])
+
+  const processes = (await request('/api/processes')).body.data
+  for (const linked of [first, second]) {
+    const { rentalDate, endDate, price } = processes.find(({ id }) => id === linked.id)
+    assert.deepEqual([rentalDate, endDate, price], ['2026-11-23', '2026-12-24', 32])
+  }
 })
 
 test('Rental Agreement Create generates Processes atomically without granting manual Process writes or Agreement Edit', async (t) => {

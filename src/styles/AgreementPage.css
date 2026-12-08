@@ -986,6 +986,7 @@
 
 /* Viewing a saved agreement shows document values without editing helpers. */
 .agr-paper--readonly .agr-input,
+.agr-paper--readonly .agr-sign__input,
 .agr-paper--readonly .agr-desc,
 .agr-paper--readonly :is(input, textarea, select, button, .agr-unit, .agr-unit__miss, .agr-items__add) {
   display: none;

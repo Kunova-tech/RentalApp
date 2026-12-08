@@ -60,7 +60,12 @@ test('measurement and paged agreements render without editing handlers or duplic
 
     const { default: AgreementPage } = await vite.ssrLoadModule('/src/pages/agreement/AgreementPage.jsx')
     const agreementPage = createElement(AuthContext.Provider, { value: { user: { role: 'super_admin' } } }, createElement(AgreementPage))
-    const returnDraft = { id: 'return-draft', ...priced, machines: props.machines }
+    const returnDraft = {
+      id: 'return-draft', ...priced,
+      values: { ...priced.values, hireFrom: '', hireTo: '' },
+      items: priced.items.map((item) => ({ ...item, rentalAmount: 773.33 })),
+      machines: props.machines,
+    }
     const returnAgreement = renderToStaticMarkup(createElement(LanguageContext.Provider,
       { value: { t: (key) => key } }, createElement(MemoryRouter, {
         initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return', processAgreementDrafts: [returnDraft] } }],
