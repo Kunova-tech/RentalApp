@@ -27,9 +27,9 @@ async function nextProcessSequence(db, locking = false) {
 }
 
 export function createProcessRepository(db) {
-  async function lockMachine(connection, machineId, enabledOnly = false) {
+  async function lockMachine(connection, machineId) {
     const [rows] = await connection.execute(`SELECT id, availability_override FROM machines
-      WHERE id = ? AND deleted_at IS NULL${enabledOnly ? " AND status = 'enable'" : ''} FOR UPDATE`, [machineId])
+      WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, [machineId])
     return rows[0]
   }
 
@@ -108,7 +108,7 @@ export function createProcessRepository(db) {
     const machines = new Map()
     const ordered = [...entries].sort((a, b) => a.values.machineId - b.values.machineId)
     for (const { values } of ordered) {
-      machines.set(values.machineId, await lockMachine(connection, values.machineId, true))
+      machines.set(values.machineId, await lockMachine(connection, values.machineId))
     }
     const results = []
     let sequence

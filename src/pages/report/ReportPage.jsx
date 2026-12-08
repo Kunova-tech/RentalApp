@@ -73,7 +73,7 @@ export default function ReportPage() {
     day: row.createdAt ? dayKey(new Date(row.createdAt)) : '',
   })).filter((row) => row.day >= from && row.day <= to)
   const creators = [...new Set(rows.map((row) => row.createdByLabel).filter(Boolean))].sort()
-  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['createdByLabel', 'recordState'], initialSort: { key: 'createdAt', dir: 1 } })
+  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, filterKeys: ['createdByLabel', 'recordState'], initialSort: { key: 'createdAt', dir: -1 } })
 
   const dayText = formatDate
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
