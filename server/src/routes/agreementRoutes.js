@@ -20,11 +20,7 @@ export function createAgreementRoutes(repository, processService, customerServic
     if (defaultsMatch) {
       const kind = defaultsMatch[1]
       requirePermission(req.user, agreementModule(kind))
-      if (req.method === 'GET') {
-        const defaults = await repository.defaults(kind)
-        const rentalLayout = !defaults && kind === 'return' ? await repository.defaults('rental') : null
-        json(res, 200, { data: defaults ?? (rentalLayout ? { template: rentalLayout.template, header: {} } : null) })
-      }
+      if (req.method === 'GET') json(res, 200, { data: await repository.defaults(kind) })
       else if (req.method === 'PUT') {
         if (!canSaveAgreementDefaults(req.user, kind)) {
           throw Object.assign(new Error('You do not have permission to save the default agreement layout.'), { status: 403 })

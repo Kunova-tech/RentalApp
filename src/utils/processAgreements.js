@@ -32,11 +32,11 @@ export function sameAgreementCustomer(first, row) {
 }
 
 export function returnAgreementValues(snapshot) {
-  const values = { ...snapshot.values }
+  const values = Object.fromEntries(Object.entries(snapshot.values).filter(([id]) => !id.startsWith('custom-')))
   const dateFields = ['date', 'deliveryDate', 'hireFrom', 'hireTo', 'offHiredDate', 'signHirerDate', 'signOwnerDate']
   for (const section of snapshot.template ?? []) {
     for (const field of section.fields ?? []) {
-      if (field.type === 'date') dateFields.push(field.id)
+      if (field.type === 'date' && !field.id.startsWith('custom-')) dateFields.push(field.id)
     }
   }
   for (const id of dateFields) values[id] = ''

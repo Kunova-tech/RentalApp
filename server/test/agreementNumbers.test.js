@@ -131,15 +131,22 @@ test('the defaults endpoint saves a layout without creating or numbering an agre
     template: [{ ...section, fields: [{ ...field, value: 'Private note' }] }],
   }
   assert.equal((await request('rental', 'PUT', configuration)).status, 403)
-  permissions = { ...permissions, rentalAgreement: ['view', 'create', 'edit'] }
+  permissions = { rentalAgreement: ['view', 'create', 'edit'], returnAgreement: ['view', 'edit'] }
   assert.equal((await request('rental', 'PUT', { header: {} })).status, 400)
   assert.equal((await request('rental', 'PUT', configuration)).status, 200)
   assert.equal((await request('rental', 'PUT', { ...configuration, header: { name: 'New owner' } })).status, 200)
   assert.deepEqual((await request('rental')).body.data, {
     header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
   })
-  assert.deepEqual((await request('return')).body.data, {
-    header: {}, template: [{ ...section, fields: [field] }],
+  assert.equal((await request('return')).body.data, null)
+  const returnDefaults = {
+    header: { name: 'Return owner' },
+    template: [{ ...section, fields: [{ ...field, id: 'custom-return-note', label: 'Return note' }] }],
+  }
+  assert.equal((await request('return', 'PUT', returnDefaults)).status, 200)
+  assert.deepEqual((await request('return')).body.data, returnDefaults)
+  assert.deepEqual((await request('rental')).body.data, {
+    header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
   })
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 0)
 })
