@@ -124,8 +124,8 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
         <h3 id="role-permissions-title" className="role-permissions__title">{t('roles.permissions')}</h3>
         <table className="role-permissions__table" aria-labelledby="role-permissions-title">
           <colgroup>
-            <col />
-            {CRUD_ACTIONS.map((action) => <col key={action} className="role-permissions__action-column" />)}
+            <col className="role-permissions__module-column" />
+            {CRUD_ACTIONS.map((action) => <col key={action} />)}
           </colgroup>
           <thead>
             <tr>

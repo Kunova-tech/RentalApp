@@ -19,6 +19,8 @@ function dateWithHoverTime(value) {
   return <HoverTip tip={formatHoverTime(value)}><time dateTime={value}>{date}</time></HoverTip>
 }
 
+const money = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })
+
 export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
   const { t } = useLanguage()
   const { user } = useAuth()
@@ -51,10 +53,12 @@ export default function ProcessDetailsPanel({ id, onClose, onEdit }) {
         {/* <DetailRow label={t('process.machineUnitNo')} value={process.machine.unitNo} copy />
         <DetailRow label={t('process.machineTesNo')} value={process.machine.tesNo} copy /> */}
         <DetailRow label={t('process.customer')} value={process.customer ? displayNameOf(process.customer) : ''} />
-        <DetailRow label={t('process.price')} value={process.price == null ? '' : process.price.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })} />
+        <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
+        {process.rate != null && <DetailRow label={t('process.rate')}
+          value={process.rateUnit ? `${money.format(process.rate)} / ${t(`process.rateUnit.${process.rateUnit}`)}` : money.format(process.rate)} />}
+        <DetailRow label={t('process.price')} value={process.price == null ? '' : money.format(process.price)} />
         <DetailRow label={t('process.rentalDate')} value={formatDate(process.rentalDate)} />
         <DetailRow label={t('process.endDate')} value={formatDate(process.endDate)} />
-        <DetailRow label={t('process.returnStatus')} value={t(process.returnedAt ? 'process.returned' : 'process.notReturned')} />
         <DetailRow label={t('customer.col.createdAt')} value={dateWithHoverTime(process.createdAt)} />
         <DetailRow label={t('process.updatedAt')} value={dateWithHoverTime(process.updatedAt)} />
       </DetailSection>

@@ -137,7 +137,7 @@ function PaperField({ section, field, index, count, value, onChange, customizing
         />
       ) : (
         <label className="agr-field__label" htmlFor={id}>
-          {field.label}
+          {field.label}{dateControls?.required && <span aria-hidden="true"> *</span>}
         </label>
       )}
       {renderControl ? renderControl(id) : wraps ? (
@@ -401,7 +401,7 @@ function RemoveEquipmentButton({ label, onClick }) {
 }
 
 // One machine line: type the Unit No and the machine's details appear
-function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, machinePicker }) {
+function ItemRow({ item, index, amount, fixedPrice, equipmentLocked, onItem, removeMachine, machinePicker }) {
   const { t } = useLanguage()
   const m = findMachine(item.unit, useContext(Machines))
   const pre = useContext(IdPrefix)
@@ -451,19 +451,19 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
           inputMode="decimal"
           placeholder={machinePicker && item.machineId ? undefined : '0.00'}
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
-          aria-required={!readOnly || undefined}
+          aria-required={!(readOnly || fixedPrice) || undefined}
           data-rate-index={index}
-          readOnly={readOnly}
+          readOnly={readOnly || fixedPrice}
           value={item.rate ?? ''}
           onChange={(e) => onItem(item.id, 'rate', e.target.value)}
           onBlur={(e) => {
-            if (!readOnly && validAgreementRate(e.target.value)) onItem(item.id, 'rate', tidyMoney(e.target.value))
+            if (!readOnly && !fixedPrice && validAgreementRate(e.target.value)) onItem(item.id, 'rate', tidyMoney(e.target.value))
           }}
         />
         <select
           className="agr-per"
           aria-label={t('agreement.perLabel', { n: index + 1 })}
-          disabled={item.readOnly}
+          disabled={item.readOnly || fixedPrice}
           value={item.per}
           onChange={(e) => onItem(item.id, 'per', e.target.value)}
         >
@@ -512,6 +512,9 @@ export default function AgreementPaper({
   showEmptyEquipmentRow = false,
   onItem,
   processControls,
+  onAddEquipment,
+  addEquipmentDisabled,
+  addEquipmentHint,
   lockedFields,
   hireDates,
   customizing,
@@ -540,7 +543,7 @@ export default function AgreementPaper({
     />
   )
 
-  const { amounts, rental, total } = agreementCharges(items, values, prorate)
+  const { amounts, rental, total } = agreementCharges(items, values, prorate, kind)
   const charge = (id, label) => (
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
@@ -657,6 +660,7 @@ export default function AgreementPaper({
             key={items[i].id}
             item={items[i]}
             amount={amounts[i]}
+            fixedPrice={kind === 'return' && Number.isFinite(items[i].rentalAmount)}
             index={i}
             equipmentLocked={equipmentLocked}
             onItem={onItem}
@@ -667,6 +671,15 @@ export default function AgreementPaper({
       </tbody>
     </table>
   )
+
+  const addEquipment = !readOnly && !printLayout && onAddEquipment && (<>
+    <button type="button" className="agr-add agr-add-equipment"
+      disabled={addEquipmentDisabled} onClick={onAddEquipment}>
+      <PlusIcon width={14} height={14} aria-hidden="true" />
+      {t('agreement.addEquipment')}
+    </button>
+    {addEquipmentHint && <p className="agr-add-equipment-hint" role="status">{addEquipmentHint}</p>}
+  </>)
 
   // Faint ruled lines filling the printed page: room for more items
   const rules = <div className="agr-rules" aria-hidden="true" />
@@ -744,6 +757,7 @@ export default function AgreementPaper({
   // The item list can change one render before the measured page plan catches up.
   const paged = Array.isArray(printPlan) &&
     printPlan.reduce((count, rows) => count + rows.length, 0) === rowCount
+  const lastEquipmentPage = paged ? Math.max(0, printPlan.findLastIndex((rows) => rows.length > 0)) : 0
 
   return (
     <IdPrefix.Provider value={pre}>
@@ -751,6 +765,7 @@ export default function AgreementPaper({
       <ReadOnly.Provider value={readOnly}>
       <article
         ref={paperRef}
+        data-calendar-boundary=""
         className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printLayout ? ' agr-print-layout' : ''}${paged ? ' agr-paged-layout' : ''}`}
       >
         {paged ? (
@@ -765,6 +780,7 @@ export default function AgreementPaper({
                 {(p === 0 || rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
                     {(p === 0 || rows.length > 0) && itemTable(rows)}
+                    {p === lastEquipmentPage && addEquipment}
                     {last && rules}
                   </div>
                 )}
@@ -778,6 +794,7 @@ export default function AgreementPaper({
             {cardsPart}
             <div className="agr-items-wrap">
               {itemTable(Array.from({ length: rowCount }, (_, i) => i))}
+              {addEquipment}
               {rules}
             </div>
             {footPart}

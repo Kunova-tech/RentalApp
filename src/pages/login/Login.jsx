@@ -209,11 +209,11 @@ export default function Login() {
         <span>
           © {YEAR} {t('login.copyright')}
         </span>
-        <nav className="login__links">
+        {/* <nav className="login__links">
           <a href="#">{t('login.privacy')}</a>
           <a href="#">{t('login.terms')}</a>
           <a href="#">{t('login.contact')}</a>
-        </nav>
+        </nav> */}
       </footer>
     </div>
   )

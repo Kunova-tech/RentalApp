@@ -63,6 +63,20 @@ test('custom type, brand and model save on create and edit and remain readable',
   assert.equal((await request('')).body.data[0].model, 'Other Model')
 })
 
+test('machine creation stores a normalized No prefix and later edits preserve it', async (t) => {
+  const created = { ...machine, tesNo: 'AC-0016' }
+  const edited = { ...created, model: 'Updated' }
+  const request = fixture(t, [
+    { sql: /^INSERT INTO machines \([^)]*, tes_no_prefix\)/, params: [...validateMachine(created), 'AC-'], result: { insertId: 1 } },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \?$/, result: [{ ...row(created), tes_no_prefix: 'AC-' }] },
+    { sql: /^UPDATE machines SET supplier/, params: [...validateMachine(edited), 1], result: { affectedRows: 1 } },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [{ ...row(edited), tes_no_prefix: 'AC-' }] },
+  ])
+  assert.equal((await request('', 'POST', { ...created, tesNoPrefix: '123' })).status, 400)
+  assert.equal((await request('', 'POST', { ...created, tesNoPrefix: ' ac- ' })).body.data.tesNoPrefix, 'AC-')
+  assert.equal((await request('/1', 'PUT', edited)).body.data.tesNoPrefix, 'AC-')
+})
+
 test('machine validation rejects missing, malformed, excessive and unsupported values', () => {
   for (const body of [null, [], {}, { ...machine, cost: -1 }, { ...machine, cost: 1.001 },
     { ...machine, cost: Infinity }, { ...machine, cost: true }, { ...machine, cost: 10000000000 },
@@ -175,6 +189,7 @@ test('machine status migration adds the default once and preserves existing reco
   assert.deepEqual(alterations, [
     "ALTER TABLE machines ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'",
     'ALTER TABLE machines ADD COLUMN purchase_date DATE NULL DEFAULT NULL',
+    'ALTER TABLE machines ADD COLUMN tes_no_prefix VARCHAR(16) NULL DEFAULT NULL',
   ])
 })
 
@@ -220,10 +235,15 @@ test('HW number suggestions continue legacy numbering and include deleted machin
     { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'HW0014' }, { tes_no: 'TES0099' }, { tes_no: 'Custom-500' }] },
     { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'hw0100' }, { tes_no: 'TES0099' }] },
     { sql: /^SELECT tes_no FROM machines$/, result: [] },
+    { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'HW0099' }, { tes_no: 'ac-0015' }] },
+    { sql: /^SELECT tes_no FROM machines$/, result: [{ tes_no: 'HW0099' }, { tes_no: '0015' }] },
   ])
-  assert.equal((await request('/next-tes-no')).body.data, 'HW0100')
-  assert.equal((await request('/next-tes-no')).body.data, 'HW0101')
-  assert.equal((await request('/next-tes-no')).body.data, 'HW0001')
+  assert.equal((await request('/next-tes-no?prefix=HW')).body.data, 'HW0100')
+  assert.equal((await request('/next-tes-no?prefix=HW')).body.data, 'HW0101')
+  assert.equal((await request('/next-tes-no')).body.data, '0001')
+  assert.equal((await request('/next-tes-no?prefix=ac-')).body.data, 'AC-0016')
+  assert.equal((await request('/next-tes-no?prefix=')).body.data, '0016')
+  assert.equal((await request('/next-tes-no?prefix=123')).status, 400)
 })
 
 test('database setup creates machine table with decimal money and unique identifiers', async () => {
@@ -237,6 +257,8 @@ test('database setup creates machine table with decimal money and unique identif
   assert.match(schema, /frp_value DECIMAL\(12,2\) NULL/)
   assert.match(schema, /UNIQUE KEY machines_tes_no \(tes_no\)/)
   assert.match(schema, /UNIQUE KEY machines_unit_no \(unit_no\)/)
+  assert.match(schema, /tes_no_prefix VARCHAR\(16\) NULL/)
+  assert.ok(queries.includes('ALTER TABLE machines ADD COLUMN tes_no_prefix VARCHAR(16) NULL DEFAULT NULL'))
 })
 
 test('machine API client sends correct methods and preserves field errors for form retry', async (t) => {

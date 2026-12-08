@@ -138,7 +138,9 @@ test('the defaults endpoint saves a layout without creating or numbering an agre
   assert.deepEqual((await request('rental')).body.data, {
     header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
   })
-  assert.equal((await request('return')).body.data, null)
+  assert.deepEqual((await request('return')).body.data, {
+    header: {}, template: [{ ...section, fields: [field] }],
+  })
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 0)
 })
 
@@ -389,7 +391,7 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   })
   const id = randomUUID()
   const path = `/api/agreements/${id}`
-  const snapshot = { values: { no: '00001', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
+  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
   assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
   for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
     { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {

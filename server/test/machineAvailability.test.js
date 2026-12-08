@@ -82,7 +82,7 @@ test('availability API validates manual states and returns rental state after cl
 })
 
 test('availability migration moves legacy broken machines to Checking only once', async () => {
-  const columns = ['status', 'is_broken', 'purchase_date']
+  const columns = ['status', 'is_broken', 'purchase_date', 'tes_no_prefix']
   const queries = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]

@@ -13,7 +13,7 @@ export const machineApi = {
   availability: (id, availability) => request(`/${encodeURIComponent(id)}/availability`, { method: 'PATCH', body: { availability } }),
   list: (signal) => request('', { signal }),
   status: (id, status) => request(`/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),
-  nextTesNo: (signal) => request('/next-tes-no', { signal }),
+  nextTesNo: (signal, prefix) => request(prefix === undefined ? '/next-tes-no' : `/next-tes-no?${new URLSearchParams({ prefix })}`, { signal }),
   get: (id) => request(`/${encodeURIComponent(id)}`),
   create: (body) => request('', { method: 'POST', body }),
   update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),

@@ -2,6 +2,13 @@ import { validRentalDate } from './processes.js'
 
 const DAY_MS = 86400000
 
+export function rentalAgreementDateError({ hireFrom, hireTo }) {
+  if (!validRentalDate(hireFrom)) return 'process.error.rentalDate'
+  if (hireTo == null || hireTo === '') return ''
+  if (!validRentalDate(hireTo)) return 'process.error.endDate'
+  return hireTo < hireFrom ? 'process.error.dateOrder' : ''
+}
+
 export function formatRentalDays(start, end) {
   if (!validRentalDate(start) || !validRentalDate(end) || end < start) return ''
   const days = (Date.parse(end) - Date.parse(start)) / DAY_MS + 1

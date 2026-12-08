@@ -936,8 +936,8 @@
   font-size: 13px;
 }
 
-.role-permissions__action-column {
-  width: clamp(41px, 13%, 70px);
+.role-permissions__module-column {
+  width: 40%;
 }
 
 .role-permissions__table thead {

@@ -3,6 +3,7 @@ import { validDateOnly as validRentalDate } from './dates.js'
 export { validRentalDate }
 
 export const PROCESS_PRICE_INPUT = /^(?:\d{1,12}(?:\.\d{0,2})?)?$/
+export const PROCESS_RATE_UNITS = ['day', 'week', 'month', 'rental']
 
 export const rentalDateInput = (value = '') => value ?? ''
 
@@ -34,9 +35,15 @@ export function processErrors(values) {
   }
   if (!errors.endDate && !errors.rentalDate && !errors.rentalTime && !errors.returnTime && values.rentalTime && values.returnTime && values.endDate === values.rentalDate && values.returnTime < values.rentalTime) errors.returnTime = 'process.error.timeOrder'
   if (!values.machineId) errors.machineId = 'process.error.machine'
-  if (values.price !== undefined && values.price !== null && values.price !== '' &&
-    ((typeof values.price !== 'string' && typeof values.price !== 'number') ||
-      !PROCESS_PRICE_INPUT.test(String(values.price)) || String(values.price).endsWith('.'))) errors.price = 'process.error.price'
+  for (const key of ['price', 'rate']) {
+    const value = values[key]
+    if (value != null && value !== '' &&
+      ((typeof value !== 'string' && typeof value !== 'number') ||
+        !PROCESS_PRICE_INPUT.test(String(value)) || String(value).endsWith('.'))) errors[key] = `process.error.${key}`
+  }
+  if (values.rateUnit != null && values.rateUnit !== '' && !PROCESS_RATE_UNITS.includes(values.rateUnit)) {
+    errors.rateUnit = 'process.error.rateUnit'
+  }
   if (values.customerId !== undefined && values.customerId !== null && values.customerId !== '' &&
     (typeof values.customerId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(values.customerId))) errors.customerId = 'process.error.customer'
   return errors

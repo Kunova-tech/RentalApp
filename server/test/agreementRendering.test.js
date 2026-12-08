@@ -60,7 +60,12 @@ test('measurement and paged agreements render without editing handlers or duplic
 
     const { default: AgreementPage } = await vite.ssrLoadModule('/src/pages/agreement/AgreementPage.jsx')
     const agreementPage = createElement(AuthContext.Provider, { value: { user: { role: 'super_admin' } } }, createElement(AgreementPage))
-    const returnDraft = { id: 'return-draft', ...priced, machines: props.machines }
+    const returnDraft = {
+      id: 'return-draft', ...priced,
+      values: { ...priced.values, hireFrom: '', hireTo: '' },
+      items: priced.items.map((item) => ({ ...item, rentalAmount: 773.33 })),
+      machines: props.machines,
+    }
     const returnAgreement = renderToStaticMarkup(createElement(LanguageContext.Provider,
       { value: { t: (key) => key } }, createElement(MemoryRouter, {
         initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return', processAgreementDrafts: [returnDraft] } }],
@@ -88,7 +93,12 @@ test('measurement and paged agreements render without editing handlers or duplic
       printPlan: [[0], []],
       items: [{ ...props.items[0], machineId: 'sample' }],
       processControls,
+      onAddEquipment() {},
     })
+    const [, equipmentSheet, footerSheet] = editable.split('class="agr-sheet"')
+    assert.match(equipmentSheet, /<\/table><button[^>]*agr-add-equipment/)
+    assert.doesNotMatch(footerSheet, /agr-add-equipment/)
+    assert.doesNotMatch(render({ readOnly: false, printLayout: true, printPlan: [[0], []], onAddEquipment() {} }), /agr-add-equipment/)
     assert.match(editable, /<label[^>]*for="agr-rental-customer">Name<\/label><button id="agr-rental-customer">Select company/)
     assert.match(editable, /<th>Equipment<\/th>/)
     assert.doesNotMatch(editable, /Add In Stock machine/)
