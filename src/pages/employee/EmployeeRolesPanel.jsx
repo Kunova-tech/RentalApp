@@ -10,6 +10,11 @@ import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMI
 const SUPER_ADMIN = { id: 'super_admin', permissions: { ...DEFAULT_PERMISSIONS, employee: 'view' } }
 const NEW_ROLE = { id: '', name: '', permissions: {} }
 
+const editableActions = Object.fromEntries(Object.keys(PERMISSION_MODULES).map((module) => [
+  module, CRUD_ACTIONS.filter((action) => !isAgreementActionPaused(module, action) &&
+    (CRUD_MODULES.includes(module) || action === 'view' || (action === 'delete' && !VIEW_ONLY_MODULES.includes(module)))),
+]))
+
 function storedPermission(module, actions) {
   if (CRUD_MODULES.includes(module)) return actions
   if (actions.includes('delete')) return 'manage'
@@ -80,6 +85,24 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
     }
   }
   const roleLabel = (role) => role.id === DEFAULT_ROLE_ID ? t('employee.employee') : role.name
+  const setAllPermissions = (modules, checked) => {
+    setDraft((current) => ({
+      ...current,
+      permissions: {
+        ...current.permissions,
+        ...Object.fromEntries(modules.map((module) => [
+          module, storedPermission(module, checked
+            ? [...new Set([...permissionActions(current.permissions, module), ...editableActions[module]])]
+            : []),
+        ])),
+      },
+    }))
+  }
+  const modules = Object.keys(PERMISSION_MODULES)
+  const allSelected = modules.every((module) => {
+    const selected = permissionActions(draft.permissions, module)
+    return editableActions[module].every((action) => selected.includes(action))
+  })
   const toggleAction = (module, action, checked) => {
     setDraft((current) => {
       const actions = permissionActions(current.permissions, module)
@@ -121,15 +144,23 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
         )}
       </section>
       <section className="role-permissions" aria-labelledby="role-permissions-title">
-        <h3 id="role-permissions-title" className="role-permissions__title">{t('roles.permissions')}</h3>
+        <div className="role-permissions__heading">
+          <h3 id="role-permissions-title" className="role-permissions__title">{t('roles.permissions')}</h3>
+          {!superAdmin && <button type="button" className="role-permissions__action"
+            onClick={() => setAllPermissions(modules, !allSelected)} disabled={busy}>
+            {t(allSelected ? 'roles.clearAll' : 'roles.selectAll')}
+          </button>}
+        </div>
         <table className="role-permissions__table" aria-labelledby="role-permissions-title">
           <colgroup>
-            <col className="role-permissions__module-column" />
+            <col className={superAdmin ? 'role-permissions__module-column' : 'role-permissions__module-column role-permissions__module-column--editable'} />
+            {!superAdmin && <col className="role-permissions__bulk-column" />}
             {CRUD_ACTIONS.map((action) => <col key={action} />)}
           </colgroup>
           <thead>
             <tr>
               <th scope="col">{t('roles.module')}</th>
+              {!superAdmin && <th scope="col" className="role-permissions__bulk-heading">{t('roles.selectAll')}</th>}
               {CRUD_ACTIONS.map((action) => <th key={action} scope="col" id={`role-action-${action}`}>{t(`roles.action.${action}`)}</th>)}
             </tr>
           </thead>
@@ -138,11 +169,21 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
               const permissions = permissionActions(draft.permissions, module)
               const labelId = `role-module-${module}`
               const hasCrud = CRUD_MODULES.includes(module)
+              const allChecked = editableActions[module].every((action) => permissions.includes(action))
+              const someChecked = editableActions[module].some((action) => permissions.includes(action))
               return <tr key={module}>
                 <th scope="row" id={labelId}>{t(label)}</th>
+                {!superAdmin && <td className="role-permissions__bulk-cell">
+                    <label className="role-permissions__control" title={t(allChecked ? 'roles.clearAll' : 'roles.selectAll')}>
+                      <input type="checkbox" checked={allChecked} disabled={busy}
+                        ref={(input) => { if (input) input.indeterminate = someChecked && !allChecked }}
+                        aria-label={t(allChecked ? 'roles.clearAll' : 'roles.selectAll')} aria-describedby={labelId}
+                        onChange={(event) => setAllPermissions([module], event.target.checked)} />
+                      <span aria-hidden="true"><CheckIcon width={14} height={14} /></span>
+                    </label>
+                </td>}
                 {CRUD_ACTIONS.map((action) => <td key={action}>
-                  {!isAgreementActionPaused(module, action) && (hasCrud || action === 'view' ||
-                    (action === 'delete' && !VIEW_ONLY_MODULES.includes(module))) ? <label className="role-permissions__control">
+                  {editableActions[module].includes(action) ? <label className="role-permissions__control">
                     <input type="checkbox" checked={permissions.includes(action)}
                       aria-labelledby={`${labelId} role-action-${action}`}
                       disabled={busy || superAdmin || (action !== 'view' && !permissions.includes('view')) ||
