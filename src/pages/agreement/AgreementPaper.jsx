@@ -512,6 +512,8 @@ export default function AgreementPaper({
   showEmptyEquipmentRow = false,
   onItem,
   processControls,
+  onAddEquipment,
+  addEquipmentDisabled,
   lockedFields,
   hireDates,
   customizing,
@@ -668,6 +670,14 @@ export default function AgreementPaper({
     </table>
   )
 
+  const addEquipment = !readOnly && !printLayout && onAddEquipment && (
+    <button type="button" className="agr-add agr-add-equipment"
+      disabled={addEquipmentDisabled} onClick={onAddEquipment}>
+      <PlusIcon width={14} height={14} aria-hidden="true" />
+      {t('agreement.addEquipment')}
+    </button>
+  )
+
   // Faint ruled lines filling the printed page: room for more items
   const rules = <div className="agr-rules" aria-hidden="true" />
 
@@ -744,6 +754,7 @@ export default function AgreementPaper({
   // The item list can change one render before the measured page plan catches up.
   const paged = Array.isArray(printPlan) &&
     printPlan.reduce((count, rows) => count + rows.length, 0) === rowCount
+  const lastEquipmentPage = paged ? Math.max(0, printPlan.findLastIndex((rows) => rows.length > 0)) : 0
 
   return (
     <IdPrefix.Provider value={pre}>
@@ -751,6 +762,7 @@ export default function AgreementPaper({
       <ReadOnly.Provider value={readOnly}>
       <article
         ref={paperRef}
+        data-calendar-boundary=""
         className={`agr-paper${readOnly ? ' agr-paper--readonly' : ''}${customizing ? ' agr-paper--customizing' : ''}${printLayout ? ' agr-print-layout' : ''}${paged ? ' agr-paged-layout' : ''}`}
       >
         {paged ? (
@@ -765,6 +777,7 @@ export default function AgreementPaper({
                 {(p === 0 || rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
                     {(p === 0 || rows.length > 0) && itemTable(rows)}
+                    {p === lastEquipmentPage && addEquipment}
                     {last && rules}
                   </div>
                 )}
@@ -778,6 +791,7 @@ export default function AgreementPaper({
             {cardsPart}
             <div className="agr-items-wrap">
               {itemTable(Array.from({ length: rowCount }, (_, i) => i))}
+              {addEquipment}
               {rules}
             </div>
             {footPart}

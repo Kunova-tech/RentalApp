@@ -36,6 +36,11 @@
     width: 92px;
   }
 }
+.machine-processes > .side-panel__body {
+  display: flex;
+  flex-direction: column;
+}
+
 .machine-processes .data-card {
   padding: 0;
   border: 0;
@@ -47,6 +52,10 @@
 
 .machine-processes .data-table-wrap {
   margin-inline: 0;
+}
+
+.machine-processes .data-footer {
+  flex-shrink: 0;
 }
 
 .machine-processes__date {

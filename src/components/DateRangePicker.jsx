@@ -24,14 +24,31 @@ const PRESETS = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'las
 
 function calendarPosition(anchor, hasShortcuts) {
   const rect = anchor.getBoundingClientRect()
+  const viewport = window.visualViewport
   const margin = 8
   const gap = 6
-  const width = Math.min(hasShortcuts ? 464 : 312, window.innerWidth - margin * 2)
-  const below = window.innerHeight - rect.bottom - gap - margin
-  const above = rect.top - gap - margin
+  const viewLeft = viewport?.offsetLeft ?? 0
+  const viewTop = viewport?.offsetTop ?? 0
+  const viewWidth = viewport?.width ?? document.documentElement.clientWidth
+  const viewHeight = viewport?.height ?? document.documentElement.clientHeight
+  const width = Math.max(0, Math.min(hasShortcuts ? 464 : 312, viewWidth - margin * 2))
+  let leftEdge = viewLeft + margin
+  let rightEdge = viewLeft + viewWidth - margin
+  const boundary = anchor.closest('[data-calendar-boundary]')?.getBoundingClientRect()
+  if (boundary) {
+    const left = Math.max(leftEdge, boundary.left + margin)
+    const right = Math.min(rightEdge, boundary.right - margin)
+    if (right - left >= width) {
+      leftEdge = left
+      rightEdge = right
+    }
+  }
+  const alignedLeft = rect.left + width <= rightEdge ? rect.left : rect.right - width
+  const below = viewTop + viewHeight - rect.bottom - gap - margin
+  const above = rect.top - viewTop - gap - margin
   const opensUp = below < 350 && above > below
   return {
-    position: 'fixed', width, left: Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin)),
+    position: 'fixed', width, left: Math.max(leftEdge, Math.min(alignedLeft, rightEdge - width)),
     top: opensUp ? 'auto' : rect.bottom + gap, right: 'auto',
     bottom: opensUp ? window.innerHeight - rect.top + gap : 'auto',
     zIndex: 1000, maxHeight: Math.max(0, opensUp ? above : below), overflowY: 'auto',
@@ -88,7 +105,7 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
   }
   const close = (focusButton = true) => {
     setOpen(false)
-    if (focusButton) buttonRef.current?.focus()
+    if (focusButton) buttonRef.current?.focus({ preventScroll: true })
   }
 
   useEffect(() => {
@@ -107,10 +124,15 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
     }
     window.addEventListener('resize', onMove)
     window.addEventListener('scroll', onMove, true)
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', onMove)
+    viewport?.addEventListener('scroll', onMove)
     return () => {
       document.removeEventListener('mousedown', onDown)
       window.removeEventListener('resize', onMove)
       window.removeEventListener('scroll', onMove, true)
+      viewport?.removeEventListener('resize', onMove)
+      viewport?.removeEventListener('scroll', onMove)
     }
   }, [open, single, anchorSelector, hasShortcuts])
 

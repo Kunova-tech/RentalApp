@@ -184,9 +184,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const measureRef = useRef(null)
   const editMeasureRef = useRef(null)
   const [printing, setPrinting] = useState(false)
-  // Shared by the on-screen A4 sheets and printing: each page lists its row indexes.
-  const [printPlan, setPrintPlan] = useState(null)
-  const canPrint = active && equipmentLocked && ready && !loading && !saving && !editing && Boolean(values.no.trim())
+  const [pagePlans, setPagePlans] = useState(null)
+  const canPrint = active && ready && !loading && !saving && !selectingReturn &&
+    !customizing && !editing && equipmentLocked && Boolean(values.no.trim())
   useEffect(() => {
     if (!active || !canPickEquipment) return
     const controller = new AbortController()
@@ -286,13 +286,16 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           footerHeight: mm(box('.agr-foot').bottom - box('.agr-items').bottom),
         }
       })
-      const next = paginateAgreement({
-        rows: measurements[0].rows.map((_, index) => Math.max(...measurements.map((flow) => flow.rows[index]))),
+      const rows = measurements[0].rows.map((_, index) => Math.max(...measurements.map((flow) => flow.rows[index])))
+      const room = {
         firstRoom: Math.min(...measurements.map((flow) => flow.firstRoom)),
         laterRoom: Math.min(...measurements.map((flow) => flow.laterRoom)),
         footerHeight: Math.max(...measurements.map((flow) => flow.footerHeight)),
-      })
-      setPrintPlan((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next)
+      }
+      const screen = paginateAgreement({ ...room, rows })
+      const print = showEmptyEquipmentRow ? paginateAgreement({ ...room, rows: rows.slice(0, -1) }) : screen
+      const next = { screen, print }
+      setPagePlans((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -656,7 +659,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
       const { target } = event
       if (target !== document.body && target !== document.documentElement && !sectionRef.current?.contains(target)) return
-      if (target.closest?.('.fixed-date-input__picker, .agr-hirer-company')) return
+      if (target.closest?.('.fixed-date-input__picker, .agr-hirer-company, .agr-add-equipment')) return
       // Agreement textareas prevent newlines, while open dropdowns consume Enter to choose an option.
       if (event.defaultPrevented && !target.matches?.('textarea.agr-input--wrap')) return
       event.preventDefault()
@@ -788,12 +791,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             readOnly={!editing || printing}
             equipmentLocked
             processControls={processControls}
+            onAddEquipment={processControls ? openAddMachine : undefined}
+            addEquipmentDisabled={!equipmentOptions.length}
             lockedFields={lockProcessDates ? PROCESS_DATES : undefined}
             hireDates={hireDates}
             machines={machines}
             kind={kind}
             paperRef={paperRef}
-            printPlan={customizing ? null : printPlan}
+            printPlan={customizing ? null : printing ? pagePlans?.print : pagePlans?.screen}
             printLayout={printing}
             header={header}
             onHeaderChange={setHeader}

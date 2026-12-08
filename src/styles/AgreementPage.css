@@ -566,7 +566,7 @@
 }
 
 .agr-items__frp {
-  width: 108px;
+  width: 148px;
 }
 
 .agr-items__rate {
@@ -1178,6 +1178,35 @@
 
 .agr-add:hover {
   background: var(--soft, #f2f6ff);
+}
+
+.agr-add.agr-add-equipment {
+  display: flex;
+  width: fit-content;
+  height: 29px;
+  margin: 7px auto 0;
+  padding: 0 10px;
+  border: 1px solid #e8d3cd;
+  border-radius: 7px;
+  background: #f8f2f0;
+  color: #833126;
+  font-size: 12px;
+}
+
+.agr-add.agr-add-equipment:hover:not(:disabled) {
+  background: #f1e3df;
+  border-color: #d8b3a9;
+}
+
+.agr-add.agr-add-equipment:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media print {
+  .agr-add.agr-add-equipment {
+    display: none;
+  }
 }
 
 .agr-add-form {
