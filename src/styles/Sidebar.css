@@ -538,23 +538,6 @@
   transform: rotate(180deg);
 }
 
-/* Page name pops out next to the icon on hover or keyboard focus */
-.app--rail .sidebar__item:is(:hover, :focus-visible)::after {
-  content: attr(data-label);
-  position: absolute;
-  left: calc(100% + 14px);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: var(--text-strong);
-  color: #fff;
-  font-size: 14px;
-  white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(13, 27, 76, 0.25);
-  pointer-events: none;
-}
-
 /* ---------- Phone: slide-in drawer ---------- */
 
 @media (max-width: 640px) {

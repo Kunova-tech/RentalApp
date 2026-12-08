@@ -11,9 +11,11 @@ export const processApi = {
   nextNumber: (signal) => request('/next-number', { signal }),
   confirmReturn: (id) => request(`/${encodeURIComponent(id)}/return`, { method: 'PATCH' }),
   list: (signal) => request('', { signal }),
+  forMachine: (machineId, signal) => request(`?machineId=${encodeURIComponent(machineId)}`, { signal }),
   status: (id, status) => request(`/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }),
   get: (id) => request(`/${encodeURIComponent(id)}`),
   create: (body) => request('', { method: 'POST', body }),
+  createBatch: (body) => request('/batch', { method: 'POST', body }),
   update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   remove: (id) => request(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

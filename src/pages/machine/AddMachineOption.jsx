@@ -20,6 +20,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
   const savingRef = useRef(false)
   const fieldName = t(`machineField.${kind}`)
   const focusNext = useRef('')
+  const canAdd = Boolean(onAdd)
 
   const inputId = (row, lang) => `machine-type-${row.id}-${lang}`
   const firstInputId = inputId(rows[0], 'en')
@@ -32,8 +33,9 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
   useEffect(() => {
     const id = focusNext.current || inputId(rows[0], 'en')
     focusNext.current = ''
-    document.getElementById(id)?.focus()
-  }, [rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (canAdd) document.getElementById(id)?.focus()
+    else boxRef.current.querySelector('button:not(:disabled)')?.focus()
+  }, [rows.length, canAdd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (row, lang, value) => {
     setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, [lang]: value } : r)))
@@ -54,7 +56,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
   }
 
   const submit = async () => {
-    if (savingRef.current || loading || loadError) return
+    if (!onAdd || savingRef.current || loading || loadError) return
     const found = {}
     const seen = new Set()
     const filled = rows.filter((r) => r.en.trim())
@@ -85,14 +87,14 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
   }
 
   const removeOption = async (name) => {
-    if (savingRef.current || loading || loadError) return
+    if (!onDelete || savingRef.current || loading || loadError) return
     savingRef.current = true
     setSaving(true)
     setSaveError('')
     setNotice('')
     try {
       await onDelete(name)
-      setNotice(t('machineOption.deleted', { name: kind === 'type' ? machineTypeLabel(name, t) : name }))
+      setNotice(t('machineOption.deleted', { name: kind === 'type' ? machineTypeLabel(name) : name }))
     } catch { setSaveError(t('machineOption.deleteError')) }
     finally { savingRef.current = false; setSaving(false) }
   }
@@ -155,7 +157,7 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
       role="dialog"
       aria-modal="true"
       aria-labelledby="machine-type-title"
-      aria-describedby="machine-type-note"
+      aria-describedby={onAdd ? 'machine-type-note' : undefined}
       onKeyDown={onKeyDown}
     >
       <div className={`confirm-dialog__box type-dialog type-dialog--single${rows.length > 1 ? ' type-dialog--many' : ''}`} ref={boxRef}>
@@ -164,64 +166,66 @@ export default function AddMachineOption({ kind = 'type', options = [], loading,
             <TagIcon width={20} height={20} />
           </span>
           <div>
-            <h3 id="machine-type-title">{t('machineOption.add', { field: fieldName })}</h3>
-            <p id="machine-type-note">{t('machineOption.note')}</p>
+            <h3 id="machine-type-title">{t(onAdd ? 'machineOption.add' : 'machineOption.manage', { field: fieldName })}</h3>
+            {onAdd && <p id="machine-type-note">{t('machineOption.note')}</p>}
           </div>
         </div>
 
         <section className="type-dialog__existing" aria-labelledby="machine-option-existing" aria-busy={loading}>
           <h4 id="machine-option-existing">{t('machineOption.existing', { count: options.length })}</h4>
-          <p className="type-dialog__delete-note">{t('machineOption.deleteNote')}</p>
+          {onDelete && <p className="type-dialog__delete-note">{t('machineOption.deleteNote')}</p>}
           {loading ? <p role="status">{t('machineOption.loading')}</p>
             : loadError ? <div role="alert">{t('machineOption.loadError')} <button type="button" className="btn" onClick={onRetry} disabled={saving}>{t('customer.retry')}</button></div>
               : options.length ? <ul className="type-dialog__option-list">
                 {options.map((name) => {
-                  const label = kind === 'type' ? machineTypeLabel(name, t) : name
-                  return <li key={name}><span>{label}</span><button type="button" className="type-dialog__remove"
-                    aria-label={t('machineOption.deleteLabel', { name: label })} title={t('row.delete')}
-                    disabled={saving} onClick={() => removeOption(name)}><TrashIcon width={17} height={17} /></button></li>
+                  const label = kind === 'type' ? machineTypeLabel(name) : name
+                  return <li key={name}><span>{label}</span>{onDelete && <button type="button" className="type-dialog__remove"
+                    aria-label={t('machineOption.deleteLabel', { name: label })} data-tooltip={t('row.delete')}
+                    disabled={saving} onClick={() => removeOption(name)}><TrashIcon width={17} height={17} /></button>}</li>
                 })}
               </ul> : <p>{t('machineOption.empty')}</p>}
         </section>
-        <h4 className="type-dialog__new-title">{t('machineOption.newNames')}</h4>
-        <div className="type-dialog__cols" aria-hidden="true">
-          <span>{fieldName}</span>
-        </div>
-        <div className="type-dialog__rows">
-          {rows.map((row, i) => (
-            <div key={row.id} className="type-dialog__row">
-              {input(row, i, 'en')}
-              {rows.length > 1 && (
-                <button
-                  type="button"
-                  className="type-dialog__remove"
-                  disabled={saving}
-                  aria-label={t('machineType.removeRow', { n: i + 1 })}
-                  title={t('machineType.removeRow', { n: i + 1 })}
-                  onClick={() => removeRow(i)}
-                >
-                  <CloseIcon width={16} height={16} />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+        {onAdd && <>
+          <h4 className="type-dialog__new-title">{t('machineOption.newNames')}</h4>
+          <div className="type-dialog__cols" aria-hidden="true">
+            <span>{fieldName}</span>
+          </div>
+          <div className="type-dialog__rows">
+            {rows.map((row, i) => (
+              <div key={row.id} className="type-dialog__row">
+                {input(row, i, 'en')}
+                {rows.length > 1 && (
+                  <button
+                    type="button"
+                    className="type-dialog__remove"
+                    disabled={saving}
+                    aria-label={t('machineType.removeRow', { n: i + 1 })}
+                    data-tooltip={t('machineType.removeRow', { n: i + 1 })}
+                    onClick={() => removeRow(i)}
+                  >
+                    <CloseIcon width={16} height={16} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </>}
 
         {saveError && <p role="alert">{saveError}</p>}
         <p className="visually-hidden" role="status">{notice}</p>
-        <button type="button" className="type-dialog__add" onClick={addRow} disabled={saving || rows.length >= MAX_ROWS}>
+        {onAdd && <button type="button" className="type-dialog__add" onClick={addRow} disabled={saving || rows.length >= MAX_ROWS}>
           <PlusIcon width={17} height={17} />
           {t('machineOption.addRow')}
-        </button>
+        </button>}
 
         <div className="form-actions">
           <button type="button" className="btn" onClick={onCancel} disabled={saving}>
             {t('form.cancel')}
           </button>
-          <button type="button" className="btn btn--primary" onClick={submit} disabled={saving || loading || loadError}>
+          {onAdd && <button type="button" className="btn btn--primary" onClick={submit} disabled={saving || loading || loadError}>
             <CheckIcon width={18} height={18} />
             {saving ? t('machine.saving') : count > 1 ? t('machineOption.saveMany', { count }) : t('machineType.save')}
-          </button>
+          </button>}
         </div>
       </div>
     </div>,

@@ -4,6 +4,8 @@ import test from 'node:test'
 import { createApp } from '../src/app.js'
 import { createAccountService, hashPassword, verifyPassword, validateAccount } from '../src/services/accountService.js'
 import { initializeEmployeeSchema } from '../src/database/employeeSchema.js'
+import { initializeRoleSchema } from '../src/database/roleSchema.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 
 const employee = { id: '00000000-0000-4000-8000-000000000001', name: 'Employee', username: 'staff', role: 'employee' }
 const cookie = `rental_session=${'a'.repeat(64)}`
@@ -43,6 +45,28 @@ test('anonymous users cannot access business data or create accounts; employees 
   assert.equal((await request('/api/employees', 'POST', {})).status, 403)
   assert.equal((await request('/api/auth/setup', 'GET', undefined, '')).status, 401)
   assert.equal((await request('/api/auth/setup', 'POST', {}, '')).status, 401)
+})
+
+test('Employee Accounts View permits reading accounts and role names only', async () => {
+  const assignedRole = { id: '00000000-0000-4000-8000-000000000002', name: 'Viewer', permissions: { employee: 'view' }, version: 1 }
+  const request = requestWith({ async execute(sql) {
+    if (sql.includes('FROM employee_sessions')) {
+      return [[{ ...employee, role_id: assignedRole.id, role_permissions: assignedRole.permissions }]]
+    }
+    if (sql.includes('FROM employee_roles')) return [[assignedRole]]
+    if (sql.startsWith('SELECT') && sql.includes('FROM employees')) return [[employee]]
+    assert.fail(`Unexpected SQL: ${sql}`)
+  } })
+  const path = `/api/employees/${employee.id}`
+  assert.equal((await request('/api/employees')).status, 200)
+  assert.equal((await request(path)).body.data.username, employee.username)
+  assert.deepEqual((await request('/api/roles')).body.data, [{ id: assignedRole.id, name: assignedRole.name }])
+  for (const [url, method] of [
+    ['/api/employees', 'POST'], [path, 'PUT'], [path, 'DELETE'], [`${path}/status`, 'PATCH'],
+    ['/api/roles', 'POST'], [`/api/roles/${assignedRole.id}`, 'PUT'],
+  ]) {
+    assert.equal((await request(url, method, {})).status, 403)
+  }
 })
 
 test('Super Admin creates only employee accounts even when a privileged role is submitted', async () => {
@@ -378,4 +402,173 @@ test('employee status migration runs once and defaults existing accounts to enab
   await initializeEmployeeSchema(db, {})
   await initializeEmployeeSchema(db, {})
   assert.deepEqual(alterations, ["ALTER TABLE employees ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'"])
+})
+
+test('role migration adds a nullable assignment and retains configured default permissions on restart', async () => {
+  let migrated = false
+  let defaultPermissions
+  let alterations = 0
+  const db = { async execute(sql, params) {
+    if (sql.startsWith('INSERT IGNORE')) defaultPermissions ??= JSON.parse(params[2])
+    if (sql.startsWith('SHOW COLUMNS')) return [migrated ? [{ Field: 'role_id' }] : []]
+    if (sql.startsWith('ALTER TABLE')) {
+      assert.match(sql, /role_id VARCHAR\(36\).* NULL,/)
+      assert.match(sql, /FOREIGN KEY \(role_id\) REFERENCES employee_roles\(id\)/)
+      migrated = true
+      alterations += 1
+    }
+    return [[]]
+  } }
+  await initializeRoleSchema(db)
+  assert.deepEqual(defaultPermissions, DEFAULT_PERMISSIONS)
+  defaultPermissions.company = 'view'
+  await initializeRoleSchema(db)
+  assert.equal(alterations, 1)
+  assert.equal(defaultPermissions.company, 'view')
+})
+
+test('only Super Admin can create and update roles, with validation and stale-write protection', async () => {
+  const adminCookie = `rental_session=${'b'.repeat(64)}`
+  let actor = employee
+  let role
+  const request = requestWith({ async execute(sql, params) {
+    if (sql.includes('FROM employee_sessions')) return [[actor]]
+    if (sql.startsWith('INSERT INTO employee_roles')) {
+      role = { id: params[0], name: params[1], permissions: JSON.parse(params[2]), version: 1 }
+      return [{ affectedRows: 1 }]
+    }
+    if (sql.startsWith('UPDATE employee_roles')) {
+      if (params[3] !== role.version) return [{ affectedRows: 0 }]
+      role = { id: params[2], name: params[0], permissions: JSON.parse(params[1]), version: role.version + 1 }
+      return [{ affectedRows: 1 }]
+    }
+    assert.match(sql, /^SELECT id/)
+    return [[role]]
+  } })
+  const body = { name: 'Workshop', permissions: { machine: 'view', employee: 'view' } }
+  assert.equal((await request('/api/roles', 'GET', undefined, '')).status, 401)
+  assert.equal((await request('/api/roles', 'GET')).status, 403)
+  assert.equal((await request('/api/roles', 'POST', body)).status, 403)
+  actor = { ...employee, role: 'super_admin' }
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { employee: 'manage' } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { rentalAgreement: ['create'] } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { company: ['edit'] } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, permissions: { company: ['view', 'delete'] } }, adminCookie)).status, 400)
+  assert.equal((await request('/api/roles', 'POST', { ...body, name: 'Super Admin' }, adminCookie)).status, 400)
+  const created = await request('/api/roles', 'POST', body, adminCookie)
+  assert.equal(created.status, 201)
+  const path = `/api/roles/${created.body.data.id}`
+  assert.deepEqual((await request('/api/roles', 'GET', undefined, adminCookie)).body.data, [role])
+  const updated = await request(path, 'PUT', { ...body, permissions: { company: ['view', 'edit'], machine: ['view', 'create'], rentalAgreement: ['view', 'create'], returnAgreement: [] }, version: 1 }, adminCookie)
+  assert.equal(updated.body.data.version, 2)
+  assert.deepEqual(updated.body.data.permissions.company, ['view', 'edit'])
+  assert.deepEqual(updated.body.data.permissions.machine, ['view', 'create'])
+  assert.deepEqual(updated.body.data.permissions.rentalAgreement, ['view', 'create'])
+  assert.equal((await request(path, 'PUT', { ...body, version: 1 }, adminCookie)).status, 412)
+  assert.equal((await request('/api/roles/super_admin', 'PUT', { ...body, version: 1 }, adminCookie)).status, 400)
+})
+
+test('Company and Machine permissions independently authorize create, edit, delete and undo', async () => {
+  const roleId = '00000000-0000-4000-8000-000000000002'
+  let permissions
+  const request = requestWith({ async execute(sql) {
+    if (sql.includes('FROM employee_sessions')) {
+      return [[{ ...employee, role_id: roleId, role_name: 'Operator', role_permissions: JSON.stringify(permissions) }]]
+    }
+    assert.match(sql, /^UPDATE (?:customers|machines) SET deleted_at/)
+    return [{ affectedRows: 0 }]
+  } })
+  for (const [module, resource, id] of [['company', 'customers', roleId], ['machine', 'machines', '1']]) {
+    const path = `/api/${resource}`
+    const record = `${path}/${id}`
+    permissions = { [module]: ['view', 'create'] }
+    assert.equal((await request(path, 'POST', {})).status, 400)
+    assert.equal((await request(record, 'PUT', {})).status, 403)
+    assert.equal((await request(record, 'DELETE')).status, 403)
+    assert.equal((await request(`${record}/restore`, 'POST')).status, 403)
+    if (module === 'machine') {
+      assert.equal((await request('/api/machine-options', 'POST', {})).status, 400)
+      assert.equal((await request('/api/machine-options', 'DELETE', {})).status, 403)
+    }
+
+    permissions = { [module]: ['view', 'edit'] }
+    assert.equal((await request(path, 'POST', {})).status, 403)
+    assert.equal((await request(record, 'PUT', {})).status, 400)
+    assert.equal((await request(`${record}/${module === 'machine' ? 'availability' : 'status'}`, 'PATCH', {})).status, 400)
+    assert.equal((await request(record, 'DELETE')).status, 403)
+
+    permissions = { [module]: ['view', 'delete'] }
+    assert.equal((await request(record, 'DELETE')).status, 403)
+    assert.equal((await request(`${record}/restore`, 'POST')).status, 403)
+
+    permissions = { [module]: ['view', 'edit', 'delete'] }
+    assert.equal((await request(path, 'POST', {})).status, 403)
+    assert.equal((await request(record, 'DELETE')).status, 404)
+    assert.equal((await request(`${record}/restore`, 'POST')).status, 404)
+    if (module === 'machine') assert.equal((await request('/api/machine-options', 'DELETE', {})).status, 400)
+  }
+})
+
+test('current role permissions govern existing sessions and block writes through linked resources', async () => {
+  const roleId = '00000000-0000-4000-8000-000000000002'
+  let permissions = { company: 'view', agreement: 'manage', processReport: 'manage', agreementReport: 'manage', process: 'view' }
+  const request = requestWith({ async execute(sql) {
+    if (sql.includes('FROM employee_sessions')) {
+      assert.match(sql, /LEFT JOIN employee_roles r ON r.id = COALESCE/)
+      return [[{ ...employee, role_id: roleId, role_name: 'Coordinator', role_permissions: JSON.stringify(permissions) }]]
+    }
+    if (sql.startsWith('SELECT * FROM customers')) return [[]]
+    assert.fail(`Unexpected authorized query: ${sql}`)
+  } })
+  const user = await request('/api/auth/me')
+  assert.equal(user.body.data.roleId, roleId)
+  assert.deepEqual(user.body.data.permissions, permissions)
+  assert.equal((await request('/api/customers')).status, 200)
+  assert.equal((await request('/api/customers', 'POST', {})).status, 403)
+  assert.equal((await request('/api/machines')).status, 403)
+  assert.equal((await request(`/api/reports/${roleId}`, 'DELETE')).status, 403)
+  assert.equal((await request('/api/processes', 'POST', {})).status, 403)
+  assert.equal((await request('/api/processes/batch', 'POST', {})).status, 403)
+  const rental = { kind: 'rental', processCompanyId: roleId, snapshot: {
+    values: { no: '00001' }, header: {}, template: [], machines: [], items: [{ rate: '50' }],
+  } }
+  assert.equal((await request(`/api/agreements/${roleId}`, 'PUT', rental)).status, 400)
+  permissions = { process: 'view', agreementReport: 'manage' }
+  assert.equal((await request('/api/customers')).status, 403)
+  assert.equal((await request(`/api/processes/${roleId}/agreements`)).status, 403)
+  assert.equal((await request(`/api/agreement-reports/${roleId}`, 'DELETE')).status, 403)
+})
+
+test('roles can be assigned to staff and cannot replace Super Admin access', async () => {
+  const roleId = '00000000-0000-4000-8000-000000000002'
+  const admin = { ...employee, role: 'super_admin' }
+  let target = { ...employee }
+  const service = createAccountService({
+    async execute(sql, params) {
+      if (sql.startsWith('INSERT')) {
+        assert.equal(params[4], roleId)
+        target = { ...target, id: params[0], role_id: params[4] }
+        return [{ affectedRows: 1 }]
+      }
+      return [[target]]
+    },
+    async getConnection() {
+      return {
+        beginTransaction: async () => {}, rollback: async () => {}, commit: async () => {}, release() {},
+        async execute(sql, params) {
+          if (sql.startsWith('SELECT')) return [[target]]
+          assert.match(sql, /SET name = \?, username = \?, role_id = \?/)
+          target = { ...target, role_id: params[2] }
+          return [{ affectedRows: 1 }]
+        },
+      }
+    },
+  })
+  const { username, name } = employee
+  const created = await service.create({ name, username, password: 'staff-password', roleId })
+  assert.equal(created.roleId, roleId)
+  assert.equal((await service.update(created.id, { name, username, roleId: 'employee' }, admin)).roleId, 'employee')
+  await assert.rejects(service.update(created.id, { name, username, roleId: 'super_admin' }, admin), { status: 400 })
+  target = admin
+  await assert.rejects(service.update(admin.id, { name, username, roleId }, admin), { status: 403 })
 })

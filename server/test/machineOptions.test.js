@@ -3,15 +3,16 @@ import { Readable } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { machineOptionNames, machineTypeLabel } from '../../src/utils/machineOptions.js'
 import { initializeMachineOptionSchema } from '../src/database/machineOptionSchema.js'
 
 function fixture(t) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(`CREATE TABLE machine_options (kind TEXT, name TEXT COLLATE NOCASE, PRIMARY KEY (kind, name));
+  db.exec(`CREATE TABLE machine_options (kind TEXT, name TEXT COLLATE NOCASE, option_value TEXT, PRIMARY KEY (kind, name));
     CREATE TABLE machines (machine_type TEXT, brand TEXT, model TEXT);
-    INSERT INTO machine_options VALUES ('type', 'genset'), ('brand', 'Denyo'), ('model', 'DCA-200');
+    INSERT INTO machine_options (kind, name) VALUES ('type', 'genset'), ('brand', 'Denyo'), ('model', 'DCA-200');
     INSERT INTO machines VALUES ('genset', 'Denyo', 'DCA-200');`)
   const adapter = { async execute(sql, params = []) {
     const query = sql.replace('ON DUPLICATE KEY UPDATE', 'ON CONFLICT(kind, name) DO UPDATE SET')
@@ -19,21 +20,36 @@ function fixture(t) {
     if (sql.startsWith('SELECT')) return [statement.all(...params)]
     return [{ affectedRows: statement.run(...params).changes }]
   } }
-  const request = (body, method = body === undefined ? 'GET' : 'POST', authenticated = true) => {
+  const request = (body, method = body === undefined ? 'GET' : 'POST', authenticated = true, path = '', permissions = DEFAULT_PERMISSIONS) => {
     // Recreate the app each time: names persist independently of the frontend session.
     const app = createApp(adapter, { authenticate: async () => {
       if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-      return { role: 'employee' }
+      return { role: 'employee', permissions }
     } })
     return new Promise((resolve) => {
       const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
-      Object.assign(req, { method, url: '/api/machine-options', headers: body === undefined ? {} : { 'content-type': 'application/json' } })
+      Object.assign(req, { method, url: `/api/machine-options${path}`, headers: body === undefined ? {} : { 'content-type': 'application/json' } })
       let status
       app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
     })
   }
   return { request, db }
 }
+
+test('the default No prefix persists across sessions and requires Machine Create to change', async (t) => {
+  const { request, db } = fixture(t)
+  const path = '/no-prefix'
+  assert.equal((await request(undefined, 'GET', true, path)).body.data, '')
+  assert.equal((await request({ prefix: 'ac-' }, 'POST', true, path, { machine: 'view' })).status, 403)
+  assert.equal((await request({ prefix: '123' }, 'POST', true, path)).status, 400)
+  assert.equal((await request({ prefix: ' ac- ' }, 'POST', true, path)).body.data, 'AC-')
+  assert.equal((await request({ prefix: 'GT' }, 'POST', true, path)).body.data, 'GT')
+  assert.equal((await request(undefined, 'GET', true, path)).body.data, 'GT')
+  assert.equal((await request({ prefix: '' }, 'POST', true, path)).body.data, '')
+  assert.equal((await request(undefined, 'GET', true, path)).body.data, '')
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM machine_options WHERE kind = 'no'").get().count, 1)
+  assert.equal((await request()).body.data.length, 3)
+})
 
 test('custom types, brands and models persist across sessions and merge with existing machine values', async (t) => {
   const { request } = fixture(t)
@@ -98,30 +114,31 @@ test('delete validates names, requires authentication and preserves options if s
 })
 
 test('option schema upgrade imports historical names once, removes deleted rows and drops the old flag', async () => {
-  const columns = [{ Field: 'kind' }, { Field: 'name' }, { Field: 'is_deleted' }]
+  let columns = [{ Field: 'kind' }, { Field: 'name' }, { Field: 'is_deleted' }]
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW TABLES')) return [[{ table: 'machine_options' }]]
     if (sql.startsWith('SHOW COLUMNS')) return [columns]
     if (/^(INSERT|DELETE|ALTER)/.test(sql)) alterations.push(sql)
-    if (sql.startsWith('ALTER TABLE')) columns.pop()
+    if (sql.includes('ADD COLUMN option_value')) columns.push({ Field: 'option_value' })
+    if (sql.includes('DROP COLUMN is_deleted')) columns = columns.filter(({ Field }) => Field !== 'is_deleted')
     return [[]]
   } }
   await initializeMachineOptionSchema(db)
   await initializeMachineOptionSchema(db)
-  assert.equal(alterations.length, 3)
-  assert.match(alterations[0], /^INSERT IGNORE INTO machine_options/)
-  assert.equal(alterations[1], 'DELETE FROM machine_options WHERE is_deleted = 1')
-  assert.equal(alterations[2], 'ALTER TABLE machine_options DROP COLUMN is_deleted')
+  assert.equal(alterations.length, 4)
+  assert.match(alterations[0], /^ALTER TABLE machine_options ADD COLUMN option_value/)
+  assert.match(alterations[1], /^INSERT IGNORE INTO machine_options/)
+  assert.equal(alterations[2], 'DELETE FROM machine_options WHERE is_deleted = 1')
+  assert.equal(alterations[3], 'ALTER TABLE machine_options DROP COLUMN is_deleted')
 })
 
 test('option labels preserve custom names and merge legacy browser names without duplicate choices', () => {
   const options = [{ kind: 'type', name: 'Excavator' }, { kind: 'brand', name: 'Brand' }]
   assert.deepEqual(machineOptionNames('type', options, [{ type: 'excavator' }], 'Crane', [{ en: 'Legacy Type' }]),
     ['Crane', 'Excavator', 'Legacy Type'])
-  const t = (key) => ({ 'machine.type.genset': 'Generator' })[key]
-  assert.equal(machineTypeLabel('genset', t), 'Generator')
-  assert.equal(machineTypeLabel('Excavator', t), 'Excavator')
+  assert.equal(machineTypeLabel('genset'), 'Genset')
+  assert.equal(machineTypeLabel('Excavator'), 'Excavator')
 })
 
 test('a new option table imports existing machine names once without a deletion column', async () => {
@@ -129,7 +146,7 @@ test('a new option table imports existing machine names once without a deletion 
   const writes = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW TABLES')) return [exists ? [{ table: 'machine_options' }] : []]
-    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'kind' }, { Field: 'name' }]]
+    if (sql.startsWith('SHOW COLUMNS')) return [[{ Field: 'kind' }, { Field: 'name' }, { Field: 'option_value' }]]
     if (sql.startsWith('CREATE TABLE')) { exists = true; assert.ok(!sql.includes('is_deleted')) }
     if (/^(INSERT|DELETE|ALTER)/.test(sql)) writes.push(sql)
     return [[]]

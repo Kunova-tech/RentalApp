@@ -20,6 +20,7 @@
 /* ---------- Toolbar: search, filter, count, one main action on the right ---------- */
 
 .data-toolbar {
+  flex: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -155,6 +156,7 @@
   min-height: 0;
   margin: 0 -24px;
   overflow: auto;
+  overscroll-behavior-y: contain;
 }
 
 .data-table {
@@ -427,7 +429,21 @@ th[aria-sort='descending'] .sort-btn svg {
   cursor: pointer;
 }
 
-.row-menu__item:is(:hover, :focus-visible) {
+.row-menu__item--with-reason {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  height: auto;
+  padding-block: 8px;
+  text-align: left;
+}
+
+.row-menu__item--with-reason small {
+  width: min(190px, 55vw);
+  white-space: normal;
+}
+
+.row-menu__item:not([aria-disabled='true']):is(:hover, :focus-visible) {
   outline: 0;
   background: rgba(31, 107, 255, 0.07);
   color: var(--primary);
@@ -543,7 +559,13 @@ th[aria-sort='descending'] .sort-btn svg {
     color 0.15s;
 }
 
-.row-actions__btn:hover {
+.row-actions__btn[aria-disabled='true'],
+.row-menu__item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.row-actions__btn:not([aria-disabled='true']):hover {
   background: rgba(31, 107, 255, 0.08);
   color: var(--primary);
 }
@@ -558,36 +580,8 @@ th[aria-sort='descending'] .sort-btn svg {
   outline-offset: 2px;
 }
 
-/* Name of the action, shown to the left of the icon (never cut off by the header) */
-.row-actions__btn::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: 5;
-  right: calc(100% + 8px);
-  top: 50%;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--text-strong);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(4px, -50%);
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
-}
-
-.row-actions__btn:is(:hover, :focus-visible)::after {
-  opacity: 1;
-  transform: translate(0, -50%);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .row-actions__btn,
-  .row-actions__btn::after {
+  .row-actions__btn {
     transition: none;
   }
 }
@@ -595,14 +589,20 @@ th[aria-sort='descending'] .sort-btn svg {
 /* ---------- Footer: "Showing 1–10 of 47 | Rows per page [10]"  ·  pages ---------- */
 
 .data-footer {
+  flex: none;
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.data-footer__controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 16px;
-  padding-top: 14px;
-  font-size: 14px;
-  color: var(--text-muted);
 }
 
 .data-footer__info {
@@ -610,6 +610,69 @@ th[aria-sort='descending'] .sort-btn svg {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px 14px;
+}
+
+.data-footer__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 4px 4px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+
+.data-footer__criteria {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px 12px;
+}
+
+.data-footer__range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.data-footer__range svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.data-footer__filter {
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.data-footer__filter strong {
+  margin-inline-end: 4px;
+}
+
+.data-footer__total {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 12px;
+  text-align: right;
+}
+
+.data-footer__total strong {
+  color: var(--text-strong);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .data-footer__info strong {
@@ -964,7 +1027,7 @@ th[aria-sort='descending'] .sort-btn svg {
     width: 76px;
   }
 
-  .data-footer {
+  .data-footer__controls {
     justify-content: center;
   }
 
@@ -1023,3 +1086,5 @@ th[aria-sort='descending'] .sort-btn svg {
   accent-color: var(--primary);
   cursor: pointer;
 }
+
+.badge--red { background: #fee2e2; color: #b91c1c; }

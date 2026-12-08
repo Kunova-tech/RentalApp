@@ -1,5 +1,5 @@
-async function request({ signal, body, method = 'POST' } = {}) {
-  const response = await fetch('/api/machine-options', {
+async function request({ signal, body, method = 'POST', path = '' } = {}) {
+  const response = await fetch(`/api/machine-options${path}`, {
     signal,
     ...(body ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
   })
@@ -10,6 +10,8 @@ async function request({ signal, body, method = 'POST' } = {}) {
 
 export const machineOptionApi = {
   list: (signal) => request({ signal }),
+  defaultPrefix: (signal) => request({ signal, path: '/no-prefix' }),
+  saveDefaultPrefix: (prefix) => request({ path: '/no-prefix', body: { prefix } }),
   add: (kind, names) => request({ body: { kind, names } }),
   remove: (kind, name) => request({ method: 'DELETE', body: { kind, name } }),
 }

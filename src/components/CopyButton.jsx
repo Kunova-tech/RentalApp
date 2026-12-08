@@ -48,7 +48,7 @@ export default function CopyButton({ value, label }) {
       type="button"
       className={`copy-btn${copied ? ' copy-btn--done' : ''}`}
       aria-label={t('copy.label', { name: label })}
-      title={copied ? t('copy.done') : t('copy.label', { name: label })}
+      data-tooltip={copied ? t('copy.done') : t('copy.label', { name: label })}
       onClick={copy}
     >
       {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}

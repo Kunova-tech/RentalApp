@@ -43,7 +43,7 @@ export function createReportRepository(db) {
       return (await deleteProcessWithReport(db, id, true, user)).report
     },
     async list() {
-      const [rows] = await db.execute('SELECT * FROM process_reports ORDER BY created_at DESC, id DESC')
+      const [rows] = await db.execute('SELECT * FROM process_reports ORDER BY created_at DESC, process_number DESC, id DESC')
       return rows.map(reportJson)
     },
   }

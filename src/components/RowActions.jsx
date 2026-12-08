@@ -15,7 +15,7 @@ export default function RowActions({ actions, label }) {
     return (
       <RowMenu
         label={t('table.moreActions', { name: label })}
-        items={actions.map((a) => ({ label: a.label, onSelect: a.onClick, danger: a.danger }))}
+        items={actions.map((a) => ({ label: a.label, onSelect: a.onClick, danger: a.danger, disabled: a.disabled, disabledReason: a.disabledReason }))}
       />
     )
   }
@@ -23,18 +23,20 @@ export default function RowActions({ actions, label }) {
   const safe = actions.filter((a) => !a.danger)
   const danger = actions.filter((a) => a.danger)
 
-  const renderButton = ({ label: name, icon: Icon, onClick, danger: isDanger }) => (
-    <button
+  const renderButton = ({ label: name, icon: Icon, onClick, danger: isDanger, disabled, disabledReason }) => {
+    return <button
       key={name}
       type="button"
       className={`row-actions__btn${isDanger ? ' row-actions__btn--danger' : ''}`}
-      data-tip={name}
+      data-tooltip={disabled && disabledReason ? disabledReason : name}
       aria-label={`${name} – ${label}`}
-      onClick={onClick}
+      aria-description={disabled ? disabledReason : undefined}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
     >
       <Icon width={18} height={18} />
     </button>
-  )
+  }
 
   return (
     <div className="row-actions">

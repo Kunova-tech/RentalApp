@@ -11,6 +11,8 @@
 }
 
 .side-panel {
+  --side-panel-header-background: radial-gradient(120% 140% at 0% 0%, rgba(82, 160, 255, 0.16), transparent 60%),
+    linear-gradient(180deg, #f5f9ff, #fff);
   position: fixed;
   z-index: 50;
   top: 12px;
@@ -33,8 +35,7 @@
   gap: 14px;
   padding: 22px 24px 20px;
   border-bottom: 1px solid rgba(221, 229, 242, 0.9);
-  background: radial-gradient(120% 140% at 0% 0%, rgba(82, 160, 255, 0.16), transparent 60%),
-    linear-gradient(180deg, #f5f9ff, #fff);
+  background: var(--side-panel-header-background);
 }
 
 .side-panel__icon {
@@ -115,6 +116,88 @@
   padding: 16px 24px 20px;
   border-top: 1px solid rgba(221, 229, 242, 0.9);
   background: #fff;
+}
+
+.side-panel--paired {
+  display: grid;
+  grid-template-columns: clamp(360px, 37vw, 600px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(1532px, calc(100vw - 24px));
+}
+
+.side-panel__main,
+.side-panel__companion {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.side-panel__companion {
+  position: relative;
+}
+
+.side-panel__companion::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block: 16px;
+  inset-inline-start: 1px;
+  border-inline-start: 1px dashed #a8bad8;
+  pointer-events: none;
+}
+
+@media (width > 900px) {
+  .side-panel--paired {
+    background-image: var(--side-panel-header-background);
+    background-size: 100% 90px;
+    background-repeat: no-repeat;
+  }
+
+  .side-panel--paired .side-panel__head {
+    background: transparent;
+  }
+
+  .side-panel__main,
+  .side-panel__companion {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+  }
+
+  .side-panel__main > .side-panel__foot,
+  .side-panel__companion > .side-panel__foot {
+    align-content: center;
+  }
+}
+
+@media (max-width: 900px) {
+  .side-panel--paired {
+    display: flex;
+    overflow: auto;
+  }
+
+  .side-panel__main,
+  .side-panel__companion {
+    flex: none;
+  }
+
+  .side-panel__companion::before {
+    inset-block: 0 auto;
+    inset-inline: 24px;
+    border-inline-start: 0;
+    border-block-start: 1px dashed #a8bad8;
+  }
+
+  .side-panel__companion > .side-panel__head {
+    background: transparent;
+  }
+
+  .side-panel__main > .side-panel__body,
+  .side-panel__companion > .side-panel__body {
+    overflow: visible;
+  }
 }
 
 @keyframes side-panel-in {

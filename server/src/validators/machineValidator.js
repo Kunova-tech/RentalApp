@@ -12,7 +12,7 @@ export function validateMachine(body) {
     const value = body[field]
     const valid = MACHINE_MONEY.includes(field)
       ? value == null || typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
-      : value === undefined || typeof value === 'string'
+      : value === undefined || typeof value === 'string' || (field === 'purchaseDate' && value === null)
     if (!valid) throw Object.assign(new Error(`${field} has an invalid type.`), { status: 400 })
   }
   if (typeof body.condition !== 'string') throw Object.assign(new Error('Condition is required.'), { status: 400, fields: { condition: { key: 'machineError.condition' } } })
@@ -20,7 +20,9 @@ export function validateMachine(body) {
   const fields = Object.fromEntries(MACHINE_FIELDS.map((field) => [field, machineProblem(field, values[field])]).filter(([, error]) => error))
   if (Object.keys(fields).length) throw Object.assign(new Error('Please check machine details.'), { status: 400, fields })
   const payload = machinePayload(values)
-  return MACHINE_FIELDS.map((field) => payload[field])
+  return MACHINE_FIELDS.map((field) => field === 'purchaseDate'
+    ? (body.purchaseDate === undefined ? undefined : payload.purchaseDate || null)
+    : payload[field])
 }
 
 

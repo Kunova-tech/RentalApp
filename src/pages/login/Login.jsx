@@ -37,19 +37,44 @@ export default function Login() {
   const { user, loading, setUser } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [invalidCredentials, setInvalidCredentials] = useState(false)
+  const [missingFields, setMissingFields] = useState([])
   const submitting = useRef(false)
+  const passwordError = missingFields.includes('password') ? 'login.passwordRequired'
+    : invalidCredentials ? 'login.invalidCredentials' : ''
+
+  const handleFieldChange = ({ target }) => {
+    const { name, value } = target
+    setInvalidCredentials(false)
+    if (missingFields.includes(name) && (name === 'username' ? value.trim() : value)) {
+      setMissingFields((fields) => fields.filter((field) => field !== name))
+    }
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (submitting.current) return
-    const values = Object.fromEntries(new FormData(event.currentTarget))
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
+    const missing = []
+    if (!values.username.trim()) missing.push('username')
+    if (!values.password) missing.push('password')
+    setMissingFields(missing)
+    setError('')
+    setInvalidCredentials(false)
+    if (missing.length) {
+      form.elements.namedItem(missing[0]).focus()
+      return
+    }
     submitting.current = true
     setBusy(true)
-    setError('')
     try {
       setUser(await accountApi.login({ ...values, remember }))
       navigate('/customer', { replace: true })
-    } catch (failure) { setError(failure.message) }
+    } catch (failure) {
+      if (failure.status === 401) setInvalidCredentials(true)
+      else setError(failure.message)
+    }
     finally { submitting.current = false; setBusy(false) }
   }
 
@@ -74,9 +99,9 @@ export default function Login() {
           </span>
           <span className="login__brand-name">{t('login.title')}</span>
         </span>
-        <a className="login__help" href="#">
+        {/* <a className="login__help" href="#">
           {t('login.help')}
-        </a>
+        </a> */}
       </header>
 
       <main className="login__main">
@@ -97,44 +122,60 @@ export default function Login() {
             ))}
           </p>
 
-          <form className="login__form" onSubmit={handleSubmit}>
+          <form className="login__form" noValidate onSubmit={handleSubmit}>
             {error && <p role="alert">{error}</p>}
-            <label className="login__field">
-              <span className="visually-hidden">{t('login.username')}</span>
-              <UserIcon className="login__field-icon" />
-              <input
-                type="text"
-                name="username"
-                required
-                maxLength={80}
-                disabled={busy}
-                autoComplete="username"
-                placeholder={t('login.username')}
-              />
-            </label>
+            <div>
+              <label className="login__field">
+                <span className="visually-hidden">{t('login.username')}</span>
+                <UserIcon className="login__field-icon" />
+                <input
+                  type="text"
+                  name="username"
+                  required
+                  aria-invalid={missingFields.includes('username')}
+                  aria-describedby={missingFields.includes('username') ? 'login-username-error' : undefined}
+                  onChange={handleFieldChange}
+                  maxLength={80}
+                  disabled={busy}
+                  autoComplete="username"
+                  placeholder={t('login.username')}
+                />
+              </label>
+              {missingFields.includes('username') && (
+                <p id="login-username-error" className="login__field-error" role="alert">{t('login.usernameRequired')}</p>
+              )}
+            </div>
 
-            <label className="login__field">
-              <span className="visually-hidden">{t('login.password')}</span>
-              <LockIcon className="login__field-icon" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                name="password"
-                required
-                maxLength={128}
-                disabled={busy}
-                autoComplete="current-password"
-                placeholder={t('login.password')}
-              />
-              <button
-                type="button"
-                className="login__eye"
-                aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword((v) => !v)}
-              >
-                {showPassword ? <EyeIcon /> : <EyeOffIcon />}
-              </button>
-            </label>
+            <div>
+              <label className="login__field">
+                <span className="visually-hidden">{t('login.password')}</span>
+                <LockIcon className="login__field-icon" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  required
+                  aria-invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? 'login-password-error' : undefined}
+                  onChange={handleFieldChange}
+                  maxLength={128}
+                  disabled={busy}
+                  autoComplete="current-password"
+                  placeholder={t('login.password')}
+                />
+                <button
+                  type="button"
+                  className="login__eye"
+                  aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeIcon /> : <EyeOffIcon />}
+                </button>
+              </label>
+              {passwordError && (
+                <p id="login-password-error" className="login__field-error" role="alert">{t(passwordError)}</p>
+              )}
+            </div>
 
             <div className="login__row">
               <label className="login__check">
@@ -149,9 +190,9 @@ export default function Login() {
                 {t('login.remember')}
               </label>
 
-              <a className="login__forgot" href="#">
+              {/* <a className="login__forgot" href="#">
                 {t('login.forgot')}
-              </a>
+              </a> */}
             </div>
 
             <button type="submit" className="login__submit" disabled={busy}>
@@ -168,11 +209,11 @@ export default function Login() {
         <span>
           © {YEAR} {t('login.copyright')}
         </span>
-        <nav className="login__links">
+        {/* <nav className="login__links">
           <a href="#">{t('login.privacy')}</a>
           <a href="#">{t('login.terms')}</a>
           <a href="#">{t('login.contact')}</a>
-        </nav>
+        </nav> */}
       </footer>
     </div>
   )

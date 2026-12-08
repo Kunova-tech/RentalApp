@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { validateProcess } from '../src/validators/processValidator.js'
 import { initializeProcessSchema } from '../src/database/processSchema.js'
 import { createProcessRepository } from '../src/repositories/processRepository.js'
@@ -58,8 +59,17 @@ test('return confirmation rejects missing, disabled, future rentals and invalid 
   assert.equal((await request(`/${id}`)).body.data.returnedAt, null)
 })
 
+test('return confirmation requires a saved rental agreement and ignores forged client approval', async () => {
+  const { request } = fixture({ hasRentalAgreement: false })
+  const before = (await request(`/${id}`)).body.data
+  const rejected = await request(`/${id}/return`, 'PATCH', { hasRentalAgreement: true })
+  assert.equal(rejected.status, 409)
+  assert.match(rejected.body.error, /saved rental agreement/)
+  assert.deepEqual((await request(`/${id}`)).body.data, before)
+})
+
 test('return confirmation migration defaults old records to unreturned and is a no-op on restart', async () => {
-  const columns = ['updated_at', 'status', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['updated_at', 'status', 'end_date', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id']
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
@@ -92,7 +102,7 @@ test('open-ended rentals reserve all dates from their start', () => {
 
 test('return date migration allows NULL once and preserves existing rows', async () => {
   for (const field of ['end_date', 'return_date']) {
-    const columns = ['updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field, Null: 'YES' }))
+    const columns = ['updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id'].map((Field) => ({ Field, Null: 'YES' }))
     const dateColumn = { Field: field, Null: 'NO' }
     columns.push(dateColumn)
     const alterations = []
@@ -179,7 +189,7 @@ test('rental and return times are independently optional and cleared times persi
       async execute(sql, params) {
         queries.push({ sql, params })
         if (sql.includes('FROM processes p JOIN machines')) return [[{ id: 1, process_id: id }]]
-        return [sql.startsWith('SELECT id FROM machines') ? [{ id: 1 }] : []]
+        return [sql.startsWith('SELECT id, availability_override FROM machines') ? [{ id: 1 }] : []]
       },
     }
     await createProcessRepository({ getConnection: async () => connection }).save(id, values)
@@ -187,7 +197,7 @@ test('rental and return times are independently optional and cleared times persi
       [times.rentalTime || null, times.returnTime || null, id])
   }
 })
-function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [], endDate = input.endDate, futureRental = false } = {}) {
+function fixture({ missingMachine = false, missingProcess = false, missingCustomer = false, customerStatus = 'enable', deletedCustomer = false, existingCustomer = false, bookings = [], endDate = input.endDate, futureRental = false, hasRentalAgreement = true } = {}) {
   let row = { id: 1, process_id: id, rental_date: input.rentalDate, end_date: input.endDate, process_created_at: '2026-11-19T09:00:00.000Z', tes_no: 'TES0001', unit_no: 'UNIT001' }
   if (existingCustomer) row = { ...row, customer_id: customerId, customer_name: 'Chan', customer_company: 'Rental Co', price: '150.50' }
   if (futureRental) row.rental_date = '9999-12-31'
@@ -221,7 +231,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         assert.equal(params.length, 2)
         return [bookings]
       }
-      if (sql.startsWith('SELECT id FROM machines')) {
+      if (sql.startsWith('SELECT id, availability_override FROM machines')) {
         assert.deepEqual(params, [1])
         assert.match(sql, /deleted_at IS NULL FOR UPDATE/)
         return [missingMachine ? [] : [{ id: 1 }]]
@@ -232,6 +242,10 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         return [missingCustomer ? [] : [{ id: customerId, status: customerStatus, deleted_at: deletedCustomer ? new Date() : null }]]
       }
       if (sql.startsWith('UPDATE processes SET updated_at')) { row = { ...row, process_updated_at: '2026-11-24T03:00:00.000Z' }; return [{ affectedRows: 1 }] }
+      if (sql.startsWith('UPDATE processes SET process_label')) {
+        row = { ...row, process_label: params[0] }
+        return [{ affectedRows: 1 }]
+      }
       if (sql.startsWith('UPDATE processes SET price')) {
         row = { ...row, price: params[0] }
         return [{ affectedRows: 1 }]
@@ -261,8 +275,9 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
         assert.match(sql, /COALESCE\(returned_at, CURRENT_TIMESTAMP\(3\)\)/)
         assert.match(sql, /status = 'enable'/)
         assert.match(sql, /rental_date <= DATE\(DATE_ADD\(UTC_TIMESTAMP\(\), INTERVAL 8 HOUR\)\)/)
-        assert.deepEqual(params, [id])
-        if (missingProcess || !row || row.process_status === 'disable' || futureRental) return [{ affectedRows: 0 }]
+        assert.deepEqual(params, [id, JSON.stringify([{ process: { id } }])])
+        assert.match(sql, /EXISTS \(SELECT 1 FROM agreements a WHERE a.kind = 'rental'/)
+        if (!hasRentalAgreement || missingProcess || !row || row.process_status === 'disable' || futureRental) return [{ affectedRows: 0 }]
         row = { ...row, end_date: row.returned_at ? row.end_date : '2026-11-23', returned_at: row.returned_at ?? new Date('2026-11-23T09:00:00Z') }
         return [{ affectedRows: 1 }]
       }
@@ -287,7 +302,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
       return [missingProcess || !row ? [] : [row]]
     },
   }
-  const app = createApp(db, { authenticate: async () => ({ role: 'employee' }) })
+  const app = createApp(db, { authenticate: async () => ({ role: 'employee', permissions: DEFAULT_PERMISSIONS }) })
   const request = (path = '', method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
     Object.assign(req, { url: `/api/processes${path}`, method, headers: body === undefined ? {} : { 'content-type': 'application/json' } })
@@ -330,7 +345,7 @@ test('process editing preserves the UUID and creation time', async () => {
 })
 
 test('process updated_at migration runs once and leaves historical timestamps unknown', async () => {
-  const columns = ['status', 'returned_at', 'end_date', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['status', 'returned_at', 'end_date', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id']
   const alterations = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
@@ -363,7 +378,7 @@ test('invalid process requests stop before SQL and the schema enforces machine r
   assert.deepEqual(events, [])
   let schema
   await initializeProcessSchema({ execute: async (sql) => {
-    if (sql.startsWith('SHOW COLUMNS')) return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+    if (sql.startsWith('SHOW COLUMNS')) return [['updated_at', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id'].map((Field) => ({ Field }))]
     schema = sql
     return [[]]
   } })
@@ -376,7 +391,7 @@ test('process status persists independently of the linked machine and can be re-
   const disabled = await request(`/${id}/status`, 'PATCH', { status: 'disable' })
   assert.equal(disabled.status, 200)
   assert.equal(disabled.body.data.status, 'disable')
-  assert.equal(disabled.body.data.machine.status, 'enable')
+  assert.equal(disabled.body.data.machine.status, undefined)
   assert.equal((await request()).body.data[0].status, 'disable')
   assert.equal((await request(`/${id}`)).body.data.status, 'disable')
   assert.equal((await request(`/${id}/status`, 'PATCH', { status: 'enable' })).body.data.status, 'enable')
@@ -389,7 +404,7 @@ test('process status persists independently of the linked machine and can be re-
 })
 
 test('process status migration adds the default once without modifying rental records', async () => {
-  const columns = ['updated_at', 'id', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id']
+  const columns = ['updated_at', 'id', 'end_date', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id']
   const queries = []
   const db = { async execute(sql) {
     queries.push(sql)
@@ -434,14 +449,14 @@ test('process price and customer save, list, edit and clear without altering the
 
 test('process prices reject negative, excessive and malformed values and customer IDs', async () => {
   const { request, events } = fixture()
-  for (const price of [-1, '1.234', '10000000000', '1e3', 'NaN', {}, true, '1,000.00']) {
+  for (const price of [-1, '1.234', '1000000000000', '1e3', 'NaN', {}, true, '1,000.00']) {
     const result = await request('', 'POST', { ...input, price })
     assert.equal(result.status, 400)
     assert.equal(result.body.fields.price, 'process.error.price')
   }
   assert.equal((await request('', 'POST', { ...input, customerId: 'invalid' })).status, 400)
   assert.deepEqual(events, [])
-  assert.equal(validateProcess({ ...input, price: '9999999999.99' }).price, '9999999999.99')
+  assert.equal(validateProcess({ ...input, price: '999999999999.99' }).price, '999999999999.99')
   assert.equal(validateProcess({ ...input, price: null, customerId: null }).price, null)
 })
 
@@ -458,7 +473,7 @@ test('unavailable customers roll back new associations and historical customers 
   assert.equal((await request(`/${id}`, 'PUT', { ...input, customerId, price: '200' })).status, 200)
 })
 
-test('price and customer migration preserves legacy records and becomes a no-op on restart', async () => {
+test('pricing and customer migration preserves legacy records and becomes a no-op on restart', async () => {
   const columns = ['updated_at', 'id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time']
   const alterations = []
   const db = { async execute(sql) {
@@ -471,9 +486,29 @@ test('price and customer migration preserves legacy records and becomes a no-op 
   } }
   await initializeProcessSchema(db)
   await initializeProcessSchema(db)
-  assert.equal(alterations.length, 2)
+  assert.equal(alterations.length, 4)
   assert.match(alterations[0], /customer_id CHAR\(36\) NULL.*REFERENCES customers\(id\) ON DELETE RESTRICT/)
-  assert.match(alterations[1], /price DECIMAL\(12,2\) NULL/)
+  assert.match(alterations[1], /price DECIMAL\(14,2\) NULL/)
+  assert.match(alterations[2], /rate DECIMAL\(14,2\) NULL/)
+  assert.match(alterations[3], /rate_unit VARCHAR\(6\) NULL/)
+})
+
+test('process startup widens the original price column once', async () => {
+  const columns = ['updated_at', 'id', 'status', 'end_date', 'returned_at', 'rental_time', 'return_time', 'customer_id', 'rate', 'rate_unit']
+    .map((Field) => ({ Field }))
+  const price = { Field: 'price', Type: 'decimal(12,2)' }
+  const alterations = []
+  const db = { async execute(sql) {
+    if (sql.startsWith('SHOW COLUMNS')) return [[...columns, price]]
+    if (sql.startsWith('ALTER TABLE')) {
+      alterations.push(sql)
+      price.Type = 'decimal(14,2)'
+    }
+    return [[]]
+  } }
+  await initializeProcessSchema(db)
+  await initializeProcessSchema(db)
+  assert.deepEqual(alterations, ['ALTER TABLE processes MODIFY COLUMN price DECIMAL(14,2) NULL'])
 })
 
 test('process startup migrates legacy return dates and leaves current tables unchanged', async () => {
@@ -484,7 +519,7 @@ test('process startup migrates legacy return dates and leaves current tables unc
   ]) {
     const alterations = []
     await initializeProcessSchema({ execute: async (sql) => {
-      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'customer_id'].map((Field) => ({ Field }))]
+      if (sql.startsWith('SHOW COLUMNS')) return [[...columns, 'updated_at', 'status', 'returned_at', 'rental_time', 'return_time', 'price', 'rate', 'rate_unit', 'customer_id'].map((Field) => ({ Field }))]
       if (sql.startsWith('ALTER TABLE')) alterations.push(sql)
       return [[]]
     } })

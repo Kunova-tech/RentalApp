@@ -32,6 +32,57 @@
   flex: 1;
 }
 
+.agr-preview-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 24px 0;
+}
+
+.agr-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #d5e0f2;
+  border-radius: 12px;
+  background: #edf3fc;
+}
+
+.agr-zoom button {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.agr-zoom .agr-zoom__step {
+  width: 32px;
+  color: #245ca8;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.agr-zoom .agr-zoom__level {
+  min-width: 56px;
+  padding-inline: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px #243d6b1a;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.agr-zoom button:hover:enabled { background: #dceaff; }
+.agr-zoom button:active:enabled { background: #cddfff; }
+.agr-zoom button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.agr-zoom button:disabled { opacity: 0.4; cursor: default; }
+
 .agr-toolbar__hint {
   order: 5;
   flex-basis: 100%;
@@ -90,8 +141,13 @@
     box-shadow 0.15s;
 }
 
-.agr-tabs__tab:hover {
+.agr-tabs__tab:not(:disabled):hover {
   color: var(--primary);
+}
+
+.agr-tabs__tab:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .agr-tabs__tab[aria-selected='true'] {
@@ -112,6 +168,32 @@
   min-height: 0;
   overflow: auto;
   padding: 24px;
+}
+
+.agr-preview__content {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+@media screen {
+  .agr-preview {
+    position: relative;
+    width: calc(210mm * var(--agr-zoom));
+    height: calc(var(--agr-preview-height) * var(--agr-zoom));
+    margin-inline: auto;
+    overflow: clip;
+    overflow-clip-margin: 12px;
+  }
+
+  .agr-preview__content {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 210mm;
+    transform: scale(var(--agr-zoom));
+    transform-origin: top left;
+  }
 }
 
 /* ---------- Paper ---------- */
@@ -512,7 +594,7 @@
 }
 
 .agr-group--card .agr-input {
-  height: 24px;
+  height: 12px;
 }
 
 /* ---------- Items ---------- */
@@ -561,7 +643,7 @@
 }
 
 .agr-items__frp {
-  width: 108px;
+  width: 148px;
 }
 
 .agr-items__rate {
@@ -904,6 +986,7 @@
 
 /* Viewing a saved agreement shows document values without editing helpers. */
 .agr-paper--readonly .agr-input,
+.agr-paper--readonly .agr-sign__input,
 .agr-paper--readonly .agr-desc,
 .agr-paper--readonly :is(input, textarea, select, button, .agr-unit, .agr-unit__miss, .agr-items__add) {
   display: none;
@@ -1175,6 +1258,42 @@
   background: var(--soft, #f2f6ff);
 }
 
+.agr-add.agr-add-equipment {
+  display: flex;
+  width: fit-content;
+  height: 29px;
+  margin: 7px auto 0;
+  padding: 0 10px;
+  border: 1px solid #e8d3cd;
+  border-radius: 7px;
+  background: #f8f2f0;
+  color: #833126;
+  font-size: 12px;
+}
+
+.agr-add.agr-add-equipment:hover:not(:disabled) {
+  background: #f1e3df;
+  border-color: #d8b3a9;
+}
+
+.agr-add.agr-add-equipment:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.agr-paper .agr-add-equipment-hint {
+  margin: 5px 0 0;
+  color: var(--mute);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media print {
+  .agr-add.agr-add-equipment {
+    display: none;
+  }
+}
+
 .agr-add-form {
   display: flex;
   flex-wrap: wrap;
@@ -1237,6 +1356,10 @@
     padding: 14px;
   }
 
+  .agr-preview-tools {
+    padding-inline: 14px;
+  }
+
   .agr-toolbar .btn__label {
     position: absolute;
     width: 1px;
@@ -1270,8 +1393,10 @@
   .app__scrim,
   .app__topbar,
   .agr-toolbar,
+  .agr-preview-tools,
   .agr-batch-picker,
   .agr-card[hidden],
+  .agr-card--print-locked,
   .toast {
     display: none !important;
   }
@@ -1280,7 +1405,7 @@
   .app,
   .app__main,
   .app__content,
-  .agr-card:not([hidden]),
+  .agr-card:not([hidden]):not(.agr-card--print-locked),
   .agr-scroll {
     display: block !important;
     position: static !important;
@@ -1695,7 +1820,6 @@
 
 .agr-paper:not(.agr-paper--customizing) .agr-input,
 .agr-paper:not(.agr-paper--customizing) .agr-sign__input {
-  height: auto;
   min-height: 1.4em;
   padding: 0 1.5mm;
   font-size: inherit;
@@ -1779,6 +1903,61 @@
   flex: 1;
   flex-direction: column;
   overflow: visible;
+}
+
+.agr-hirer-company {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+
+.agr-hirer-company__edit {
+  flex: none;
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border-radius: 5px;
+  color: #795248;
+}
+
+.agr-equipment-empty-picker {
+  width: 100%;
+  max-width: 120px;
+  min-height: 19px;
+}
+
+.agr-equipment-row-picker {
+  width: min(100%, 120px);
+}
+
+.agr-unit--removable {
+  position: relative;
+  padding-right: 20px;
+}
+
+.agr-remove-machine {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  transform: translateY(-50%);
+}
+
+.agr-process-dates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.agr-process-dates > div {
+  display: grid;
+  gap: 4px;
 }
 
 .agr-paged-layout .agr-sheet > .agr-head + .agr-items-wrap {

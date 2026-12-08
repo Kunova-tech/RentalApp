@@ -6,12 +6,15 @@ import { AlertIcon, PencilIcon, UserPlusIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { accountApi } from '../../api/accountApi'
 import { employeeErrors } from '../../utils/employees'
+import { DEFAULT_ROLE_ID } from '../../utils/permissions'
 import '../../styles/Form.css'
 
-export default function AddEmployeePanel({ employee, onClose, onSaved }) {
+export default function AddEmployeePanel({ employee, roles, onClose, onSaved }) {
   const { t } = useLanguage()
   const [values, setValues] = useState({ name: employee?.name ?? '', username: employee?.username ?? '', password: '', confirm: '', currentPassword: '' })
   const superAdmin = employee?.role === 'super_admin'
+  const initialRole = employee?.roleId ?? DEFAULT_ROLE_ID
+  const [roleId, setRoleId] = useState(initialRole)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [fields, setFields] = useState({})
@@ -24,7 +27,7 @@ export default function AddEmployeePanel({ employee, onClose, onSaved }) {
   }, [summaryRequest])
   const [discard, setDiscard] = useState(false)
   const saving = useRef(false)
-  const dirty = values.name !== (employee?.name ?? '') || values.username !== (employee?.username ?? '') || values.password !== '' || values.confirm !== '' || values.currentPassword !== ''
+  const dirty = values.name !== (employee?.name ?? '') || values.username !== (employee?.username ?? '') || values.password !== '' || values.confirm !== '' || values.currentPassword !== '' || roleId !== initialRole
   const close = () => { if (!saving.current) { if (dirty) setDiscard(true); else onClose() } }
   const validate = (next) => employeeErrors(next, { editing: Boolean(employee), superAdmin })
   const change = (name) => (event) => {
@@ -51,7 +54,11 @@ export default function AddEmployeePanel({ employee, onClose, onSaved }) {
     saving.current = true
     setBusy(true)
     setError('')
-    try { const saved = employee ? await accountApi.update(employee.id, values) : await accountApi.create(values); onSaved(saved, { passwordChanged: Boolean(values.password) }) }
+    try {
+      const payload = !superAdmin && (!employee || roleId !== initialRole) ? { ...values, roleId } : values
+      const saved = employee ? await accountApi.update(employee.id, payload) : await accountApi.create(payload)
+      onSaved(saved, { passwordChanged: Boolean(values.password) })
+    }
     catch (failure) { setError(failure.message); setSummaryRequest((request) => request + 1) }
     finally { saving.current = false; setBusy(false) }
   }
@@ -77,6 +84,12 @@ export default function AddEmployeePanel({ employee, onClose, onSaved }) {
       <section className="form-section form-grid">
         <FormField id="employee-name" label={t('employee.name')} required maxLength={120} autoComplete="name" {...field('name')} />
         <FormField id="employee-username" label={t('login.username')} required minLength={3} maxLength={80} autoComplete="off" readOnly={superAdmin} {...field('username')} />
+        {!superAdmin && <FormField id="employee-role" label={t('employee.role')} required value={roleId} disabled={busy}
+          onChange={(event) => setRoleId(event.target.value)}>
+          {roles.map((role) => <option key={role.id} value={role.id}>
+            {role.id === DEFAULT_ROLE_ID ? t('employee.employee') : role.name}
+          </option>)}
+        </FormField>}
         {superAdmin && <FormField id="employee-currentPassword" label={t('employee.currentPassword')} type="password" required={Boolean(values.password)} maxLength={128} autoComplete="current-password" {...field('currentPassword')} />}
         <FormField id="employee-password" label={t('login.password')} hint={t(employee ? 'employee.keepPassword' : 'employee.passwordHint')} optional={Boolean(employee)} required={!employee} type="password" minLength={10} maxLength={128} autoComplete="new-password" {...field('password')} />
         <FormField id="employee-confirm" label={t('employee.confirmPassword')} required={!employee || Boolean(values.password)} type="password" maxLength={128} autoComplete="new-password" {...field('confirm')} />

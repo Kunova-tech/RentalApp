@@ -60,8 +60,8 @@ test('agreement mapping uses real machines, full customer details, manual totals
   assert.equal(draft.values.customer, 'Real company')
   assert.equal(draft.values.hirerRegNo, 'SSM-1')
   assert.equal(draft.values.address, 'Real address')
-  assert.equal(draft.values.pic, 'Real PIC')
-  assert.equal(draft.values.telNo, '0123456789')
+  assert.equal(draft.values.pic, '')
+  assert.equal(draft.values.telNo, '')
   assert.equal(draft.values.hireTo, '')
   assert.equal(draft.values.no, '')
   assert.equal(draft.values.deposit, undefined)
@@ -92,8 +92,8 @@ test('same customer machines share one agreement, with mixed period headers left
 
 test('return drafts inherit saved rental values and selected items without changing the rental', () => {
   const snapshot = {
-    values: { no: '00001', date: '2026-11-20', pic: 'Saved PIC', telNo: '0123456789', remarks: 'Saved remarks', hireFrom: '2026-11-01' },
-    items: [{ id: 'old-item', unit: 'UNIT-1', title: 'Saved description', rate: '250', qty: '2', per: 'month', process },
+    values: { no: '00001', date: '2026-11-20', pic: 'Saved PIC', telNo: '0123456789', remarks: 'Saved remarks', hireFrom: '2026-11-01', hireTo: '2026-12-01' },
+    items: [{ id: 'old-item', unit: 'UNIT-1', title: 'Saved description', rate: '250', qty: '2', per: 'month', process: { ...process, price: 516.13 } },
       { id: 'other', unit: 'UNIT-2', process: { ...process, id: 'other' } }],
     machines: [{ ...machine, model: 'Saved model' }],
   }
@@ -103,11 +103,14 @@ test('return drafts inherit saved rental values and selected items without chang
   assert.equal(draft.values.pic, 'Saved PIC')
   assert.equal(draft.values.telNo, '0123456789')
   assert.equal(draft.values.remarks, 'Saved remarks')
-  assert.equal(draft.values.hireFrom, '2026-11-01')
+  assert.equal(draft.values.hireFrom, '')
+  assert.equal(draft.values.hireTo, '')
   assert.equal(draft.values.no, '')
-  assert.equal(draft.values.date, '2026-11-26')
+  assert.equal(draft.values.date, '')
   assert.equal(draft.items.length, 1)
   assert.equal(draft.items[0].rate, '250')
+  assert.equal(draft.items[0].per, 'month')
+  assert.equal(draft.items[0].rentalAmount, 516.13)
   assert.equal(draft.items[0].title, 'Saved description')
   assert.equal(draft.machines[0].model, 'Saved model')
   draft.items[0].rate = '100'
@@ -124,11 +127,11 @@ test('return drafts inherit saved rental values and selected items without chang
   assert.equal(combined.values.remarks, '')
 })
 
-test('agreements reject different customer accounts even with matching names', () => {
-  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: 'c2' }]), /same customer\/company/)
-  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: null }]), /same customer\/company/)
+test('agreements reject different company accounts even with matching names', () => {
+  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: 'c2' }]), /same company/)
+  assert.throws(() => processAgreementDrafts([process, { ...process, id: 'p2', customerId: null }]), /same company/)
   assert.throws(() => processAgreementDrafts([
     { ...process, customerId: null }, { ...process, id: 'p2', customerId: null },
-  ]), /same customer\/company/)
+  ]), /same company/)
   assert.equal(processAgreementDrafts([{ ...process, customerId: null, customer: null }]).length, 1)
 })

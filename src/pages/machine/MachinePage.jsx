@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import DataTable from '../../components/DataTable'
+import Dropdown from '../../components/Dropdown'
 import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import TableCard from '../../components/TableCard'
-import useActionColumn from '../../hooks/useActionColumn'
+import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
-import StatusToggle from '../../components/StatusToggle'
-import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/icons'
+import { BuildingIcon, EyeIcon, MachineIcon, PencilIcon, TagIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
+import { formatMachinePurchaseDate } from '../../utils/machines'
+import { malaysiaDate } from '../../utils/processAgreements'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
@@ -19,11 +23,25 @@ import MachineDetailsPanel from './MachineDetailsPanel'
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model', 'engineNo', 'serialNo']
 const FILTER_KEYS = ['condition', 'supplier']
 const CONDITIONS = ['new', 'used']
+const AVAILABILITY_STATES = ['in_stock', 'rented_out', 'checking', 'scrap']
+
+function matchesAvailability(machine, filter) {
+  const availability = machine.availability || 'in_stock'
+  if (filter === 'all') return true
+  if (filter === 'default') return availability !== 'scrap'
+  return availability === filter
+}
 
 
 export default function MachinePage() {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canCreate = canAccess(user, 'machine', 'create')
+  const canEdit = canAccess(user, 'machine', 'edit')
+  const canDelete = canAccess(user, 'machine', 'delete')
+  const today = malaysiaDate()
   const [machines, setMachines] = useState([])
+  const [availabilityFilter, setAvailabilityFilter] = useState('default')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [reload, setReload] = useState(0)
@@ -67,12 +85,16 @@ export default function MachinePage() {
     return () => clearTimeout(timer)
   }, [newId])
 
-  // Every machine with its type name in the current language (for search and sort)
-  const withLabels = useCallback((list) => list.map((m) => ({ ...m, typeLabel: machineTypeLabel(m.type, t) })), [t])
+  // Use the same English type names for display, search, and sorting.
+  const withLabels = useCallback((list) => list.map((m) => ({
+    ...m,
+    typeLabel: machineTypeLabel(m.type),
+  })), [])
   const all = useMemo(() => withLabels(machines), [machines, withLabels])
+  const visibleMachines = useMemo(() => all.filter((machine) => matchesAvailability(machine, availabilityFilter)), [all, availabilityFilter])
 
   const table = useTableState({
-    rows: all,
+    rows: visibleMachines,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
     initialSort: { key: 'unitNo', dir: 1 },
@@ -84,7 +106,9 @@ export default function MachinePage() {
     const next = [...machines, machine]
     setMachines((list) => [...list, machine])
     setUndo(null)
-    table.showRow(machine.id, withLabels(next))
+    const nextFilter = matchesAvailability(machine, availabilityFilter) ? availabilityFilter : 'default'
+    setAvailabilityFilter(nextFilter)
+    table.showRow(machine.id, withLabels(next.filter((row) => matchesAvailability(row, nextFilter))))
     setNewId(machine.id)
     setAdding(false)
     setToast(t('addMachine.saved', { unit: machine.unitNo }))
@@ -98,24 +122,6 @@ export default function MachinePage() {
     setToast(t('editMachine.saved', { unit: updated.unitNo }))
   }
   const viewed = viewing && all.find((m) => m.id === viewing.id)
-
-  const changeStatus = async (row, status) => {
-    if (mutation.current) return
-    mutation.current = true
-    setBusyId(row.id)
-    try {
-      const updated = await machineApi.status(row.id, status)
-      setMachines((list) => list.map((item) => item.id === row.id ? updated : item))
-      if (status === 'disable' && viewing?.id === row.id) setViewing(null)
-      setUndo(null)
-      setToast(t('status.saved'))
-    } catch {
-      setToast(t('status.error'))
-    } finally {
-      mutation.current = false
-      setBusyId('')
-    }
-  }
 
   const deleteMachine = async () => {
     if (!deleting || mutation.current) return
@@ -162,18 +168,26 @@ export default function MachinePage() {
     { key: 'brand', label: t('machine.col.brand'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.brand} /> },
     { key: 'model', label: t('machine.col.model'), sortable: true, priority: 'p3', render: (m) => <Clip text={m.model} /> },
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
+    { key: 'purchaseDate', label: t('machineField.purchaseDate'), sortable: true, priority: 'p2',
+      render: (m) => <Clip text={formatMachinePurchaseDate(m.purchaseDate, today, lang)} /> },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
-      const tone = { in_stock: 'green', rented_out: 'blue', pending: 'grey', broken: 'orange' }[availability] || 'grey'
+      const tone = { in_stock: 'green', rented_out: 'blue', checking: 'orange', scrap: 'red' }[availability] || 'grey'
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
-    { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
-      disabled={Boolean(busyId)} onChange={(status) => changeStatus(m, status)} /> },
-    useActionColumn((m) => m.unitNo, {
-      view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
-      edit: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) },
-      remove: (m) => { if (!mutation.current) setDeleting(m) },
-    }, { byStatus: true }),
+    { key: 'action', label: t('table.action'), className: 'action-col', render: (m) => (
+      <RowActions label={m.unitNo} actions={[
+        { label: t('row.view'), icon: EyeIcon, onClick: () => {
+          if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() })
+        } },
+        canEdit && { label: t('row.edit'), icon: PencilIcon, onClick: () => {
+          if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() })
+        } },
+        canDelete && { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => {
+          if (!mutation.current) setDeleting(m)
+        } },
+      ].filter(Boolean)} />
+    ) },
   ]
 
   return (
@@ -188,6 +202,21 @@ export default function MachinePage() {
         search={{ placeholder: t('machine.search'), label: t('machine.searchLabel') }}
         filters={
           <>
+            <Dropdown
+              filterIcon={MachineIcon}
+              aria-label={t('machine.availability')}
+              value={availabilityFilter}
+              onChange={(event) => {
+                setAvailabilityFilter(event.target.value)
+                table.setPage(1)
+              }}
+            >
+              <option value="default">{t('machine.filter.default')}</option>
+              <option value="all">{t('machine.filter.all')}</option>
+              {AVAILABILITY_STATES.map((state) => (
+                <option key={state} value={state}>{t(`machine.availability.${state}`)}</option>
+              ))}
+            </Dropdown>
             <FilterPill
               icon={TagIcon}
               label={t('machine.col.condition')}
@@ -196,14 +225,16 @@ export default function MachinePage() {
             <FilterPill
               icon={BuildingIcon}
               label={t('machine.col.supplier')}
-              {...table.filter('supplier', [...new Set(machines.map((m) => m.supplier))].sort())}
+              {...table.filter('supplier', [...new Set(all.map((m) => m.supplier))].sort())}
             />
           </>
         }
         count={(n) => (n === 1 ? t('machine.countOne') : t('machine.count', { count: n }))}
-        addLabel={t('machine.add')}
+        addLabel={canCreate ? t('machine.add') : undefined}
         onAdd={() => setAdding(true)}
-        empty={{ icon: MachineIcon, title: t('machine.empty.title'), text: t('machine.empty.text') }}
+        empty={all.length > 0
+          ? { icon: MachineIcon, title: t('machine.filterEmpty.title'), text: t('machine.filter.noAvailability') }
+          : { icon: MachineIcon, title: t('machine.empty.title'), text: t('machine.empty.text') }}
         filterEmpty={{ title: t('machine.filterEmpty.title'), text: t('machine.filterEmpty.text') }}
       >
         <DataTable
@@ -217,21 +248,21 @@ export default function MachinePage() {
       </TableCard>
 
       {/* Outside the card: its blur effect would otherwise pin these to the card */}
-      <AddMachinePanel open={adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
+      <AddMachinePanel open={canCreate && adding} machines={machines} onClose={() => setAdding(false)} onSaved={addMachine} />
       {viewed && <MachineDetailsPanel
-        key={`${viewing.id}-${viewing.opened}`}
-        machine={viewed} machines={machines} startEditing={viewing.editing}
-        onClose={() => setViewing(null)} onSave={(values) => updateMachine(viewing.id, values)}
+        key={`${viewing.id}-${viewing.opened}-${canEdit}`}
+        machine={viewed} machines={machines} startEditing={canEdit && viewing.editing}
+        onClose={() => setViewing(null)} onSave={canEdit ? (values) => updateMachine(viewing.id, values) : undefined}
       />}
       <ConfirmDialog
-        open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+        open={canDelete && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
         title={t('deleteMachine.title')} text={t('deleteMachine.text')}
         keepLabel={t('form.cancel')} confirmLabel={busyId ? t('machine.deleting') : t('deleteMachine.confirm')}
         busy={Boolean(busyId)} onKeep={() => setDeleting(null)} onConfirm={deleteMachine}
       >
         {deleting && <div><strong>{deleting.unitNo}</strong><div className="sub">{deleting.tesNo} · {deleting.brand} {deleting.model}</div></div>}
       </ConfirmDialog>
-      <Toast message={toast} onDone={hideToast} action={undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
+      <Toast message={toast} onDone={hideToast} action={canDelete && undo ? { label: t('toast.undo'), onClick: undoDelete } : undefined} />
     </>
   )
 }

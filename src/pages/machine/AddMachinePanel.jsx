@@ -1,35 +1,45 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
+import RentalDateField from '../../components/RentalDateField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
-import { AlertIcon, MachineIcon, PlusIcon } from '../../components/icons'
+import Toast from '../../components/Toast'
+import { AlertIcon, MachineIcon, PlusIcon, TagIcon } from '../../components/icons'
+import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineOptionApi } from '../../api/machineOptionApi'
-import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber } from '../../utils/machines'
+import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, MACHINE_NUMBER_PREFIX, MACHINE_PREFIX_LIMIT, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber, nextMachineNumber } from '../../utils/machines'
 import { readCustomTypes } from '../../utils/customMachineTypes'
 import { machineOptionNames, machineTypeLabel } from '../../utils/machineOptions'
+import { canAccess } from '../../utils/permissions'
 import AddMachineOption from './AddMachineOption'
 import '../../styles/Form.css'
 
 const EMPTY = machineValues()
-const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'condition', 'cost']
-
-// Next TES No after the highest one in use, e.g. TES0014 → TES0015
-function nextTesNo(machines) {
-  const max = Math.max(0, ...machines.map((m) => Number(m.tesNo.replace(/\D/g, '')) || 0))
-  return `TES${String(max + 1).padStart(4, '0')}`
-}
+const FIELD_ORDER = ['tesNo', 'unitNo', 'type', 'brand', 'model', 'frpValue', 'engineNo', 'serialNo', 'supplier', 'purchaseDate', 'condition', 'cost']
 
 // "Add Machine" form in a right-side panel (same behaviour as Add Customer).
 // A field is checked when you leave it and everything when you press Save.
-// TES No and Unit No must not already belong to another machine.
+// No and Unit No must not already belong to another machine.
 export default function AddMachinePanel({ open, machines, machine, onClose, onSaved }) {
   const { t } = useLanguage()
-  const [values, setValues] = useState(() => machineValues(machine))
-  const initialBroken = machine?.broken ?? machine?.availability === 'broken'
-  const [broken, setBroken] = useState(initialBroken)
+  const { user } = useAuth()
+  const canAddOption = canAccess(user, 'machine', 'create')
+  const canDeleteOption = canAccess(user, 'machine', 'delete')
+  const [inputValues, setValues] = useState(() => machineValues(machine))
+  const [prefixInput, setPrefixInput] = useState(null)
+  const [savedPrefix, setSavedPrefix] = useState(null)
+  const [prefixError, setPrefixError] = useState(false)
+  const [prefixToast, setPrefixToast] = useState('')
+  const hidePrefixToast = useCallback(() => setPrefixToast(''), [])
+  const [savingPrefix, setSavingPrefix] = useState(false)
+  const [autoNumber, setAutoNumber] = useState(false)
+  const prefix = prefixInput ?? savedPrefix ?? MACHINE_NUMBER_PREFIX
+  const initialAvailability = ['checking', 'scrap'].includes(machine?.availability) ? machine.availability : 'in_stock'
+  const [availability, setAvailability] = useState(initialAvailability)
   const [legacyTypes] = useState(readCustomTypes)
   const [options, setOptions] = useState([])
   const [addingOption, setAddingOption] = useState('')
@@ -47,7 +57,18 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const [summaryRequest, setSummaryRequest] = useState(0)
   const firstFieldRef = useRef(null)
   const summaryRef = useRef(null)
-  const [reservedTes, setReservedTes] = useState('')
+  const [numberSuggestion, setNumberSuggestion] = useState(null)
+  const prefixRequest = useRef(null)
+
+  useEffect(() => {
+    if (!open || machine) return
+    const controller = new AbortController()
+    prefixRequest.current = controller
+    machineOptionApi.defaultPrefix(controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setSavedPrefix(value) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [open, machine])
 
   useEffect(() => {
     if (!open) return
@@ -66,18 +87,44 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   useEffect(() => {
     if (!open || machine) return
     const controller = new AbortController()
-    machineApi.nextTesNo(controller.signal)
-      .then((tes) => { if (!controller.signal.aborted) setReservedTes(tes) })
-      .catch(() => {}) // Saving still checks uniqueness if the suggestion is unavailable.
-    return () => controller.abort()
-  }, [open, machine])
+    const timer = setTimeout(() => {
+      machineApi.nextTesNo(controller.signal, prefix)
+        .then((number) => { if (!controller.signal.aborted) setNumberSuggestion({ prefix, number }) })
+        .catch(() => {}) // Saving still checks uniqueness if the suggestion is unavailable.
+    }, 150)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [open, machine, prefix])
 
   // After a failed Save, move focus to the summary so it is read out first
   useEffect(() => {
     if (summaryRequest) summaryRef.current?.focus()
   }, [summaryRequest])
 
-  const suggestedTes = reservedTes || nextTesNo(machines)
+  const suggestedTes = machine ? '' : numberSuggestion?.prefix === prefix
+    ? numberSuggestion.number : nextMachineNumber(machines.map((row) => row.tesNo), prefix)
+  const values = autoNumber ? { ...inputValues, tesNo: suggestedTes } : inputValues
+  const useAutoNumber = () => {
+    setAutoNumber(true)
+    setErrors((current) => ({ ...current, tesNo: null }))
+  }
+  const savePrefix = async () => {
+    if (savingRef.current) return
+    prefixRequest.current?.abort()
+    savingRef.current = true
+    setSavingPrefix(true)
+    setPrefixError(false)
+    try {
+      const saved = await machineOptionApi.saveDefaultPrefix(prefix)
+      setSavedPrefix(saved)
+      setPrefixInput(null)
+      setPrefixToast(t('machineField.tesNo.prefixSaved'))
+    } catch {
+      setPrefixError(true)
+    } finally {
+      savingRef.current = false
+      setSavingPrefix(false)
+    }
+  }
 
   const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
   const optionNames = (kind, includeCurrent = true) => machineOptionNames(kind, options,
@@ -100,7 +147,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     setOptionAdded(t('machineOption.added', { name: first }))
     document.getElementById(`machine-${kind}`)?.focus()
   }
-  const hasChanges = machine ? machineChanged(values, machineValues(machine)) || broken !== initialBroken : true
+  const hasChanges = machine ? machineChanged(values, machineValues(machine)) || availability !== initialAvailability : true
 
   const dirty = machine ? hasChanges : FIELD_ORDER.some((k) => k !== 'condition' && values[k].trim()) || values.condition !== EMPTY.condition
   const errorKeys = FIELD_ORDER.filter((k) => errors[k])
@@ -108,12 +155,16 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const reset = () => {
     setAddingOption('')
     setValues(EMPTY)
-    setBroken(initialBroken)
+    setAvailability(initialAvailability)
     setErrors({})
     setSaveError(false)
     setShowSummary(false)
     setConfirmOpen(false)
-    setReservedTes('')
+    setNumberSuggestion(null)
+    setPrefixInput(null)
+    setPrefixError(false)
+    setPrefixToast('')
+    setAutoNumber(false)
   }
 
   const close = () => {
@@ -129,6 +180,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   }
 
   const set = (name, value) => {
+    if (name === 'tesNo') setAutoNumber(false)
     setValues((v) => ({ ...v, [name]: value }))
     if (errors[name]) setErrors((er) => ({ ...er, [name]: problemWith(name, value) }))
   }
@@ -158,7 +210,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     setSaving(true)
     setSaveError(false)
     try {
-      await onSaved({ ...machinePayload(values), ...(machine ? { broken } : {}) })
+      await onSaved({ ...machinePayload(values), ...(machine ? { availability } : { tesNoPrefix: prefix }) })
       if (!machine) reset()
     } catch (error) {
       setSaveError(true)
@@ -191,28 +243,46 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
 
   const optionField = (kind) => <FormField {...field(kind, {
     disabled: saving || optionsLoading || !optionsLoaded || optionsError,
-    action: <button type="button" className="form-field__action" aria-label={t('machineOption.add', { field: t(`machineField.${kind}`) })}
-      title={t('machineOption.add', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
-      disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}><PlusIcon width={20} height={20} /></button>,
+    action: (canAddOption || canDeleteOption) && <button type="button" className="form-field__action"
+      aria-label={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })}
+      data-tooltip={t(canAddOption ? 'machineOption.add' : 'machineOption.manage', { field: t(`machineField.${kind}`) })} aria-expanded={addingOption === kind}
+      disabled={saving} onClick={() => { setAddingOption(kind); setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}>
+      {canAddOption ? <PlusIcon width={20} height={20} /> : <TagIcon width={20} height={20} />}
+    </button>,
   })}>
     <option value="" disabled>{t(`machineField.${kind}.ph`)}</option>
-    {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name, t) : name}</option>)}
+    {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name) : name}</option>)}
   </FormField>
 
-  return (
+  return (<>
     <SidePanel
       open={open}
       title={machine ? t('editMachine.title', { unit: machine.unitNo }) : t('addMachine.title')}
       icon={MachineIcon}
+      headerAction={!machine && <div className="machine-prefix">
+        <label htmlFor="machine-no-prefix">{t('machineField.tesNo.prefix')}</label>
+        <div className="machine-prefix__controls">
+          <input id="machine-no-prefix" value={prefix} maxLength={MACHINE_PREFIX_LIMIT}
+            autoComplete="off" spellCheck={false} disabled={saving || savingPrefix} onChange={(event) => {
+              setPrefixInput(event.target.value.toUpperCase().replace(/[^A-Z-]/g, '').replace(/^-+/, '').slice(0, MACHINE_PREFIX_LIMIT))
+              setPrefixError(false)
+              useAutoNumber()
+            }} />
+          <button type="button" className="btn machine-prefix__save" aria-label={t('machineField.tesNo.savePrefix')}
+            disabled={saving || savingPrefix || prefixInput === null || prefix === savedPrefix}
+            onClick={savePrefix}>{t(savingPrefix ? 'customer.saving' : 'machineField.tesNo.savePrefix')}</button>
+        </div>
+      </div>}
       onRequestClose={requestClose}
       initialFocusRef={firstFieldRef}
       actions={{
         onCancel: requestClose,
         busy: saving,
-        save: { form: 'add-machine-form', label: t(machine ? 'editMachine.save' : 'addMachine.save'), busyLabel: t('machine.saving'), disabled: !hasChanges },
+        save: { form: 'add-machine-form', label: t(machine ? 'editMachine.save' : 'addMachine.save'), busyLabel: t('machine.saving'), disabled: !hasChanges || savingPrefix },
       }}
     >
       <form id="add-machine-form" onSubmit={submit} noValidate aria-busy={saving}>
+        {prefixError && <p className="form-summary" role="alert">{t('machineField.tesNo.prefixError')}</p>}
         {optionsError && <div className="form-summary" role="alert">{t('machineOption.loadError')} <button type="button" className="btn" onClick={() => setOptionsRetry((n) => n + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">{t('machine.error.save')}</div>}
         {showSummary && errorKeys.length > 0 && (
@@ -246,26 +316,21 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             <FormField
               ref={firstFieldRef}
               {...field('tesNo', {
-                placeholder: suggestedTes,
+                placeholder: suggestedTes || undefined,
                 keepHint: true,
-                hint: (
-                  <>
-                    {t('machineField.tesNo.next', { tes: suggestedTes })}
-                    <button
-                      type="button"
-                      className="form-hint-btn"
-                      disabled={saving}
-                      // Keep blur validation from moving the button before the click.
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        set('tesNo', suggestedTes)
-                        setErrors((er) => ({ ...er, tesNo: null }))
-                        document.getElementById('machine-tesNo')?.focus()
-                      }}
-                    >
-                      {t('machineField.tesNo.use')}
-                    </button>
-                  </>
+                hint: !machine && t('machineField.tesNo.next', { tes: suggestedTes }),
+                action: !machine && (
+                  <button
+                    type="button"
+                    className="form-field__action"
+                    disabled={saving}
+                    onClick={() => {
+                      useAutoNumber()
+                      firstFieldRef.current?.focus()
+                    }}
+                  >
+                    Auto
+                  </button>
                 ),
               })}
             />
@@ -273,15 +338,15 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             {optionField('type')}
             {optionField('brand')}
             {optionField('model')}
-            {addingOption && <AddMachineOption
+            {addingOption && (canAddOption || canDeleteOption) && <AddMachineOption
               kind={addingOption}
               options={optionNames(addingOption, false)}
               loading={optionsLoading}
               loadError={optionsError}
               onRetry={() => { setOptionsLoading(true); setOptionsRetry((n) => n + 1) }}
-              existingNames={new Set(optionNames(addingOption, false).flatMap((name) => [name.toLowerCase(), (addingOption === 'type' ? machineTypeLabel(name, t) : name).toLowerCase()]))}
-              onAdd={addOptions}
-              onDelete={deleteOption}
+              existingNames={new Set(optionNames(addingOption, false).flatMap((name) => [name.toLowerCase(), (addingOption === 'type' ? machineTypeLabel(name) : name).toLowerCase()]))}
+              onAdd={canAddOption ? addOptions : undefined}
+              onDelete={canDeleteOption ? deleteOption : undefined}
               onCancel={() => { setAddingOption(''); document.getElementById(`machine-${addingOption}`)?.focus() }}
             />}
             <p className="visually-hidden" role="status">{optionAdded}</p>
@@ -289,17 +354,22 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
             <FormField {...field('engineNo', { optional: true, placeholder: t('machineField.engineNo.ph') })} />
             <FormField {...field('serialNo', { optional: true, placeholder: t('machineField.serialNo.ph') })} />
           </div>
-          {machine && <div className="machine-broken-field">
-            <div>
-              <span id="machine-broken-label">{t('machine.availability.broken')}</span>
-              <p id="machine-broken-hint" className="form-section__note">{t('machine.brokenHint')}</p>
-            </div>
-            <button type="button" role="switch" aria-checked={broken} aria-labelledby="machine-broken-label"
-              aria-describedby="machine-broken-hint" className="machine-broken-switch" disabled={saving}
-              onClick={() => setBroken((current) => !current)}><span /></button>
-          </div>}
+          {machine && <SegmentedField
+            name="availability"
+            disabled={saving || machine.availability === 'rented_out'}
+            hint={machine.availability === 'rented_out' ? t('machine.availability.rentedHint') : undefined}
+            label={t('machine.availability')}
+            value={availability}
+            onChange={setAvailability}
+            options={[
+              { value: 'in_stock', label: t(machine.availability === 'rented_out' ? 'machine.availability.rented_out' : 'machine.availability.in_stock'), tone: machine.availability === 'rented_out' ? 'blue' : 'green' },
+              { value: 'checking', label: t('machine.availability.checking'), tone: 'orange' },
+              { value: 'scrap', label: t('machine.availability.scrap'), tone: 'red' },
+            ]}
+          />}
           <div className="form-subgroup form-grid">
             <FormField {...field('supplier', { placeholder: t('machineField.supplier.ph') })} />
+            <RentalDateField {...field('purchaseDate', { optional: true })} />
             <div className="form-grid form-grid--2">
               <SegmentedField
                 name="condition"
@@ -332,5 +402,6 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
         onConfirm={close}
       />
     </SidePanel>
-  )
+    {open && createPortal(<Toast message={prefixToast} onDone={hidePrefixToast} />, document.body)}
+  </>)
 }

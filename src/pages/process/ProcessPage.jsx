@@ -4,26 +4,43 @@ import { agreementApi } from '../../api/agreementApi'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
+import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
+import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import HoverTip from '../../components/HoverTip'
 import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
 import StatusToggle from '../../components/StatusToggle'
-import { CheckIcon, EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../../components/icons'
+import { BoxIcon, BuildingIcon, CheckIcon, EyeIcon, PencilIcon, RefreshIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { canAccess } from '../../utils/permissions'
 import { useTableState } from '../../hooks/useTableState'
 import { processApi } from '../../api/processApi'
 import ProcessFormPanel from './ProcessFormPanel'
 import ProcessDetailsPanel from './ProcessDetailsPanel'
 import { displayNameOf } from '../../utils/customers'
 import TodayProcesses from './TodayProcesses'
-import { formatDate, formatDateTime } from '../../utils/dates'
+import { formatDate, formatHoverTime } from '../../utils/dates'
+import { malaysiaDate } from '../../utils/processAgreements'
 
 const SEARCH_FIELDS = ['processNumber', 'unitNo', 'tesNo', 'machineLabel', 'customerLabel', 'rentalDate', 'endDate']
+const FILTER_KEYS = ['machineId', 'customerId']
+const allDates = () => ({ ...presetRange('all', malaysiaDate()), preset: 'all' })
+
 export default function ProcessPage() {
   const { state } = useLocation()
   const { t, lang } = useLanguage()
+  const { user } = useAuth()
+  const canChangeProcess = canAccess(user, 'process', 'edit')
+  const canDeleteProcess = canAccess(user, 'process', 'delete')
+  const canLoadProcessOptions = canAccess(user, 'company') && canAccess(user, 'machine')
+  const canEditProcess = canChangeProcess && canLoadProcessOptions
+  const canAddProcess = canAccess(user, 'process', 'create') && canLoadProcessOptions
+  const canCreateRental = canAccess(user, 'rentalAgreement', 'create')
+  const canCreateReturn = canAccess(user, 'returnAgreement', 'create')
   const [processes, setProcesses] = useState([])
+  const [period, setPeriod] = useState(allDates)
   const [agreementLinks, setAgreementLinks] = useState([])
   const [agreementLinksError, setAgreementLinksError] = useState(false)
   const [agreementMode, setAgreementMode] = useState(state?.agreementMode || (state?.showToday ? 'rental' : ''))
@@ -109,12 +126,26 @@ export default function ProcessPage() {
     return () => { clearTimeout(timer); controller.abort() }
   }, [retry])
   const rows = processes.map((row) => ({ ...row, customerLabel: row.customer ? displayNameOf(row.customer) : '', unitNo: row.machine.unitNo, tesNo: row.machine.tesNo, machineLabel: `${row.machine.tesNo} ${row.machine.unitNo} ${row.machine.brand} ${row.machine.model}` }))
-  const table = useTableState({ rows, searchFields: SEARCH_FIELDS, initialSort: { key: 'createdAt', dir: -1 } })
+  const dateFiltered = period.preset !== 'all'
+  const filteredRows = dateFiltered ? rows.filter((row) => {
+    const day = malaysiaDate(row.createdAt)
+    return day && day >= period.from && day <= period.to
+  }) : rows
+  const table = useTableState({ rows: filteredRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 } })
+  const machineLabels = new Map(rows.map((row) => [row.machineId, [row.unitNo, row.tesNo].filter(Boolean).join(' / ')]))
+  const companyLabels = new Map(rows.map((row) => [row.customerId, row.customerLabel || '-']))
+  const machineIds = [...machineLabels.keys()].sort((a, b) => machineLabels.get(a).localeCompare(machineLabels.get(b), lang, { numeric: true }))
+  const companyIds = [...companyLabels.keys()].sort((a, b) => companyLabels.get(a).localeCompare(companyLabels.get(b), lang))
+  const clearFilters = () => {
+    table.clearFilters()
+    setPeriod(allDates())
+  }
+  const processTable = { ...table, total: rows.length, filtering: table.filtering || dateFiltered, clearFilters }
   const columns = [
     { key: 'processNumber', label: t('process.id'), sortable: true, render: (row) => <Clip text={row.processNumber} /> },
     { key: 'unitNo', label: t('process.machineUnitNo'), sortable: true, render: (row) => <Clip text={row.unitNo} /> },
     { key: 'tesNo', label: t('process.machineTesNo'), sortable: true, render: (row) => <Clip text={row.tesNo} /> },
-    // { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
+    { key: 'customerLabel', label: t('process.customer'), sortable: true, render: (row) => <Clip text={row.customerLabel} /> },
     // ...(import.meta.env.DEV ? [{ key: 'agreements', label: 'Agreement (Developer)', render: (row) => {
     //   if (agreementLinksError) return <span title={t('agreement.loadError')}>!</span>
     //   const linked = agreementLinks.filter((agreement) => agreement.processId === row.id)
@@ -133,54 +164,79 @@ export default function ProcessPage() {
     { key: 'createdAt', label: t('customer.col.createdAt'), sortable: true, priority: 'p2', render: (row) => {
       const date = new Date(row.createdAt)
       if (!row.createdAt || Number.isNaN(date.getTime())) return <Clip text="" />
-      const locale = lang === 'zh' ? 'zh-MY' : 'en-MY'
-      return <HoverTip tip={date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
+      return <HoverTip tip={formatHoverTime(date)}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
     } },
     { key: 'returnedAt', label: t('process.returnStatus'), sortable: true, render: (row) => row.returnedAt
-      ? <span className="badge badge--dot badge--green" title={formatDateTime(row.returnedAt, lang === 'zh' ? 'zh-MY' : 'en-MY')}>{t('process.returned')}</span>
+      ? <HoverTip tip={`${formatDate(row.returnedAt)}, ${formatHoverTime(row.returnedAt)}`}>
+        <span className="badge badge--dot badge--green">{t('process.returned')}</span>
+      </HoverTip>
       : <span className="badge badge--dot badge--grey">{t('process.notReturned')}</span> },
     // { key: 'status', label: t('status.label'), sortable: true, render: (row) => <StatusToggle value={row.status} label={row.machine.unitNo}
     //   disabled={Boolean(statusBusyId) || deletingBusy || returnBusy} onChange={(status) => changeStatus(row, status)} /> },
-    { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => <RowActions label={row.machine.unitNo} actions={[
-      ...(!row.returnedAt && row.rentalDate <= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) ? [
-        { label: t('process.confirmReturn'), icon: CheckIcon, onClick: () => {
-          if (mutation.current) return
-          setReturnError('')
-          setReturning(row)
-        } },
-      ] : []),
-      { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
-      { label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) },
-      { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
-    ].filter((action) => row.status === 'disable' ? action.danger : !action.danger)} /> },
+    { key: 'action', label: t('table.action'), className: 'action-col', render: (row) => {
+      const disabled = row.status === 'disable'
+      let returnReason = ''
+      if (!row.returnedAt) {
+        if (disabled) returnReason = t('process.returnRequiresEnabled')
+        else if (row.rentalDate > malaysiaDate()) {
+          returnReason = t('process.returnStartsOn', { date: formatDate(row.rentalDate) })
+        } else if (!agreementLinks.some((link) => link.processId === row.id && link.kind === 'rental')) {
+          returnReason = t('process.returnRequiresRental')
+        }
+      }
+      return <RowActions label={row.machine.unitNo} actions={[
+        ...(canChangeProcess && !row.returnedAt ? [{
+          label: t('process.confirmReturn'), icon: CheckIcon, disabled: Boolean(returnReason), disabledReason: returnReason,
+          onClick: () => {
+            if (mutation.current) return
+            setReturnError('')
+            setReturning(row)
+          },
+        }] : []),
+        ...(disabled && canDeleteProcess ? [
+          { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => setDeleting(row) },
+        ] : [
+          { label: t('row.view'), icon: EyeIcon, onClick: () => setViewing(row.id) },
+          ...(!disabled && canEditProcess ? [{ label: t('row.edit'), icon: PencilIcon, onClick: () => setForm({ process: row }) }] : []),
+        ]),
+      ]} />
+    } },
   ]
-  if (agreementMode) return <TodayProcesses key={agreementMode} kind={agreementMode} rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
+  if ((agreementMode === 'rental' && canCreateRental) || (agreementMode === 'return' && canCreateReturn)) return <TodayProcesses key={agreementMode} kind={agreementMode} rows={rows} agreementLinks={agreementLinks} columns={columns} initialSelected={state?.selectedProcessIds}
     loading={loading} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
     onBack={() => setAgreementMode('')} />
   return <>
-    <TableCard table={table} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
-      search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={t('process.add')} onAdd={() => setForm({})}
-      toolbarActions={<>
-        <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>
-        <button type="button" className="btn" onClick={() => setAgreementMode('return')} disabled={loading || Boolean(error)}>{t('process.returnAgreementCreation')}</button>
+    <TableCard table={processTable} label={t('nav.process')} loading={loading} loadingText={t('process.loading')} loadError={error} onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
+      search={{ placeholder: t('process.search'), label: t('process.search') }} count={(count) => t('process.count', { count })} addLabel={canAddProcess ? t('process.add') : undefined} onAdd={() => setForm({})}
+      filters={<>
+        <FilterPill icon={BoxIcon} label={t('nav.machine')} {...table.filter('machineId', machineIds, (id) => machineLabels.get(id))} />
+        <FilterPill icon={BuildingIcon} label={t('process.customer')} {...table.filter('customerId', companyIds, (id) => companyLabels.get(id))} />
+        <DateRangePicker value={period} max={malaysiaDate()} allowAll onChange={(next) => {
+          setPeriod(next)
+          table.setPage(1)
+        }} />
+      </>}
+      toolbarActions={(canCreateRental || canCreateReturn) && <>
+        {canCreateRental && <button type="button" className="btn" onClick={() => setAgreementMode('rental')} disabled={loading || Boolean(error)}>{t('process.agreementCreation')}</button>}
+        {canCreateReturn && <button type="button" className="btn" onClick={() => setAgreementMode('return')} disabled={loading || Boolean(error)}>{t('process.returnAgreementCreation')}</button>}
       </>}
       empty={{ icon: RefreshIcon, title: t('process.empty'), text: t('process.emptyText') }} filterEmpty={{ title: t('process.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} />
     </TableCard>
-    {form && <ProcessFormPanel key={form.process?.id || 'new'} process={form.process} onClose={() => setForm(null)} onSaved={(row) => {
+    {form && (form.process ? canEditProcess : canAddProcess) && <ProcessFormPanel key={form.process?.id || 'new'} process={form.process} onClose={() => setForm(null)} onSaved={(row) => {
       setProcesses((list) => form.process ? list.map((item) => item.id === row.id ? row : item) : [row, ...list])
       setForm(null)
-      table.clearFilters()
+      clearFilters()
       setToast(t('process.saved'))
     }} />}
-    {viewing && <ProcessDetailsPanel key={viewing} id={viewing} onClose={() => setViewing(null)} onEdit={(row) => { setViewing(null); setForm({ process: row }) }} />}
-    <ConfirmDialog open={Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
+    {viewing && <ProcessDetailsPanel key={viewing} id={viewing} onClose={() => setViewing(null)} onEdit={canEditProcess ? (row) => { setViewing(null); setForm({ process: row }) } : undefined} />}
+    <ConfirmDialog open={canDeleteProcess && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}
       title={t('process.deleteTitle')} text={t('process.deleteText')}
       keepLabel={t('form.cancel')} confirmLabel={deletingBusy ? t('process.deleting') : t('row.delete')}
       busy={deletingBusy} onKeep={() => setDeleting(null)} onConfirm={deleteProcess}>
       {deleting && <><div>{deleting.machine.unitNo} · {deleting.machine.tesNo}</div><div className="sub">{deleting.rentalDate} – {deleting.endDate}</div></>}
     </ConfirmDialog>
-    <ConfirmDialog open={Boolean(returning)} title={t('process.confirmReturn')} text={t('process.returnText')}
+    <ConfirmDialog open={canChangeProcess && Boolean(returning)} title={t('process.confirmReturn')} text={t('process.returnText')}
       keepLabel={t('form.cancel')} confirmLabel={t(returnBusy ? 'process.returning' : 'process.confirmReturn')}
       busy={returnBusy} onKeep={() => setReturning(null)} onConfirm={confirmReturn}>
       {returning && <div>{returning.machine.unitNo} / {returning.machine.tesNo}</div>}

@@ -1,5 +1,4 @@
 import { SortIcon } from './icons'
-import HoverTip from './HoverTip'
 
 // Header cell that can be clicked to sort; shows the arrow when it is the active column
 export function SortHeader({ col, label, sort, onSort, className = '' }) {
@@ -17,13 +16,8 @@ export function SortHeader({ col, label, sort, onSort, className = '' }) {
 // With `tip`, the full text shows at once in the dark bubble (only when it is cut).
 export function Clip({ text, tip = false }) {
   if (!text) return <span className="cell-empty">—</span>
-  if (tip) return (
-    <HoverTip tip={text} icon="none" multiline={text.length > 40} cut>
-      <div className="cell-clip">{text}</div>
-    </HoverTip>
-  )
   return (
-    <div className="cell-clip" title={text}>
+    <div className="cell-clip" data-tooltip={text} data-tooltip-overflow={tip ? '' : undefined}>
       {text}
     </div>
   )

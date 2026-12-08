@@ -1,3 +1,5 @@
+import { agreementCharges } from './agreementCharges.js'
+
 // Business dates use Malaysia time, regardless of the browser's time zone.
 export function malaysiaDate(value = new Date()) {
   if (!value) return ''
@@ -29,6 +31,18 @@ export function sameAgreementCustomer(first, row) {
   return first.id === row.id || Boolean(first.customerId && first.customerId === row.customerId)
 }
 
+export function returnAgreementValues(snapshot) {
+  const values = Object.fromEntries(Object.entries(snapshot.values).filter(([id]) => !id.startsWith('custom-')))
+  const dateFields = ['date', 'deliveryDate', 'hireFrom', 'hireTo', 'offHiredDate', 'signHirerDate', 'signOwnerDate']
+  for (const section of snapshot.template ?? []) {
+    for (const field of section.fields ?? []) {
+      if (field.type === 'date' && !field.id.startsWith('custom-')) dateFields.push(field.id)
+    }
+  }
+  for (const id of dateFields) values[id] = ''
+  return { ...values, no: '', terms: '' }
+}
+
 export function returnAgreementDrafts(processes, agreements, now = new Date()) {
   const drafts = processAgreementDrafts(processes, [], now)
   if (!drafts.length) return drafts
@@ -38,15 +52,22 @@ export function returnAgreementDrafts(processes, agreements, now = new Date()) {
     const item = agreement?.snapshot.items.find((item) => item.process?.id === process.id)
     if (!item) throw new Error('The saved rental agreement could not be loaded.')
     const machine = agreement.snapshot.machines.find((machine) => machine.unitNo === item.unit) || item.process.machine
-    return { agreement, item: { ...structuredClone(item), id: process.id, process: structuredClone(process) }, machine }
+    const { snapshot } = agreement
+    const rentalAmount = item.rentalAmount ?? item.process.price ??
+      agreementCharges([item], snapshot.values, snapshot.version >= 2).amounts[0]
+    return { agreement, item: {
+      ...structuredClone(item), id: process.id, machineId: machine.id ?? process.machineId,
+      rentalAmount,
+      process: structuredClone(process),
+    }, machine }
   })
-  const snapshots = sources.map(({ agreement }) => agreement.snapshot)
-  const values = Object.fromEntries([...new Set(snapshots.flatMap((snapshot) => Object.keys(snapshot.values)))].map((key) => {
-    const value = snapshots[0].values[key] ?? ''
-    return [key, snapshots.every((snapshot) => (snapshot.values[key] ?? '') === value) ? value : '']
+  const sourceValues = sources.map(({ agreement }) => returnAgreementValues(agreement.snapshot))
+  const values = Object.fromEntries([...new Set(sourceValues.flatMap(Object.keys))].map((key) => {
+    const value = sourceValues[0][key] ?? ''
+    return [key, sourceValues.every((fields) => (fields[key] ?? '') === value) ? value : '']
   }))
   return [{ ...drafts[0],
-    values: { ...values, no: '', date: malaysiaDate(now) },
+    values,
     items: sources.map(({ item }) => item),
     machines: sources.map(({ machine }) => structuredClone(machine)),
   }]
@@ -57,7 +78,7 @@ export function returnAgreementDrafts(processes, agreements, now = new Date()) {
 export function processAgreementDrafts(processes, customers = [], now = new Date()) {
   if (!processes.length) return []
   if (!processes.every((row) => sameAgreementCustomer(processes[0], row))) {
-    throw new Error('Agreement processes must belong to the same customer/company.')
+    throw new Error('Agreement processes must belong to the same company.')
   }
   const rows = processes
     const first = rows[0]
@@ -72,14 +93,14 @@ export function processAgreementDrafts(processes, customers = [], now = new Date
         no: '', date: malaysiaDate(now), acNo: '',
         customer: customer.company || customer.name || '', hirerRegNo: customer.companyNo || '',
         address: customer.companyLocation || customer.location || '',
-        pic: customer.rep || '', telNo: customer.repPhone || '',
+        pic: '', telNo: '',
         deliveryDate: rentalDate, hireFrom: rentalDate, hireTo: endDate,
         signOwnerTitle: 'Authorised Signatory',
       },
       machines: rows.map((row) => row.machine),
       items: rows.map((row) => ({
         id: row.id, unit: row.machine.unitNo, title: '',
-        rate: row.price == null ? '' : String(row.price), per: 'rental', qty: '1',
+        rate: String(row.rate ?? row.price ?? ''), per: row.rateUnit || 'rental', qty: '1',
         process: row,
       })),
     }]

@@ -1,4 +1,10 @@
-.report-page { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.report-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
 .report-cell { display: flex; flex-direction: column; gap: 4px; max-width: 240px; }
 .report-period { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .report-period svg { flex: none; }

@@ -5,16 +5,17 @@ export async function initializeMachineSchema(db) {
       supplier VARCHAR(255) NOT NULL,
       machine_condition VARCHAR(4) NOT NULL,
       cost DECIMAL(12,2) NOT NULL,
+      purchase_date DATE NULL DEFAULT NULL,
       machine_type VARCHAR(40) NOT NULL,
       brand VARCHAR(120) NOT NULL,
       model VARCHAR(120) NOT NULL,
       frp_value DECIMAL(12,2) NULL,
-      is_broken BOOLEAN NOT NULL DEFAULT FALSE,
+      availability_override ENUM('checking', 'scrap') NULL DEFAULT NULL,
       tes_no VARCHAR(80) NOT NULL,
+      tes_no_prefix VARCHAR(16) NULL DEFAULT NULL,
       unit_no VARCHAR(120) NOT NULL,
       engine_no VARCHAR(120) NOT NULL DEFAULT '',
       serial_no VARCHAR(120) NOT NULL DEFAULT '',
-      status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable',
       deleted_at TIMESTAMP(3) NULL DEFAULT NULL,
       created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       UNIQUE KEY machines_tes_no (tes_no),
@@ -22,10 +23,16 @@ export async function initializeMachineSchema(db) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
   const [columns] = await db.execute('SHOW COLUMNS FROM machines')
-  if (!columns.some((column) => column.Field === 'is_broken')) {
-    await db.execute('ALTER TABLE machines ADD COLUMN is_broken BOOLEAN NOT NULL DEFAULT FALSE')
+  if (!columns.some((column) => column.Field === 'availability_override')) {
+    await db.execute("ALTER TABLE machines ADD COLUMN availability_override ENUM('checking', 'scrap') NULL DEFAULT NULL")
+    if (columns.some((column) => column.Field === 'is_broken')) {
+      await db.execute("UPDATE machines SET availability_override = 'checking' WHERE is_broken = 1")
+    }
   }
-  if (!columns.some((column) => column.Field === 'status')) {
-    await db.execute("ALTER TABLE machines ADD COLUMN status ENUM('enable', 'disable') NOT NULL DEFAULT 'enable'")
+  if (!columns.some((column) => column.Field === 'purchase_date')) {
+    await db.execute('ALTER TABLE machines ADD COLUMN purchase_date DATE NULL DEFAULT NULL')
+  }
+  if (!columns.some((column) => column.Field === 'tes_no_prefix')) {
+    await db.execute('ALTER TABLE machines ADD COLUMN tes_no_prefix VARCHAR(16) NULL DEFAULT NULL')
   }
 }

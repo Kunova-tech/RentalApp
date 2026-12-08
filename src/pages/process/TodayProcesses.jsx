@@ -7,7 +7,6 @@ import DateRangePicker, { presetRange } from '../../components/DateRangePicker'
 import { ChevronLeftIcon, FileCheckIcon, UsersIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTableState } from '../../hooks/useTableState'
-import { customerApi } from '../../api/customerApi'
 import { agreementApi } from '../../api/agreementApi'
 import { agreedProcesses, malaysiaDate, processAgreementDrafts, returnAgreementDrafts, sameAgreementCustomer, unassignedProcesses } from '../../utils/processAgreements'
 
@@ -28,10 +27,12 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     const day = malaysiaDate(row.createdAt)
     return day && day >= period.from && day <= period.to
   })
-  const customerLabels = new Map(filteredRows.map((row) => [row.customerId, row.customerLabel || '-']))
-  const customerIds = [...customerLabels.keys()].sort((a, b) => customerLabels.get(a).localeCompare(customerLabels.get(b)))
+  const customerLabels = new Map(availableRows.map((row) => [row.customerId, row.customerLabel || '-']))
+  const customerLabel = (id) => customerLabels.get(id) ?? (id || '-')
   const table = useTableState({ rows: filteredRows, searchFields: SEARCH_FIELDS, filterKeys: FILTER_KEYS, initialSort: { key: 'createdAt', dir: -1 } })
-  const customerFilter = table.filter('customerId', customerIds, (id) => customerLabels.get(id))
+  const customerIds = [...new Set([...filteredRows.map((row) => row.customerId), ...table.filters.customerId])]
+    .sort((a, b) => customerLabel(a).localeCompare(customerLabel(b)))
+  const customerFilter = table.filter('customerId', customerIds, customerLabel)
   const selectionTable = {
     ...table,
     search: (query) => { setError(''); table.search(query) },
@@ -63,12 +64,10 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
     try {
       let drafts
       if (isReturn) {
-        const ids = [...new Set(chosen.map((row) => agreementLinks.find((link) => link.processId === row.id && link.kind === 'rental')?.id))]
-        if (ids.some((id) => !id)) throw new Error('Missing rental agreement.')
-        const agreements = await Promise.all(ids.map((id) => agreementApi.get(id)))
+        const agreements = await Promise.all(chosen.map(({ id }) => agreementApi.returnSource(id)))
         drafts = returnAgreementDrafts(chosen, agreements)
       } else {
-        const customers = chosen.some((row) => row.customerId) ? await customerApi.list() : []
+        const { companies: customers } = chosen.some((row) => row.customerId) ? await agreementApi.rentalOptions() : { companies: [] }
         drafts = processAgreementDrafts(chosen, customers)
       }
       navigate('/agreement', { state: {
@@ -113,7 +112,7 @@ export default function TodayProcesses({ kind = 'rental', rows, agreementLinks, 
       <DataTable columns={[selectionColumn,
         ...(isReturn ? [{ key: 'rentalAgreement', label: t('agreement.tab.rental'), render: (row) =>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px' }}>
-            {agreementLinks.filter((link) => link.processId === row.id && link.kind === 'rental').map((link) =>
+            {agreementLinks.filter((link) => link.processId === row.id && link.kind === 'rental' && link.id).map((link) =>
               <Link key={link.id} to={`/agreement?id=${link.id}`} state={{ agreementMode: kind }}
                 onClick={(event) => event.stopPropagation()}>{link.number}</Link>)}
           </div> }] : []),

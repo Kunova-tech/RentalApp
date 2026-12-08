@@ -1,7 +1,7 @@
 // Defaults describe the reusable form, never a customer's filled-in agreement.
 export function agreementDefaults(snapshot) {
   const header = Object.fromEntries(
-    ['name', 'number', 'sst', 'address', 'phone', 'email', 'title', 'terms']
+    ['name', 'number', 'sst', 'address', 'phone', 'email', 'title', 'terms', 'hirerSignatureHeading', 'ownerSignatureHeading']
       .filter((key) => typeof snapshot.header[key] === 'string')
       .map((key) => [key, snapshot.header[key]]),
   )

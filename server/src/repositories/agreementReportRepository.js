@@ -16,19 +16,19 @@ export function agreementReportJson(row) {
     deletedAt: timestamp(row.deleted_at), deletedBy: jsonValue(row.deleted_by) ?? null,
   }
 }
-
 export function createAgreementReportRepository(db) {
   return {
     async list() {
       const [rows] = await db.execute('SELECT * FROM agreement_reports ORDER BY created_at DESC, id DESC')
       return rows.map(agreementReportJson)
     },
-    async remove(id, user) {
+    async remove(id, user, authorizeDelete) {
       const connection = await db.getConnection()
       try {
         await connection.beginTransaction()
         const [rows] = await connection.execute('SELECT * FROM agreement_reports WHERE id = ? FOR UPDATE', [id])
         if (!rows[0]) throw Object.assign(new Error('Agreement report not found.'), { status: 404 })
+        authorizeDelete?.(rows[0].kind)
         const table = rows[0].kind === 'return' ? 'return_agreements' : 'agreements'
         await connection.execute(`DELETE FROM ${table} WHERE id = ?`, [id])
         const actor = JSON.stringify({ id: user.id, name: user.name || '' })

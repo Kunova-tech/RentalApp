@@ -1,9 +1,34 @@
 export const agreementApi = {
+  async rentalOptions(signal) {
+    const response = await fetch('/api/agreements/rental-options', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load rental options.')
+    return result.data
+  },
+  async returnOptions(signal) {
+    const response = await fetch('/api/agreements/return-options', { signal, cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load return options.')
+    return result.data
+  },
+  async returnSource(processId) {
+    const response = await fetch(`/api/agreements/return-source/${processId}`, { cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load the return draft.')
+    return result.data
+  },
   async defaults(kind, signal) {
     const response = await fetch(`/api/agreements/defaults/${kind}`, { signal, cache: 'no-store' })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Unable to load agreement defaults.')
     return result.data
+  },
+  async saveDefaults(kind, configuration) {
+    const response = await fetch(`/api/agreements/defaults/${kind}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to save the agreement layout.')
   },
   async processLinks(signal) {
     const response = await fetch('/api/agreements/process-links', { signal, cache: 'no-store' })
@@ -29,13 +54,13 @@ export const agreementApi = {
     if (!response.ok) throw new Error(result.error || 'Unable to load agreement.')
     return result.data
   },
-  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false) {
+  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false, processCompanyId, verifyReturns) {
     const response = await fetch(`/api/agreements/${id}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults }),
+      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults, processCompanyId, verifyReturns }),
     })
     const result = await response.json()
-    if (!response.ok) throw new Error(result.error || 'Unable to save agreement.')
+    if (!response.ok) throw Object.assign(new Error(result.error || 'Unable to save agreement.'), { fields: result.fields })
     return result.data
   },
   async reserveNumber(requestId, kind, signal) {

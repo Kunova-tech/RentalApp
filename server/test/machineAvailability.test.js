@@ -8,9 +8,16 @@ import { createProcessRepository } from '../src/repositories/processRepository.j
 
 test('availability stays rented after the expected date until return confirmation, with future bookings and repairs preserved', async () => {
   const db = new DatabaseSync(':memory:')
+  db.function('JSON_CONTAINS', (source, candidate, path) => {
+    assert.equal(path, '$.items')
+    const id = JSON.parse(candidate)[0].process.id
+    return Number(JSON.parse(source).items.some((item) => item.process?.id === id))
+  })
   try {
-    db.exec(`CREATE TABLE machines (id INTEGER PRIMARY KEY, is_broken INTEGER DEFAULT 0, deleted_at TEXT);
-      CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL, updated_at TEXT);
+    db.exec(`CREATE TABLE machines (id INTEGER PRIMARY KEY, availability_override TEXT DEFAULT NULL, deleted_at TEXT);
+      CREATE TABLE agreements (kind TEXT, snapshot TEXT);
+      INSERT INTO agreements VALUES ('rental', '{"items":[{"process":{"id":1}},{"process":{"id":3}},{"process":{"id":7}}]}');
+      CREATE TABLE processes (id INTEGER PRIMARY KEY, machine_id INTEGER, status TEXT, rental_date TEXT, end_date TEXT, returned_at TEXT DEFAULT NULL, updated_at TEXT, price DECIMAL(12,2));
       INSERT INTO machines (id) VALUES (1), (2), (3), (4), (5), (6);
       INSERT INTO processes (id, machine_id, status, rental_date, end_date) VALUES
         (1, 1, 'enable', '2026-11-20', '2026-12-19'),
@@ -29,23 +36,26 @@ test('availability stays rented after the expected date until return confirmatio
     const repository = createMachineRepository(adapter)
     const processes = createProcessRepository(adapter)
     const states = Object.fromEntries((await repository.list()).map((m) => [m.id, m.availability]))
-    assert.deepEqual(states, { 1: 'rented_out', 2: 'pending', 3: 'rented_out', 4: 'in_stock', 5: 'rented_out', 6: 'in_stock' })
+    assert.deepEqual(states, { 1: 'rented_out', 2: 'rented_out', 3: 'rented_out', 4: 'in_stock', 5: 'rented_out', 6: 'in_stock' })
+    db.exec('UPDATE processes SET price = 100.25 WHERE id = 1; UPDATE processes SET price = 200.50 WHERE id = 6;')
+    assert.equal((await repository.find(1)).rental_revenue, 300.75)
+    assert.equal((await repository.find(2)).rental_revenue, 0)
     assert.equal(await processes.confirmReturn(3), 1)
     assert.equal(db.prepare('SELECT end_date FROM processes WHERE id = 3').get().end_date, '2026-11-20')
     assert.equal((await repository.find(3)).availability, 'in_stock')
     assert.equal(await processes.confirmReturn(2), 0)
     assert.equal(await processes.confirmReturn(4), 0)
     assert.equal(await processes.confirmReturn(999), 0)
-    db.exec('UPDATE machines SET is_broken = 1 WHERE id = 1')
-    assert.equal((await repository.find(1)).availability, 'broken')
+    db.exec("UPDATE machines SET availability_override = 'checking' WHERE id = 1")
+    assert.equal((await repository.find(1)).availability, 'checking')
     await processes.confirmReturn(1)
     assert.equal(db.prepare('SELECT end_date FROM processes WHERE id = 1').get().end_date, '2026-11-20')
     db.exec("UPDATE processes SET end_date = '2026-11-19' WHERE id = 1")
     await processes.confirmReturn(1)
     assert.equal(db.prepare('SELECT end_date FROM processes WHERE id = 1').get().end_date, '2026-11-19')
-    assert.equal((await repository.find(1)).availability, 'broken')
-    db.exec('UPDATE machines SET is_broken = 0 WHERE id = 1')
-    assert.equal((await repository.find(1)).availability, 'pending')
+    assert.equal((await repository.find(1)).availability, 'checking')
+    db.exec('UPDATE machines SET availability_override = NULL WHERE id = 1')
+    assert.equal((await repository.find(1)).availability, 'rented_out')
     db.exec("UPDATE processes SET rental_date = '2026-11-20' WHERE machine_id = 2")
     assert.equal((await repository.find(2)).availability, 'rented_out')
     db.exec("INSERT INTO processes (id, machine_id, status, rental_date, end_date) VALUES (7, 6, 'enable', '2026-11-19', NULL)")
@@ -56,29 +66,34 @@ test('availability stays rented after the expected date until return confirmatio
   } finally { db.close() }
 })
 
-test('Broken API service validates input and returns recalculated availability after repair', async () => {
-  let broken = false
+test('availability API validates manual states and returns rental state after clearing override', async () => {
+  let state = null
   const service = createMachineService({
-    async changeBroken(id, value) { if (id !== 1) return 0; broken = value; return 1 },
-    async find() { return { id: 1, is_broken: broken, availability: broken ? 'broken' : 'pending' } },
+    async changeAvailability(id, value) { if (id !== 1) return 0; state = value; return 1 },
+    async find(id) { if (id !== 1) return null; return { id: 1, availability_override: state, availability: state ?? 'rented_out' } },
   })
-  assert.equal((await service.changeBroken(1, { broken: true })).availability, 'broken')
-  assert.equal((await service.changeBroken(1, { broken: false })).availability, 'pending')
-  for (const body of [null, {}, { broken: 'false' }, { broken: 1 }]) {
-    await assert.rejects(service.changeBroken(1, body), (error) => error.status === 400)
+  for (const availability of ['checking', 'scrap', 'in_stock']) {
+    assert.equal((await service.changeAvailability(1, { availability })).availability, availability === 'in_stock' ? 'rented_out' : availability)
   }
-  await assert.rejects(service.changeBroken(2, { broken: true }), (error) => error.status === 404)
+  for (const body of [null, {}, { availability: 'broken' }, { availability: 'pending' }, { availability: 'rented_out' }, { availability: true }]) {
+    await assert.rejects(service.changeAvailability(1, body), (error) => error.status === 400)
+  }
+  await assert.rejects(service.changeAvailability(2, { availability: 'scrap' }), (error) => error.status === 404)
 })
 
-test('Broken migration preserves existing machines and runs once', async () => {
-  const columns = ['status', 'price_per_month']
-  const alterations = []
+test('availability migration moves legacy broken machines to Checking only once', async () => {
+  const columns = ['status', 'is_broken', 'purchase_date', 'tes_no_prefix']
+  const queries = []
   const db = { async execute(sql) {
     if (sql.startsWith('SHOW COLUMNS')) return [columns.map((Field) => ({ Field }))]
-    if (sql.startsWith('ALTER TABLE')) { alterations.push(sql); columns.push('is_broken') }
+    if (sql.startsWith('ALTER TABLE')) { queries.push(sql); columns.push('availability_override') }
+    if (sql.startsWith('UPDATE')) queries.push(sql)
     return [[]]
   } }
   await initializeMachineSchema(db)
   await initializeMachineSchema(db)
-  assert.deepEqual(alterations, ['ALTER TABLE machines ADD COLUMN is_broken BOOLEAN NOT NULL DEFAULT FALSE'])
+  assert.deepEqual(queries, [
+    "ALTER TABLE machines ADD COLUMN availability_override ENUM('checking', 'scrap') NULL DEFAULT NULL",
+    "UPDATE machines SET availability_override = 'checking' WHERE is_broken = 1",
+  ])
 })

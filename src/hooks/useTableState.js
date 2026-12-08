@@ -1,35 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 
-// Rows per page: "-" (null) means nothing chosen yet, so the standard size is used
-export const PAGE_SIZES = [null, 10, 20, 50, 100]
 export const DEFAULT_PAGE_SIZE = 10
-const PAGE_SIZE_KEY = 'rentalapp.pageSize'
-
-// The rows-per-page choice is remembered in this browser, shared by every table
-function readPageSize() {
-  try {
-    const saved = Number(localStorage.getItem(PAGE_SIZE_KEY))
-    return PAGE_SIZES.includes(saved) ? saved : null
-  } catch {
-    return null
-  }
-}
-
-// [choice, pageSize, setChoice]: choice is what the menu shows ("-" = null),
-// pageSize is the number of rows actually used
-export function usePageSize() {
-  const [choice, setChoice] = useState(readPageSize)
-  const save = (size) => {
-    setChoice(size)
-    try {
-      if (size === null) localStorage.removeItem(PAGE_SIZE_KEY)
-      else localStorage.setItem(PAGE_SIZE_KEY, String(size))
-    } catch {
-      // Storage can be blocked; the choice just won't be remembered.
-    }
-  }
-  return [choice, choice ?? DEFAULT_PAGE_SIZE, save]
-}
+export const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 20, 50, 100]
 
 const isEmpty = (v) => v === undefined || v === null || v === ''
 
@@ -64,14 +36,15 @@ const emptyFilters = (keys) => Object.fromEntries(keys.map((k) => [k, []]))
 // rows:         the full list (with any worked-out fields already added)
 // searchFields: fields the search box looks in (a constant list, defined outside the page)
 // filterKeys:   fields that have a filter pill
+// initialFilters: selected filters when the table opens
 // initialSort:  e.g. { key: 'name', dir: 1 }
 // Pass the result straight to <TableCard table={...}>.
-export function useTableState({ rows, searchFields, filterKeys = [], initialSort }) {
+export function useTableState({ rows, searchFields, filterKeys = [], initialFilters, initialSort }) {
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState(() => emptyFilters(filterKeys))
+  const [filters, setFilters] = useState(() => ({ ...emptyFilters(filterKeys), ...initialFilters }))
   const [sort, setSort] = useState(initialSort)
   const [page, setPage] = useState(1)
-  const [pageSizeChoice, pageSize, savePageSize] = usePageSize()
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
   // Does a row pass the search and the filters? `skip` leaves one filter out,
   // so each filter option can show how many rows it would give.
@@ -114,6 +87,11 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialSort
     setPage(1)
   }
 
+  const resetFilters = () => {
+    setFilters({ ...emptyFilters(Object.keys(filters)), ...initialFilters })
+    setPage(1)
+  }
+
   return {
     total: rows.length,
     list,
@@ -122,6 +100,7 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialSort
     filters,
     filtering,
     clearFilters,
+    resetFilters,
     // Props for one <FilterPill>: its options (with counts), the choice and the change handler
     filter: (key, values, labelOf = (v) => v) => ({
       options: values.map((value) => ({
@@ -139,17 +118,20 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialSort
     sortBy: (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 })),
     ...paginate(list, page, pageSize),
     setPage,
-    pageSizeChoice,
+    pageSize,
     changePageSize: (size) => {
-      savePageSize(size)
+      setPageSize(size)
       setPage(1)
     },
-    // After adding a row: clear search and filters and go to the page where it lands.
+    // After adding a row: restore default filters and go to the page where it lands.
     // nextRows is the full list including the new row.
     showRow: (id, nextRows) => {
-      const index = sortRows(nextRows, sort).findIndex((r) => r.id === id)
+      const visible = nextRows.filter((row) => Object.entries(initialFilters ?? {}).every(
+        ([key, values]) => !values.length || values.includes(row[key]),
+      ))
+      const index = sortRows(visible, sort).findIndex((r) => r.id === id)
       setQuery('')
-      setFilters(emptyFilters(Object.keys(filters)))
+      resetFilters()
       setPage(Math.floor(Math.max(index, 0) / pageSize) + 1)
     },
   }

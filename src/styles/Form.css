@@ -210,12 +210,14 @@
   min-width: 0;
 }
 
+.form-field__with-action > input,
 .form-field__with-action .form-field__select {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 /* The focused part draws its ring above the other part's edge */
+.form-field__with-action > input:focus,
 .form-field__with-action .form-field__select:focus,
 .form-field__action:focus-visible {
   position: relative;
@@ -228,11 +230,14 @@
   height: 48px;
   display: grid;
   place-items: center;
-  margin-left: -1.5px; /* share one line with the dropdown */
+  margin-left: -1.5px; /* share one line with the control */
   border-radius: 0 13px 13px 0;
   border: 1.5px solid var(--border);
   background: #f6f9ff;
   color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   transition:
     border-color 0.2s,
@@ -538,7 +543,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Small inline button inside a hint, e.g. "Next free: TES0015 [Use]" */
+/* Small inline button inside a hint, e.g. "Next free: HW0015 [Use]" */
 .form-hint-btn {
   margin-left: 6px;
   padding: 1px 8px;
@@ -575,6 +580,18 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
+}
+
+.form-segmented__hint {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.form-segmented:disabled .form-segmented__option,
+.form-segmented:disabled .form-segmented__option input {
+  cursor: not-allowed;
 }
 
 .form-segmented__track {
@@ -885,35 +902,207 @@
   }
 }
 
-.machine-broken-field {
+
+.form-segmented__option--orange:has(input:checked) {
+  color: #9a3412;
+  background: #ffedd5;
+  border-color: #fdba74;
+}
+.form-segmented__option--red:has(input:checked) {
+  color: #b91c1c;
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+.role-permissions {
+  min-width: 0;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.role-permissions__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 20px;
+  gap: 8px;
+  padding: 15px 16px 12px;
 }
-.machine-broken-field > div { min-width: 0; }
-.machine-broken-field > div > span { font-weight: 500; }
-.machine-broken-switch {
-  display: flex;
-  align-items: center;
-  flex: none;
-  width: 46px;
-  height: 26px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: #cbd5e1;
+
+.role-permissions__action {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
-.machine-broken-switch span {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: white;
-  transition: transform 0.15s;
+
+.role-permissions__action:hover:not(:disabled) {
+  text-decoration: underline;
 }
-.machine-broken-switch[aria-checked="true"] { background: #ea580c; border-color: #ea580c; }
-.machine-broken-switch[aria-checked="true"] span { transform: translateX(20px); }
-.machine-broken-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-.machine-broken-switch:disabled { opacity: 0.5; cursor: default; }
+
+.role-permissions__action:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.role-permissions__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.role-permissions__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.role-permissions__module-column {
+  width: 40%;
+}
+
+.role-permissions__module-column--editable {
+  width: 34%;
+}
+
+.role-permissions__bulk-column {
+  width: 16%;
+}
+
+.role-permissions__bulk-heading,
+.role-permissions__bulk-cell {
+  background: #f6f9ff;
+}
+
+.role-permissions__bulk-heading {
+  color: var(--primary-dark);
+}
+
+.role-permissions__table thead {
+  background: #f6f8fd;
+  color: var(--text-muted);
+}
+
+.role-permissions__table th,
+.role-permissions__table td {
+  padding: 7px 0;
+  border-top: 1px solid #edf1f8;
+  text-align: center;
+}
+
+.role-permissions__table th:first-child {
+  padding-inline: 16px 6px;
+  text-align: start;
+}
+
+.role-permissions__table th:last-child,
+.role-permissions__table td:last-child {
+  padding-inline-end: 6px;
+}
+
+.role-permissions__table thead th {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.role-permissions__table tbody th {
+  color: var(--text-strong);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.role-permissions__control {
+  position: relative;
+  display: inline-grid;
+  width: 34px;
+  height: 32px;
+  place-items: center;
+  vertical-align: middle;
+}
+
+.role-permissions__control input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.role-permissions__control span {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: transparent;
+  pointer-events: none;
+}
+
+.role-permissions__control input:checked + span {
+  border-color: #c2d7ff;
+  background: #e8f1ff;
+  color: var(--primary-dark);
+}
+
+.role-permissions__control input:indeterminate + span {
+  border-color: #c2d7ff;
+  background: #e8f1ff;
+}
+
+.role-permissions__control input:indeterminate + span::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--primary-dark);
+}
+
+.role-permissions__control input:hover:not(:disabled) + span {
+  border-color: var(--primary);
+}
+
+.role-permissions__control input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.role-permissions__control input:disabled {
+  cursor: default;
+}
+
+.role-permissions__control input:disabled:not(:checked) + span {
+  border-color: #e5ebf5;
+  background: #f4f6fa;
+}
+
+.role-permissions__control input:disabled:checked + span {
+  opacity: 0.65;
+}
+
+.role-permissions__unavailable {
+  color: var(--text-placeholder);
+}
+
+@media (forced-colors: active) {
+  .role-permissions__control input {
+    position: static;
+    width: 20px;
+    height: 20px;
+    opacity: 1;
+  }
+
+  .role-permissions__control span {
+    display: none;
+  }
+}

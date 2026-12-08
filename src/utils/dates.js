@@ -1,3 +1,9 @@
+export function validDateOnly(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1000-01-01') return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
 // Date-only values stay as ISO strings internally, without timezone conversion.
 export function formatDate(value) {
   if (!value) return ''
@@ -14,6 +20,12 @@ export function formatDateTime(value, locale = 'en-MY') {
   const date = value ? new Date(value) : null
   if (!date || Number.isNaN(date.getTime())) return ''
   return `${formatDate(date)}, ${date.toLocaleTimeString(locale)}`
+}
+
+export function formatHoverTime(value, timeZone) {
+  const date = value ? new Date(value) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone }).toLowerCase()
 }
 
 export const dateInputValue = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? formatDate(value) : value ?? ''

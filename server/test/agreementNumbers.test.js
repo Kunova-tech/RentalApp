@@ -4,6 +4,7 @@ import { Readable } from 'node:stream'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createApp } from '../src/app.js'
+import { DEFAULT_PERMISSIONS } from '../../src/utils/permissions.js'
 import { createAgreementRepository } from '../src/repositories/agreementRepository.js'
 import { initializeAgreementSchema } from '../src/database/agreementSchema.js'
 import { initializeAgreementReportSchema } from '../src/database/agreementReportSchema.js'
@@ -29,10 +30,14 @@ function fixture(t) {
     snapshot TEXT NOT NULL, process_ids TEXT, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     deleted_at TEXT, deleted_by TEXT)`)
   sqlite.exec('CREATE TABLE process_reports (id TEXT PRIMARY KEY, process_label TEXT)')
+  const defaultsUpsert = (sql) => sql.replace(
+    'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
+    'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
+  )
   let queue = Promise.resolve()
   const db = {
     async execute(sql, params = []) {
-      const statement = sqlite.prepare(sql)
+      const statement = sqlite.prepare(defaultsUpsert(sql))
       return [sql.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
     },
     async getConnection() {
@@ -59,10 +64,7 @@ function fixture(t) {
           unlock = null
           return [[{ released: 1 }]]
         }
-        const query = sql.replaceAll(' FOR UPDATE', '').replaceAll('CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP').replace(
-          'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
-          'ON CONFLICT(kind) DO UPDATE SET configuration = excluded.configuration, updated_by = excluded.updated_by',
-        )
+        const query = defaultsUpsert(sql.replaceAll(' FOR UPDATE', '').replaceAll('CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP'))
         const statement = sqlite.prepare(query)
         try {
           return [query.startsWith('SELECT') ? statement.all(...params) : statement.run(...params)]
@@ -110,6 +112,43 @@ test('defaults persist only reusable fields and owner details, independent of ag
   assert.deepEqual(await repository.defaults('rental'), expected)
   await repository.save(id, 'rental', changed, 'employee', false, true)
   assert.deepEqual((await repository.defaults('rental')).header, { name: 'Updated owner' })
+})
+
+test('the defaults endpoint saves a layout without creating or numbering an agreement', async (t) => {
+  const { db, sqlite } = fixture(t)
+  let permissions = { rentalAgreement: ['view', 'create'], returnAgreement: 'view' }
+  const app = createApp(db, { authenticate: async () => ({ id: 'employee-1', permissions }) })
+  const request = (kind, method = 'GET', body) => new Promise((resolve) => {
+    const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
+    Object.assign(req, { url: `/api/agreements/defaults/${kind}`, method, headers: { 'content-type': 'application/json' } })
+    let status
+    app.emit('request', req, { writeHead(code) { status = code }, end(data) { resolve({ status, body: JSON.parse(data) }) } })
+  })
+  const field = { id: 'custom-note', label: 'Note', type: 'text', lines: 3 }
+  const section = { id: 'hirer', title: 'Hirer', place: 'card' }
+  const configuration = {
+    header: { name: 'Owner company' },
+    template: [{ ...section, fields: [{ ...field, value: 'Private note' }] }],
+  }
+  assert.equal((await request('rental', 'PUT', configuration)).status, 403)
+  permissions = { rentalAgreement: ['view', 'create', 'edit'], returnAgreement: ['view', 'edit'] }
+  assert.equal((await request('rental', 'PUT', { header: {} })).status, 400)
+  assert.equal((await request('rental', 'PUT', configuration)).status, 200)
+  assert.equal((await request('rental', 'PUT', { ...configuration, header: { name: 'New owner' } })).status, 200)
+  assert.deepEqual((await request('rental')).body.data, {
+    header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
+  })
+  assert.equal((await request('return')).body.data, null)
+  const returnDefaults = {
+    header: { name: 'Return owner' },
+    template: [{ ...section, fields: [{ ...field, id: 'custom-return-note', label: 'Return note' }] }],
+  }
+  assert.equal((await request('return', 'PUT', returnDefaults)).status, 200)
+  assert.deepEqual((await request('return')).body.data, returnDefaults)
+  assert.deepEqual((await request('rental')).body.data, {
+    header: { name: 'New owner' }, template: [{ ...section, fields: [field] }],
+  })
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 0)
 })
 
 test('failure saving defaults rolls back the agreement too', async (t) => {
@@ -216,7 +255,7 @@ test('number endpoint requires login, validates requests and returns formatted n
   let loggedIn = true
   const app = createApp(db, { authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
-    return { id: 'employee' }
+    return { id: 'employee', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (body, method = 'POST') => new Promise((resolve) => {
     const req = Readable.from([Buffer.from(JSON.stringify(body))])
@@ -349,7 +388,7 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   let loggedIn = true
   const app = createApp(db, { authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
-    return { id: 'employee-1' }
+    return { id: 'employee-1', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (path, method, body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
@@ -359,20 +398,28 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   })
   const id = randomUUID()
   const path = `/api/agreements/${id}`
-  const snapshot = { values: { no: '00001', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{}], machines: [] }
+  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
   assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
   for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
     { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {
     assert.equal((await request(path, 'PUT', body)).status, 400)
   }
+  for (const rate of [undefined, null, '', ' ', ',', 'abc', '-1']) {
+    const rejected = await request(path, 'PUT', {
+      kind: 'return', snapshot: { ...snapshot, items: [...snapshot.items, { rate }] },
+    })
+    assert.equal(rejected.status, 400)
+    assert.match(rejected.body.error, /equipment item 2/)
+  }
   assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 200)
   assert.deepEqual((await request(path, 'GET')).body.data.snapshot, snapshot)
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, values: { no: 'RETURN-EDIT' } } })).status, 403)
   const nextPath = `/api/agreements/${randomUUID()}`
   const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.number, '00002')
   assert.equal((await request(nextPath, 'GET')).body.data.snapshot.values.no, '00002')
-  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).body.data.number, '00002')
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).status, 403)
   assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: 'invalid' })).status, 400)
   assert.deepEqual((await request('/api/agreements/process-links', 'GET')).body.data, [])
   assert.equal((await request('/api/agreements/process-links', 'POST', {})).status, 405)
@@ -530,14 +577,16 @@ test('agreement report startup backfills historical rental and return data once 
   assert.deepEqual(await createAgreementReportRepository(db).list(), before)
 })
 
-test('agreement report endpoints authenticate and validate, and ignore client-supplied deletion actors', async (t) => {
+test('agreement reports allow authorized deletion and keep the audit record', async (t) => {
   const { db, repository } = fixture(t)
   const id = randomUUID()
   await repository.save(id, 'rental', autoSnapshot, 'creator')
   let authenticated = true
+  let superAdmin = false
   const app = createApp(db, { authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
-    return { id: 'real-user', name: 'Real Employee' }
+    return superAdmin ? { id: 'real-user', role: 'super_admin' }
+      : { id: 'real-user', permissions: { ...DEFAULT_PERMISSIONS, rentalAgreement: 'view' } }
   } })
   const request = (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
@@ -548,12 +597,14 @@ test('agreement report endpoints authenticate and validate, and ignore client-su
   const path = `/api/agreement-reports/${id}`
   assert.equal((await request('/api/agreement-reports')).body.data.length, 1)
   assert.equal((await request('/api/agreement-reports', 'POST')).status, 405)
-  assert.equal((await request('/api/agreement-reports/invalid', 'DELETE')).status, 400)
-  assert.equal((await request(`/api/agreement-reports/${randomUUID()}`, 'DELETE')).status, 404)
   assert.equal((await request(path, 'PUT')).status, 405)
-  const result = await request(path, 'DELETE', { deletedBy: { name: 'Forged actor' } })
-  assert.equal(result.status, 200)
-  assert.deepEqual(result.body.data.deletedBy, { id: 'real-user', name: 'Real Employee' })
+  assert.equal((await request(path, 'DELETE')).status, 403)
+  assert.equal((await request('/api/agreement-reports')).body.data[0].deletedAt, null)
+  superAdmin = true
+  assert.equal((await request(path, 'DELETE')).status, 200)
+  const [deleted] = (await request('/api/agreement-reports')).body.data
+  assert.ok(deleted.deletedAt)
+  assert.equal(deleted.deletedBy.id, 'real-user')
   authenticated = false
   assert.equal((await request('/api/agreement-reports')).status, 401)
   assert.equal((await request(path, 'DELETE')).status, 401)
@@ -564,7 +615,7 @@ test('process agreement endpoint validates IDs and requires authentication', asy
   let loggedIn = true
   const app = createApp(db, { authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
-    return { id: 'employee-1' }
+    return { id: 'employee-1', permissions: DEFAULT_PERMISSIONS }
   } })
   const request = (id, method = 'GET') => new Promise((resolve) => {
     const req = Readable.from([])

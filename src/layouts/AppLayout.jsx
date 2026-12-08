@@ -7,6 +7,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useLanguage } from '../contexts/LanguageContext'
 import { NAV_PAGES } from '../constants/navItems'
 import Sidebar from '../components/Sidebar'
+import { canAccess } from '../utils/permissions'
 import '../styles/AppLayout.css'
 
 const COLLAPSED_KEY = 'rentalapp.sidebarCollapsed'
@@ -87,6 +88,9 @@ export default function AppLayout() {
 
   if (loading) return <div role="status">{t('employee.loading')}</div>
   if (!user) return <Navigate to="/login" replace />
+  const canOpen = !current || canAccess(user, current.module)
+  const firstAllowed = !canOpen && NAV_PAGES.find((page) => canAccess(user, page.module))
+  if (firstAllowed) return <Navigate to={firstAllowed.path} replace />
   return (
     <div className={className}>
       <AuroraBackground fixed />
@@ -122,7 +126,7 @@ export default function AppLayout() {
         </header>
 
         <main className="app__content">
-          <Outlet />
+          {canOpen ? <Outlet /> : <p role="status">{t('roles.noAccess')}</p>}
         </main>
       </div>
     </div>

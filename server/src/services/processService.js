@@ -1,7 +1,29 @@
 import { randomUUID } from 'node:crypto'
 import { processJson } from '../models/processModel.js'
-import { validateProcess } from '../validators/processValidator.js'
+import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
+import { rentalProcessPricing } from '../utils/agreementProcesses.js'
+
+function batchEntries(body, pricing = [], linkExisting = false) {
+  const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
+  if (!body?.customerId || !Array.isArray(body.items) || !body.items.length) throw invalid()
+  const { customerId, rentalDate, endDate } = body
+  const entries = body.items.map((item, index) => ({
+    id: processId(item?.id),
+    ...(linkExisting && item.existingProcess === true ? { existingProcess: true } : {}),
+    values: {
+      ...validateProcess({
+        machineId: item?.machineId, customerId,
+        rentalDate: linkExisting && item?.existingProcess === true ? item.rentalDate ?? rentalDate : rentalDate,
+        endDate: linkExisting && item?.existingProcess === true ? item.endDate ?? endDate : endDate,
+      }),
+      pricing: pricing[index],
+    },
+  }))
+  if (new Set(entries.map(({ id }) => id)).size !== entries.length ||
+      new Set(entries.map(({ values }) => values.machineId)).size !== entries.length) throw invalid()
+  return entries
+}
 
 export function createProcessService(repository) {
   const get = async (id) => {
@@ -15,7 +37,7 @@ export function createProcessService(repository) {
     async confirmReturn(id) {
       const process = await get(id)
       if (process.returnedAt) return process
-      if (!await repository.confirmReturn(id)) throw Object.assign(new Error('Only enabled rentals that have started can be returned.'), { status: 409 })
+      if (!await repository.confirmReturn(id)) throw Object.assign(new Error('Only enabled rentals that have started and have a saved rental agreement can be returned.'), { status: 409 })
       return get(id)
     },
     async changeStatus(id, body) {
@@ -26,12 +48,42 @@ export function createProcessService(repository) {
       if (!await repository.remove(id, user)) throw Object.assign(new Error('Process not found.'), { status: 404 })
       return { id }
     },
-    async list() { return (await repository.list()).map(processJson) },
+    async list(machineId) { return (await repository.list(machineId)).map(processJson) },
     async create(body, user) {
       const values = validateProcess(body)
       const id = randomUUID()
       await repository.save(id, values, false, user)
       return get(id)
+    },
+    async createBatch(body, user) {
+      return repository.createBatch(batchEntries(body), user)
+    },
+    prepareRentalAgreement(snapshot, customerId, user) {
+      const entries = batchEntries({
+        customerId, items: snapshot.items,
+        rentalDate: snapshot.values.hireFrom, endDate: snapshot.values.hireTo,
+      }, rentalProcessPricing(snapshot), true)
+      return async (connection) => {
+        const processes = await repository.saveBatch(connection, entries, user)
+        return {
+          ...snapshot,
+          items: snapshot.items.map(({ existingProcess: _existingProcess, ...item }, index) => {
+            const process = processes[index]
+            return { ...item, id: process.id, machineId: process.machineId, unit: process.machine.unitNo, process }
+          }),
+          machines: processes.map((process) => process.machine),
+        }
+      }
+    },
+    prepareReturnAgreement(snapshot) {
+      const ids = snapshot.items.map((item) => processId(item.process?.id))
+      if (new Set(ids).size !== ids.length) {
+        throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
+      }
+      return async (connection) => {
+        await repository.checkReturnedEquipment(connection, ids)
+        return snapshot
+      }
     },
     async update(id, body) {
       await repository.save(id, validateProcess(body), true)
