@@ -921,9 +921,37 @@
   background: #fff;
 }
 
+.role-permissions__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 15px 16px 12px;
+}
+
+.role-permissions__action {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.role-permissions__action:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.role-permissions__action:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .role-permissions__title {
   margin: 0;
-  padding: 15px 16px 12px;
   color: var(--text-strong);
   font-size: 15px;
   font-weight: 700;
@@ -938,6 +966,23 @@
 
 .role-permissions__module-column {
   width: 40%;
+}
+
+.role-permissions__module-column--editable {
+  width: 34%;
+}
+
+.role-permissions__bulk-column {
+  width: 16%;
+}
+
+.role-permissions__bulk-heading,
+.role-permissions__bulk-cell {
+  background: #f6f9ff;
+}
+
+.role-permissions__bulk-heading {
+  color: var(--primary-dark);
 }
 
 .role-permissions__table thead {
@@ -970,6 +1015,7 @@
 .role-permissions__table tbody th {
   color: var(--text-strong);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .role-permissions__control {
@@ -1006,6 +1052,20 @@
   border-color: #c2d7ff;
   background: #e8f1ff;
   color: var(--primary-dark);
+}
+
+.role-permissions__control input:indeterminate + span {
+  border-color: #c2d7ff;
+  background: #e8f1ff;
+}
+
+.role-permissions__control input:indeterminate + span::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--primary-dark);
 }
 
 .role-permissions__control input:hover:not(:disabled) + span {
