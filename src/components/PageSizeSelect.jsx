@@ -4,10 +4,8 @@ import { ChevronDownIcon } from './icons'
 
 // "Rows per page" picker in the table footer. A styled list that opens
 // upwards (the footer sits at the bottom of the card).
-// `null` in options/value is the "-" choice: nothing picked, so the table
-// uses its standard page size (`defaultSize`).
 // Keyboard: ↑ ↓ to move, Enter/Space to choose, Escape to close.
-export default function PageSizeSelect({ value, options, defaultSize, onChange }) {
+export default function PageSizeSelect({ value, options, onChange }) {
   const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
@@ -67,7 +65,7 @@ export default function PageSizeSelect({ value, options, defaultSize, onChange }
             }
           }}
         >
-          <span id="rows-per-page-value">{value ?? '-'}</span>
+          <span id="rows-per-page-value">{value}</span>
           <ChevronDownIcon width={16} height={16} />
         </button>
 
@@ -81,11 +79,10 @@ export default function PageSizeSelect({ value, options, defaultSize, onChange }
           >
             {options.map((size) => (
               <li
-                key={size ?? 'default'}
+                key={size}
                 role="option"
                 tabIndex={-1}
                 aria-selected={size === value}
-                aria-label={size === null ? t('table.rowsDefault', { size: defaultSize }) : undefined}
                 className="size-select__option"
                 onClick={() => choose(size)}
                 onKeyDown={(e) => {
@@ -95,14 +92,8 @@ export default function PageSizeSelect({ value, options, defaultSize, onChange }
                   }
                 }}
               >
-                {size === null ? (
-                  <span className="size-select__num">-</span>
-                ) : (
-                  <>
-                    <span className="size-select__num">{size}</span>
-                    <span className="size-select__unit">{t('table.rowsUnit')}</span>
-                  </>
-                )}
+                <span className="size-select__num">{size}</span>
+                <span className="size-select__unit">{t('table.rowsUnit')}</span>
               </li>
             ))}
           </ul>

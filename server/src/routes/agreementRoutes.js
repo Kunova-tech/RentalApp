@@ -41,7 +41,7 @@ export function createAgreementRoutes(repository, processService, customerServic
         ])
         const companies = customers.filter((customer) => customer.status === 'enable')
           .map(agreementCompany)
-        const machines = equipment.filter((machine) => machine.status === 'enable' && machine.availability === 'in_stock')
+        const machines = equipment.filter((machine) => machine.availability === 'in_stock')
           .map(agreementMachine)
         const companyIds = new Set(companies.map(({ id }) => id))
         const linkedIds = new Set(links.filter(({ kind }) => kind === 'rental').map(({ processId }) => processId))

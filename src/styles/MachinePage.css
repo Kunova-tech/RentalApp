@@ -54,10 +54,6 @@
   margin-inline: 0;
 }
 
-.machine-processes .data-footer {
-  flex-shrink: 0;
-}
-
 .machine-processes__date {
   display: flex;
   align-items: center;

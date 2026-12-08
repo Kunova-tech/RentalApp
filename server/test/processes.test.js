@@ -391,7 +391,7 @@ test('process status persists independently of the linked machine and can be re-
   const disabled = await request(`/${id}/status`, 'PATCH', { status: 'disable' })
   assert.equal(disabled.status, 200)
   assert.equal(disabled.body.data.status, 'disable')
-  assert.equal(disabled.body.data.machine.status, 'enable')
+  assert.equal(disabled.body.data.machine.status, undefined)
   assert.equal((await request()).body.data[0].status, 'disable')
   assert.equal((await request(`/${id}`)).body.data.status, 'disable')
   assert.equal((await request(`/${id}/status`, 'PATCH', { status: 'enable' })).body.data.status, 'enable')

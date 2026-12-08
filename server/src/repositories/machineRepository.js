@@ -17,10 +17,6 @@ export function createMachineRepository(db) {
       const [result] = await db.execute(`UPDATE machines SET availability_override = ? WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [availability, id])
       return result.affectedRows
     },
-    async changeStatus(id, status) {
-      const [result] = await db.execute('UPDATE machines SET status = ? WHERE id = ? AND deleted_at IS NULL', [status, id])
-      return result.affectedRows
-    },
     async list() {
       const [rows] = await db.execute(`${SELECT} WHERE deleted_at IS NULL ORDER BY id DESC`)
       return rows

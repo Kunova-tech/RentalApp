@@ -561,6 +561,12 @@ export default function AgreementPaper({
     </div>
   )
   const terms = header.terms.split('\n').filter((line) => line.trim())
+  const signatureHeading = (key, label, fallback) => customizing ? (
+    <input autoComplete="off" className="agr-head-input" aria-label={t(label)} placeholder={fallback}
+      value={header[key] ?? fallback} onChange={(event) => onHeaderChange(key, event.target.value)} />
+  ) : (
+    <p className="agr-sign__who">{header[key]?.trim() || fallback}</p>
+  )
 
   // A fill-in line under a signature (name, NRIC, date…). Empty lines print blank,
   // ready to be written on by hand.
@@ -734,7 +740,7 @@ export default function AgreementPaper({
       <div className="agr-sign">
         <div>
           <div className="agr-sign__line" />
-          <p className="agr-sign__who">Hirer’s Signature &amp; Company Stamp</p>
+          {signatureHeading('hirerSignatureHeading', 'agreement.hirerSignatureHeading', 'Hirer’s Signature & Company Stamp')}
           <div className="agr-sign__fields">
             {signLine('signHirerName', 'Name')}
             {signLine('signHirerNric', 'NRIC No.')}
@@ -743,7 +749,7 @@ export default function AgreementPaper({
         </div>
         <div>
           <div className="agr-sign__line" />
-          <p className="agr-sign__who">For {header.name}</p>
+          {signatureHeading('ownerSignatureHeading', 'agreement.ownerSignatureHeading', `For ${header.name}`)}
           <div className="agr-sign__fields">
             {signLine('signOwnerName', 'Name')}
             {signLine('signOwnerTitle', 'Designation')}

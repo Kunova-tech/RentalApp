@@ -1,6 +1,5 @@
 import { machineJson } from '../models/machineModel.js'
 import { validateMachine, validateMachineCondition } from '../validators/machineValidator.js'
-import { validateStatus } from '../validators/statusValidator.js'
 import { MACHINE_NUMBER_PREFIX, nextMachineNumber, normalizeMachinePrefix } from '../../../src/utils/machines.js'
 
 function validatePrefix(value) {
@@ -40,10 +39,6 @@ export function createMachineService(repository) {
     },
     async list() { return (await repository.list()).map(machineJson) },
     get,
-    async changeStatus(id, body) {
-      if (!await repository.changeStatus(id, validateStatus(body))) throw notFound()
-      return get(id)
-    },
     async nextTesNo(value) {
       const prefix = validatePrefix(value ?? MACHINE_NUMBER_PREFIX)
       return nextMachineNumber(await repository.listTesNumbers(), prefix)

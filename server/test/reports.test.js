@@ -29,7 +29,7 @@ function fixture(t, authenticated = true) {
       created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT, number TEXT, snapshot TEXT,
       process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT);
-    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, purchase_date DATE, availability_override TEXT DEFAULT NULL, status TEXT DEFAULT 'enable', deleted_at TEXT);
+    CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, purchase_date DATE, availability_override TEXT DEFAULT NULL, deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, created_at TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, process_label TEXT, machine_id INTEGER, customer_id TEXT, price NUMERIC, rate NUMERIC, rate_unit TEXT,
       rental_date TEXT, end_date TEXT, rental_time TEXT, return_time TEXT, returned_at TEXT,
@@ -235,7 +235,7 @@ test('creating a process records its full original snapshot once, unaffected by 
 
 test('agreement batch creates one numbered process per machine and can be retried without duplicate reports', async (t) => {
   const { db, request, machines } = fixture(t)
-  db.exec("INSERT INTO machines (id, unit_no, status) VALUES (2, 'UNIT002', 'disable')")
+  db.exec("INSERT INTO machines (id, unit_no, availability_override) VALUES (2, 'UNIT002', 'checking')")
   const items = [
     { id: '00000000-0000-4000-8000-000000000004', machineId: '1' },
     { id: '00000000-0000-4000-8000-000000000005', machineId: '2' },
@@ -251,7 +251,7 @@ test('agreement batch creates one numbered process per machine and can be retrie
 
   const previous = (await request('/api/processes', 'POST', { ...input, processNumber: 'P-00020' })).body.data
   assert.equal((await request(`/api/processes/${previous.id}`, 'DELETE')).status, 200)
-  db.exec("UPDATE sqlite_sequence SET seq = 100 WHERE name = 'process_reports'; UPDATE machines SET status = 'enable' WHERE id = 2")
+  db.exec("UPDATE sqlite_sequence SET seq = 100 WHERE name = 'process_reports'; UPDATE machines SET availability_override = NULL WHERE id = 2")
   assert.equal((await request('/api/processes/next-number')).body.data, 'P-00021')
   const created = await save()
   assert.equal(created.status, 201)

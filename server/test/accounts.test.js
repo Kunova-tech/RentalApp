@@ -494,7 +494,7 @@ test('Company and Machine permissions independently authorize create, edit, dele
     permissions = { [module]: ['view', 'edit'] }
     assert.equal((await request(path, 'POST', {})).status, 403)
     assert.equal((await request(record, 'PUT', {})).status, 400)
-    assert.equal((await request(`${record}/status`, 'PATCH', {})).status, 400)
+    assert.equal((await request(`${record}/${module === 'machine' ? 'availability' : 'status'}`, 'PATCH', {})).status, 400)
     assert.equal((await request(record, 'DELETE')).status, 403)
 
     permissions = { [module]: ['view', 'delete'] }

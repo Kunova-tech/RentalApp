@@ -28,6 +28,10 @@ test('measurement and paged agreements render without editing handlers or duplic
       { value: { t: (key) => key } }, createElement(AgreementPaper, { ...props, ...extra })))
 
     assert.match(render({ printPlan: 'measure', printLayout: true }), /SAMPLE-001/)
+    assert.match(render({ customizing: true }), /aria-label="agreement.ownerSignatureHeading"[^>]*value="For Sample Company"/)
+    assert.match(render({
+      printLayout: true, header: { ...props.header, ownerSignatureHeading: 'Authorized Owner Signature' },
+    }), /class="agr-sign__who">Authorized Owner Signature<\/p>/)
     const paged = render({ printPlan: [[0], []] })
     assert.equal((paged.match(/class="agr-sheet"/g) || []).length, 2)
     const ids = [...paged.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1])
@@ -72,11 +76,15 @@ test('measurement and paged agreements render without editing handlers or duplic
       }, agreementPage)))
     assert.equal((returnAgreement.match(/agr-items__amount">773\.33<\/td>/g) || []).length, 2)
     assert.match(returnAgreement, />1,566\.66</)
+    assert.match(returnAgreement, />agreement\.back</)
     const returnTemplate = renderToStaticMarkup(createElement(LanguageContext.Provider,
       { value: { t: (key) => key } }, createElement(MemoryRouter, {
         initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return' } }],
       }, agreementPage)))
     assert.match(returnTemplate, /id="agr-panel-return"[\s\S]*aria-label="agreement.addReturnedMachine"/)
+    assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-rental-rental"|id="agr-tab-rental-rental"[^>]*role="tab"/)
+    assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-return-return"|id="agr-tab-return-return"[^>]*role="tab"/)
+    assert.doesNotMatch(returnTemplate, />agreement\.back</)
     for (const label of ['agreement.addMachine', 'agreement.addReturnedMachine']) {
       assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">process.selectCustomer</span>`))
     }

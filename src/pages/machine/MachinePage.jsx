@@ -5,17 +5,15 @@ import Dropdown from '../../components/Dropdown'
 import FilterPill from '../../components/FilterPill'
 import { Clip } from '../../components/TableCells'
 import TableCard from '../../components/TableCard'
-import useActionColumn from '../../hooks/useActionColumn'
+import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
-import StatusToggle from '../../components/StatusToggle'
-import StatusFilter from '../../components/StatusFilter'
-import { BuildingIcon, MachineIcon, TagIcon, TrashIcon } from '../../components/icons'
+import { BuildingIcon, EyeIcon, MachineIcon, PencilIcon, TagIcon, TrashIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { canAccess } from '../../utils/permissions'
 import { machineApi } from '../../api/machineApi'
 import { machineTypeLabel } from '../../utils/machineOptions'
-import { formatMachinePurchaseDate, machineMoney } from '../../utils/machines'
+import { formatMachinePurchaseDate } from '../../utils/machines'
 import { malaysiaDate } from '../../utils/processAgreements'
 import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
@@ -99,7 +97,6 @@ export default function MachinePage() {
     rows: visibleMachines,
     searchFields: SEARCH_FIELDS,
     filterKeys: FILTER_KEYS,
-    initialFilters: { status: ['enable'] },
     initialSort: { key: 'unitNo', dir: 1 },
   })
 
@@ -125,24 +122,6 @@ export default function MachinePage() {
     setToast(t('editMachine.saved', { unit: updated.unitNo }))
   }
   const viewed = viewing && all.find((m) => m.id === viewing.id)
-
-  const changeStatus = async (row, status) => {
-    if (mutation.current) return
-    mutation.current = true
-    setBusyId(row.id)
-    try {
-      const updated = await machineApi.status(row.id, status)
-      setMachines((list) => list.map((item) => item.id === row.id ? updated : item))
-      if (status === 'disable' && viewing?.id === row.id) setViewing(null)
-      setUndo(null)
-      setToast(t('status.saved'))
-    } catch {
-      setToast(t('status.error'))
-    } finally {
-      mutation.current = false
-      setBusyId('')
-    }
-  }
 
   const deleteMachine = async () => {
     if (!deleting || mutation.current) return
@@ -191,19 +170,24 @@ export default function MachinePage() {
     { key: 'supplier', label: t('machine.col.supplier'), sortable: true, priority: 'p3', className: 'machine-supplier', render: (m) => <Clip text={m.supplier} /> },
     { key: 'purchaseDate', label: t('machineField.purchaseDate'), sortable: true, priority: 'p2',
       render: (m) => <Clip text={formatMachinePurchaseDate(m.purchaseDate, today, lang)} /> },
-    // { key: 'rentalRevenue', label: t('machineField.rentalRevenue'), sortable: true, align: 'right', render: (m) => `RM ${machineMoney.format(m.rentalRevenue ?? 0)}` },
     { key: 'availability', label: t('machine.availability'), sortable: true, render: (m) => {
       const availability = m.availability || 'in_stock'
       const tone = { in_stock: 'green', rented_out: 'blue', checking: 'orange', scrap: 'red' }[availability] || 'grey'
       return <span className={`badge badge--dot badge--${tone}`}>{t(`machine.availability.${availability}`)}</span>
     } },
-    { key: 'status', label: t('status.label'), sortable: true, render: (m) => <StatusToggle value={m.status} label={m.unitNo}
-      disabled={Boolean(busyId)} onChange={canEdit ? (status) => changeStatus(m, status) : undefined} /> },
-    useActionColumn((m) => m.unitNo, {
-      view: (m) => { if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() }) },
-      edit: canEdit ? (m) => { if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() }) } : undefined,
-      remove: canDelete ? (m) => { if (!mutation.current) setDeleting(m) } : undefined,
-    }),
+    { key: 'action', label: t('table.action'), className: 'action-col', render: (m) => (
+      <RowActions label={m.unitNo} actions={[
+        { label: t('row.view'), icon: EyeIcon, onClick: () => {
+          if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() })
+        } },
+        canEdit && { label: t('row.edit'), icon: PencilIcon, onClick: () => {
+          if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() })
+        } },
+        canDelete && { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => {
+          if (!mutation.current) setDeleting(m)
+        } },
+      ].filter(Boolean)} />
+    ) },
   ]
 
   return (
@@ -218,7 +202,6 @@ export default function MachinePage() {
         search={{ placeholder: t('machine.search'), label: t('machine.searchLabel') }}
         filters={
           <>
-            <StatusFilter table={table} />
             <Dropdown
               filterIcon={MachineIcon}
               aria-label={t('machine.availability')}

@@ -1,5 +1,5 @@
 import { useLanguage } from '../contexts/LanguageContext'
-import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '../hooks/useTableState'
+import { PAGE_SIZES } from '../hooks/useTableState'
 import PageSizeSelect from './PageSizeSelect'
 import Pagination from './Pagination'
 
@@ -11,7 +11,7 @@ export default function TableFooter({
   page,
   pageCount,
   onPageChange,
-  pageSizeChoice,
+  pageSize,
   onPageSizeChange,
   summary,
 }) {
@@ -41,9 +41,8 @@ export default function TableFooter({
             <span>{showing}</span>
             <span className="data-footer__divider" aria-hidden="true" />
             <PageSizeSelect
-              value={pageSizeChoice}
+              value={pageSize}
               options={PAGE_SIZES}
-              defaultSize={DEFAULT_PAGE_SIZE}
               onChange={onPageSizeChange}
             />
           </div>

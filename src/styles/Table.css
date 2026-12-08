@@ -20,6 +20,7 @@
 /* ---------- Toolbar: search, filter, count, one main action on the right ---------- */
 
 .data-toolbar {
+  flex: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -155,6 +156,7 @@
   min-height: 0;
   margin: 0 -24px;
   overflow: auto;
+  overscroll-behavior-y: contain;
 }
 
 .data-table {
@@ -587,6 +589,7 @@ th[aria-sort='descending'] .sort-btn svg {
 /* ---------- Footer: "Showing 1–10 of 47 | Rows per page [10]"  ·  pages ---------- */
 
 .data-footer {
+  flex: none;
   display: grid;
   gap: 12px;
   padding-top: 14px;

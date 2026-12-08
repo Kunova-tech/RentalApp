@@ -112,7 +112,7 @@ export default function TableCard({
           page={table.currentPage}
           pageCount={table.pageCount}
           onPageChange={table.setPage}
-          pageSizeChoice={table.pageSizeChoice}
+          pageSize={table.pageSize}
           onPageSizeChange={table.changePageSize}
           summary={footerSummary}
         />
