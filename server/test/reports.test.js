@@ -260,7 +260,7 @@ test('agreement batch creates one numbered process per machine and can be retrie
 
 test('Rental Agreement equipment options and saves can reuse an unlinked Process', async (t) => {
   const { db, request, setActor } = fixture(t)
-  const process = (await request('/api/processes', 'POST', input)).body.data
+  const process = (await request('/api/processes', 'POST', { ...input, endDate: '2026-11-30' })).body.data
   setActor({ ...deletingAccount, permissions: { rentalAgreement: ['view', 'create'] } })
   const options = async () => (await request('/api/agreements/rental-options')).body.data
   assert.deepEqual((await options()).rentals.map(({ id, processNumber, customerId, rentalDate, endDate }) =>
@@ -283,6 +283,8 @@ test('Rental Agreement equipment options and saves can reuse an unlinked Process
   const saved = await request(path, 'PUT', body)
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.snapshot.items[0].process.id, process.id)
+  assert.equal(saved.body.data.snapshot.values.hireTo, '')
+  assert.equal(saved.body.data.snapshot.items[0].process.endDate, '2026-11-30')
   assert.deepEqual((await request(path, 'PUT', body)).body, saved.body)
   assert.deepEqual((await options()).rentals, [])
   assert.equal((await request(anotherPath, 'PUT', body)).status, 409)

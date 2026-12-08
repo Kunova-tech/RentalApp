@@ -33,9 +33,14 @@ export function createMachineRepository(db) {
       const [rows] = await db.execute('SELECT tes_no FROM machines')
       return rows.map((row) => row.tes_no)
     },
-    async create(values) {
+    async create(values, prefix) {
       const columns = Object.values(MACHINE_COLUMNS)
-      const [result] = await db.execute(`INSERT INTO machines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values.map((value) => value ?? null))
+      const params = values.map((value) => value ?? null)
+      if (prefix !== undefined) {
+        columns.push('tes_no_prefix')
+        params.push(prefix)
+      }
+      const [result] = await db.execute(`INSERT INTO machines (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, params)
       return result.insertId
     },
     async update(id, values, availability) {

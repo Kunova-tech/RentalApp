@@ -1,7 +1,15 @@
 import { machineJson } from '../models/machineModel.js'
 import { validateMachine, validateMachineCondition } from '../validators/machineValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
-import { nextMachineNumber } from '../../../src/utils/machines.js'
+import { MACHINE_NUMBER_PREFIX, nextMachineNumber, normalizeMachinePrefix } from '../../../src/utils/machines.js'
+
+function validatePrefix(value) {
+  const prefix = normalizeMachinePrefix(value)
+  if (prefix === null) {
+    throw Object.assign(new Error('Invalid machine number prefix.'), { status: 400 })
+  }
+  return prefix
+}
 
 function validateAvailability(body) {
   if (!['in_stock', 'checking', 'scrap'].includes(body?.availability)) {
@@ -36,11 +44,14 @@ export function createMachineService(repository) {
       if (!await repository.changeStatus(id, validateStatus(body))) throw notFound()
       return get(id)
     },
-    async nextTesNo() {
-      return nextMachineNumber(await repository.listTesNumbers())
+    async nextTesNo(value) {
+      const prefix = validatePrefix(value ?? MACHINE_NUMBER_PREFIX)
+      return nextMachineNumber(await repository.listTesNumbers(), prefix)
     },
     async create(body) {
-      const id = await repository.create(validateMachine(body))
+      const values = validateMachine(body)
+      const prefix = body.tesNoPrefix === undefined ? undefined : validatePrefix(body.tesNoPrefix)
+      const id = await repository.create(values, prefix)
       return get(id, false)
     },
     async update(id, body) {

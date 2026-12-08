@@ -15,6 +15,7 @@ export function machineJson(row) {
       ? (row[MACHINE_COLUMNS[field]] == null ? null : Number(row[MACHINE_COLUMNS[field]]))
       : row[MACHINE_COLUMNS[field]] ?? ''])),
     ...(row.purchase_date instanceof Date ? { purchaseDate: row.purchase_date.toISOString().slice(0, 10) } : {}),
+    ...(row.tes_no_prefix == null ? {} : { tesNoPrefix: row.tes_no_prefix }),
     ...(row.rental_revenue == null ? {} : { rentalRevenue: Number(row.rental_revenue) }),
   }
 }

@@ -32,15 +32,26 @@ export function formatMachinePurchaseDate(value, today, lang) {
   return chinese ? `${date}（${parts.join('')}）` : `${date} (${parts.join(' ')})`
 }
 
-export function nextMachineNumber(numbers) {
+export const MACHINE_NUMBER_PREFIX = ''
+export const MACHINE_PREFIX_LIMIT = 16
+
+export function normalizeMachinePrefix(value) {
+  if (typeof value !== 'string') return null
+  const prefix = value.trim().toUpperCase()
+  return prefix.length <= MACHINE_PREFIX_LIMIT && /^(?:[A-Z][A-Z-]*)?$/.test(prefix) ? prefix : null
+}
+
+export function nextMachineNumber(numbers, prefix = MACHINE_NUMBER_PREFIX) {
   let highest = 0n
   for (const number of numbers) {
-    const match = /^(?:HW|TES)(\d+)$/i.exec(number)
-    if (!match) continue
-    const suffix = BigInt(match[1])
+    const text = String(number ?? '').toUpperCase()
+    const numeric = prefix === 'HW' && text.startsWith('TES')
+      ? text.slice(3) : text.startsWith(prefix) ? text.slice(prefix.length) : ''
+    if (!/^\d+$/.test(numeric)) continue
+    const suffix = BigInt(numeric)
     if (suffix > highest) highest = suffix
   }
-  return `HW${String(highest + 1n).padStart(4, '0')}`
+  return `${prefix}${String(highest + 1n).padStart(4, '0')}`
 }
 
 export function machineProblem(name, value, machines = [], excludeId) {

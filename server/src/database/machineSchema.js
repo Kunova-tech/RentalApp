@@ -12,6 +12,7 @@ export async function initializeMachineSchema(db) {
       frp_value DECIMAL(12,2) NULL,
       availability_override ENUM('checking', 'scrap') NULL DEFAULT NULL,
       tes_no VARCHAR(80) NOT NULL,
+      tes_no_prefix VARCHAR(16) NULL DEFAULT NULL,
       unit_no VARCHAR(120) NOT NULL,
       engine_no VARCHAR(120) NOT NULL DEFAULT '',
       serial_no VARCHAR(120) NOT NULL DEFAULT '',
@@ -34,5 +35,8 @@ export async function initializeMachineSchema(db) {
   }
   if (!columns.some((column) => column.Field === 'purchase_date')) {
     await db.execute('ALTER TABLE machines ADD COLUMN purchase_date DATE NULL DEFAULT NULL')
+  }
+  if (!columns.some((column) => column.Field === 'tes_no_prefix')) {
+    await db.execute('ALTER TABLE machines ADD COLUMN tes_no_prefix VARCHAR(16) NULL DEFAULT NULL')
   }
 }

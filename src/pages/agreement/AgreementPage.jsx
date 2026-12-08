@@ -59,6 +59,7 @@ const newItem = (unit = '', extra = {}) => ({
 
 const KINDS = ['rental', 'return']
 const PROCESS_DATES = new Set(['hireFrom', 'hireTo'])
+const PROCESS_START_DATE = new Set(['hireFrom'])
 
 function equipmentLabel(unit, typeLabel) {
   return typeLabel && typeLabel !== unit ? `${unit} · ${typeLabel}` : unit
@@ -165,7 +166,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const directReturn = kind === 'return' && !draft && !savedAgreement
   const processesSaved = directRental && items.some((item) => item.process)
   const linkedRental = directRental && items.find((item) => item.existingProcess)
-  const lockProcessDates = processesSaved || Boolean(linkedRental)
+  const lockedDateFields = processesSaved ? PROCESS_DATES : linkedRental ? PROCESS_START_DATE : undefined
   const canBuildProcesses = editing && directRental && !equipmentLocked && !processesSaved
   const canSelectReturns = editing && directReturn && !equipmentLocked
   const canPickEquipment = canBuildProcesses || canSelectReturns
@@ -499,7 +500,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       ...(item ? { per: item.per } : {}),
       ...(process ? { id: process.id, existingProcess: true } : {}),
     })
-    if (process) setValues((current) => withHireDates(current, process.rentalDate, process.endDate ?? ''))
+    if (process && !linkedRental) setValues((current) => withHireDates(current, process.rentalDate, process.endDate ?? ''))
     putEquipment(next, machine, item)
   }
 
@@ -665,7 +666,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
     !machines.some((row) => row.id === machine.id)) ?? [] : []
   const selectableRentals = companyId ? options?.rentals?.filter((process) =>
     process.customerId === companyId && !machines.some((machine) => machine.id === process.machine.id) &&
-    (!linkedRental || (process.rentalDate === values.hireFrom && (process.endDate ?? '') === (values.hireTo ?? '')))
+    (!linkedRental || (process.rentalDate === values.hireFrom && (!values.hireTo || process.endDate === values.hireTo)))
   ) ?? [] : []
   const selectableReturns = companyId ? options?.returns?.filter((process) =>
     process.customerId === companyId &&
@@ -820,7 +821,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           {canBuildProcesses && missingProcessDates.length > 0 && <div className="agr-process-dates">
             {missingProcessDates.map(([field, label]) => <div key={field}>
               <label htmlFor={`${scope}-process-${field}`}>{t(label)}</label>
-              <DateInput {...hireDates[field]} id={`${scope}-process-${field}`} aria-label={t(label)} value={values[field] ?? ''} disabled={lockProcessDates} />
+              <DateInput {...hireDates[field]} id={`${scope}-process-${field}`} aria-label={t(label)} value={values[field] ?? ''} disabled={lockedDateFields?.has(field)} />
             </div>)}
           </div>}
           <AgreementPaper
@@ -830,7 +831,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             processControls={processControls}
             onAddEquipment={processControls ? openAddMachine : undefined}
             addEquipmentDisabled={!equipmentOptions.length}
-            lockedFields={lockProcessDates ? PROCESS_DATES : undefined}
+            lockedFields={lockedDateFields}
             hireDates={hireDates}
             machines={machines}
             kind={kind}
@@ -871,7 +872,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
               customizing={false} on={{}} />
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
               equipmentLocked processControls={processControls}
-              lockedFields={lockProcessDates ? PROCESS_DATES : undefined}
+              lockedFields={lockedDateFields}
               hireDates={hireDates}
               machines={machines} kind={kind} paperRef={editMeasureRef}
               header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}

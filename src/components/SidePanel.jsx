@@ -17,6 +17,7 @@ export default function SidePanel({
   open,
   title,
   subtitle,
+  headerAction,
   icon: Icon,
   media,
   onRequestClose,
@@ -83,6 +84,7 @@ export default function SidePanel({
           <h2 id="side-panel-title">{title}</h2>
           {subtitle && <div className="side-panel__subtitle">{subtitle}</div>}
         </div>
+        {headerAction}
         {!companion && closeButton}
       </header>
       <div className="side-panel__body">{children}</div>

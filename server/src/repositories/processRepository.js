@@ -116,8 +116,9 @@ export function createProcessRepository(db) {
       const [existing] = await connection.execute(`${SELECT} WHERE p.id = ?${existingProcess ? ' FOR UPDATE' : ''}`, [id])
       if (existing.length) {
         const row = processJson(existing[0])
+        const endDateMatches = row.endDate === values.endDate || (existingProcess && values.endDate === null)
         if (row.machineId !== String(values.machineId) || row.customerId !== values.customerId ||
-            row.rentalDate !== values.rentalDate || row.endDate !== values.endDate ||
+            row.rentalDate !== values.rentalDate || !endDateMatches ||
             row.returnedAt || row.status !== 'enable') {
           throw Object.assign(new Error('This Process has already been saved with different details.'), {
             status: 409, ...(existingProcess ? { fields: { rentalEquipment: true } } : {}),

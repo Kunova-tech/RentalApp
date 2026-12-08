@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import FormField from '../../components/FormField'
 import RentalDateField from '../../components/RentalDateField'
 import SegmentedField from '../../components/SegmentedField'
 import SidePanel from '../../components/SidePanel'
+import Toast from '../../components/Toast'
 import { AlertIcon, MachineIcon, PlusIcon, TagIcon } from '../../components/icons'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { machineApi } from '../../api/machineApi'
 import { machineOptionApi } from '../../api/machineOptionApi'
-import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber, nextMachineNumber } from '../../utils/machines'
+import { MACHINE_REQUIRED, MACHINE_LIMITS, MACHINE_MONEY as MONEY, MACHINE_NUMBER_PREFIX, MACHINE_PREFIX_LIMIT, machineChanged, machineMoney as money, machinePayload, machineProblem, machineValues, moneyNumber as toNumber, nextMachineNumber } from '../../utils/machines'
 import { readCustomTypes } from '../../utils/customMachineTypes'
 import { machineOptionNames, machineTypeLabel } from '../../utils/machineOptions'
 import { canAccess } from '../../utils/permissions'
@@ -27,7 +29,15 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const { user } = useAuth()
   const canAddOption = canAccess(user, 'machine', 'create')
   const canDeleteOption = canAccess(user, 'machine', 'delete')
-  const [values, setValues] = useState(() => machineValues(machine))
+  const [inputValues, setValues] = useState(() => machineValues(machine))
+  const [prefixInput, setPrefixInput] = useState(null)
+  const [savedPrefix, setSavedPrefix] = useState(null)
+  const [prefixError, setPrefixError] = useState(false)
+  const [prefixToast, setPrefixToast] = useState('')
+  const hidePrefixToast = useCallback(() => setPrefixToast(''), [])
+  const [savingPrefix, setSavingPrefix] = useState(false)
+  const [autoNumber, setAutoNumber] = useState(false)
+  const prefix = prefixInput ?? savedPrefix ?? MACHINE_NUMBER_PREFIX
   const initialAvailability = ['checking', 'scrap'].includes(machine?.availability) ? machine.availability : 'in_stock'
   const [availability, setAvailability] = useState(initialAvailability)
   const [legacyTypes] = useState(readCustomTypes)
@@ -47,7 +57,18 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   const [summaryRequest, setSummaryRequest] = useState(0)
   const firstFieldRef = useRef(null)
   const summaryRef = useRef(null)
-  const [reservedTes, setReservedTes] = useState('')
+  const [numberSuggestion, setNumberSuggestion] = useState(null)
+  const prefixRequest = useRef(null)
+
+  useEffect(() => {
+    if (!open || machine) return
+    const controller = new AbortController()
+    prefixRequest.current = controller
+    machineOptionApi.defaultPrefix(controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setSavedPrefix(value) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [open, machine])
 
   useEffect(() => {
     if (!open) return
@@ -66,18 +87,44 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   useEffect(() => {
     if (!open || machine) return
     const controller = new AbortController()
-    machineApi.nextTesNo(controller.signal)
-      .then((tes) => { if (!controller.signal.aborted) setReservedTes(tes) })
-      .catch(() => {}) // Saving still checks uniqueness if the suggestion is unavailable.
-    return () => controller.abort()
-  }, [open, machine])
+    const timer = setTimeout(() => {
+      machineApi.nextTesNo(controller.signal, prefix)
+        .then((number) => { if (!controller.signal.aborted) setNumberSuggestion({ prefix, number }) })
+        .catch(() => {}) // Saving still checks uniqueness if the suggestion is unavailable.
+    }, 150)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [open, machine, prefix])
 
   // After a failed Save, move focus to the summary so it is read out first
   useEffect(() => {
     if (summaryRequest) summaryRef.current?.focus()
   }, [summaryRequest])
 
-  const suggestedTes = machine ? '' : reservedTes || nextMachineNumber(machines.map((row) => row.tesNo))
+  const suggestedTes = machine ? '' : numberSuggestion?.prefix === prefix
+    ? numberSuggestion.number : nextMachineNumber(machines.map((row) => row.tesNo), prefix)
+  const values = autoNumber ? { ...inputValues, tesNo: suggestedTes } : inputValues
+  const useAutoNumber = () => {
+    setAutoNumber(true)
+    setErrors((current) => ({ ...current, tesNo: null }))
+  }
+  const savePrefix = async () => {
+    if (savingRef.current) return
+    prefixRequest.current?.abort()
+    savingRef.current = true
+    setSavingPrefix(true)
+    setPrefixError(false)
+    try {
+      const saved = await machineOptionApi.saveDefaultPrefix(prefix)
+      setSavedPrefix(saved)
+      setPrefixInput(null)
+      setPrefixToast(t('machineField.tesNo.prefixSaved'))
+    } catch {
+      setPrefixError(true)
+    } finally {
+      savingRef.current = false
+      setSavingPrefix(false)
+    }
+  }
 
   const problemWith = (name, value) => machineProblem(name, value, machines, machine?.id)
   const optionNames = (kind, includeCurrent = true) => machineOptionNames(kind, options,
@@ -113,7 +160,11 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     setSaveError(false)
     setShowSummary(false)
     setConfirmOpen(false)
-    setReservedTes('')
+    setNumberSuggestion(null)
+    setPrefixInput(null)
+    setPrefixError(false)
+    setPrefixToast('')
+    setAutoNumber(false)
   }
 
   const close = () => {
@@ -129,6 +180,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
   }
 
   const set = (name, value) => {
+    if (name === 'tesNo') setAutoNumber(false)
     setValues((v) => ({ ...v, [name]: value }))
     if (errors[name]) setErrors((er) => ({ ...er, [name]: problemWith(name, value) }))
   }
@@ -158,7 +210,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     setSaving(true)
     setSaveError(false)
     try {
-      await onSaved({ ...machinePayload(values), ...(machine ? { availability } : {}) })
+      await onSaved({ ...machinePayload(values), ...(machine ? { availability } : { tesNoPrefix: prefix }) })
       if (!machine) reset()
     } catch (error) {
       setSaveError(true)
@@ -202,20 +254,35 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
     {optionNames(kind).map((name) => <option key={name} value={name} disabled={optionsLoaded && !optionNames(kind, false).includes(name)}>{kind === 'type' ? machineTypeLabel(name) : name}</option>)}
   </FormField>
 
-  return (
+  return (<>
     <SidePanel
       open={open}
       title={machine ? t('editMachine.title', { unit: machine.unitNo }) : t('addMachine.title')}
       icon={MachineIcon}
+      headerAction={!machine && <div className="machine-prefix">
+        <label htmlFor="machine-no-prefix">{t('machineField.tesNo.prefix')}</label>
+        <div className="machine-prefix__controls">
+          <input id="machine-no-prefix" value={prefix} maxLength={MACHINE_PREFIX_LIMIT}
+            autoComplete="off" spellCheck={false} disabled={saving || savingPrefix} onChange={(event) => {
+              setPrefixInput(event.target.value.toUpperCase().replace(/[^A-Z-]/g, '').replace(/^-+/, '').slice(0, MACHINE_PREFIX_LIMIT))
+              setPrefixError(false)
+              useAutoNumber()
+            }} />
+          <button type="button" className="btn machine-prefix__save" aria-label={t('machineField.tesNo.savePrefix')}
+            disabled={saving || savingPrefix || prefixInput === null || prefix === savedPrefix}
+            onClick={savePrefix}>{t(savingPrefix ? 'customer.saving' : 'machineField.tesNo.savePrefix')}</button>
+        </div>
+      </div>}
       onRequestClose={requestClose}
       initialFocusRef={firstFieldRef}
       actions={{
         onCancel: requestClose,
         busy: saving,
-        save: { form: 'add-machine-form', label: t(machine ? 'editMachine.save' : 'addMachine.save'), busyLabel: t('machine.saving'), disabled: !hasChanges },
+        save: { form: 'add-machine-form', label: t(machine ? 'editMachine.save' : 'addMachine.save'), busyLabel: t('machine.saving'), disabled: !hasChanges || savingPrefix },
       }}
     >
       <form id="add-machine-form" onSubmit={submit} noValidate aria-busy={saving}>
+        {prefixError && <p className="form-summary" role="alert">{t('machineField.tesNo.prefixError')}</p>}
         {optionsError && <div className="form-summary" role="alert">{t('machineOption.loadError')} <button type="button" className="btn" onClick={() => setOptionsRetry((n) => n + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" ref={summaryRef} tabIndex={-1} role="alert">{t('machine.error.save')}</div>}
         {showSummary && errorKeys.length > 0 && (
@@ -258,8 +325,7 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
                     className="form-field__action"
                     disabled={saving}
                     onClick={() => {
-                      set('tesNo', suggestedTes)
-                      setErrors((er) => ({ ...er, tesNo: null }))
+                      useAutoNumber()
                       firstFieldRef.current?.focus()
                     }}
                   >
@@ -336,5 +402,6 @@ export default function AddMachinePanel({ open, machines, machine, onClose, onSa
         onConfirm={close}
       />
     </SidePanel>
-  )
+    {open && createPortal(<Toast message={prefixToast} onDone={hidePrefixToast} />, document.body)}
+  </>)
 }
