@@ -26,22 +26,16 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   const savingRef = useRef(false)
   const [showSummary, setShowSummary] = useState(false)
   const [summaryRequest, setSummaryRequest] = useState(0)
-  const [confirm, setConfirm] = useState(null) // what to do after "Discard": 'view' or 'close'
+  const [confirm, setConfirm] = useState(false)
   const firstInputRef = useRef(null)
   const summaryRef = useRef(null)
-  const editButtonRef = useRef(null)
 
   const original = valuesOf(customer)
   const changed = FIELD_ORDER.filter((k) => comparableValue(values[k]) !== comparableValue(original[k]))
   const errorKeys = FIELD_ORDER.filter((k) => COMPANY_FIELDS.includes(k) && errors[k])
 
-  // Entering edit mode puts the cursor in the first box;
-  // going back to view mode returns it to the Edit button
-  const wasEditing = useRef(editing)
   useEffect(() => {
     if (editing) firstInputRef.current?.focus()
-    else if (wasEditing.current) editButtonRef.current?.focus()
-    wasEditing.current = editing
   }, [editing])
 
   // After a failed Save, move focus to the summary so it is read out first
@@ -49,21 +43,11 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
     if (summaryRequest) summaryRef.current?.focus()
   }, [summaryRequest])
 
-  const leaveEditing = () => {
-    setEditing(false)
-    setValues(valuesOf(customer))
-    setErrors({})
-    setSaveError(false)
-    setShowSummary(false)
-    setConfirm(null)
-  }
-
   // Cancel / close: ask first when something was changed
-  const cancel = () => (changed.length ? setConfirm('view') : leaveEditing())
   const requestClose = () => {
     if (savingRef.current) return
     if (confirm) return
-    if (editing && changed.length) setConfirm('close')
+    if (editing && changed.length) setConfirm(true)
     else onClose()
   }
 
@@ -93,10 +77,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
     setSaveError(false)
     try {
       await onSave(saved)
-      setValues(saved)
-      setEditing(false)
-      setErrors({})
-      setShowSummary(false)
+      onClose()
     } catch (error) {
       setSaveError(true)
       if (error.fields) setErrors(error.fields)
@@ -113,7 +94,7 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
   const hasCompany = Boolean(customer.company)
 
   const actions = editing ? {
-    onCancel: cancel,
+    onCancel: requestClose,
     busy: saving,
     save: { form: 'edit-customer-form', label: t('editCustomer.save'), busyLabel: t('customer.saving'), disabled: changed.length === 0 },
   } : {
@@ -136,7 +117,6 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       onRequestClose={requestClose}
       initialFocusRef={startEditing ? firstInputRef : undefined}
       actions={actions}
-      primaryActionRef={editButtonRef}
     >
       {editing ? (
         <form id="edit-customer-form" onSubmit={save} noValidate>
@@ -206,16 +186,16 @@ export default function CustomerDetailsPanel({ customer, startEditing = false, o
       )}
 
       <ConfirmDialog
-        open={Boolean(confirm)}
+        open={confirm}
         title={t('editCustomer.discard.title')}
         text={t('editCustomer.discard.text')}
         keepLabel={t('form.discard.keep')}
         confirmLabel={t('form.discard.confirm')}
         onKeep={() => {
-          setConfirm(null)
+          setConfirm(false)
           firstInputRef.current?.focus()
         }}
-        onConfirm={() => (confirm === 'close' ? onClose() : leaveEditing())}
+        onConfirm={onClose}
       />
     </SidePanel>
   )

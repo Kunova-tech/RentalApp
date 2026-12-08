@@ -20,8 +20,11 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
       open
       machine={machine}
       machines={machines}
-      onClose={() => setEditing(false)}
-      onSaved={async (values) => { await onSave(values); setEditing(false) }}
+      onClose={onClose}
+      onSaved={async (values) => {
+        await onSave(values)
+        onClose()
+      }}
     />
   )
   const valueOf = (field) => {

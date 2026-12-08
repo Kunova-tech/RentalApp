@@ -181,12 +181,40 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   const focusNext = useRef('') // element (data-focus) that gets the focus after the next render
   const sectionRef = useRef(null)
   const paperRef = useRef(null)
+  const scrollRef = useRef(null)
+  const previewRef = useRef(null)
+  const [zoom, setZoom] = useState(100)
+  const [previewHeight, setPreviewHeight] = useState(0)
   const measureRef = useRef(null)
   const editMeasureRef = useRef(null)
   const [printing, setPrinting] = useState(false)
   const [pagePlans, setPagePlans] = useState(null)
   const canPrint = active && ready && !loading && !saving && !selectingReturn &&
     !customizing && !editing && equipmentLocked && Boolean(values.no.trim())
+  useEffect(() => {
+    if (!active) return
+    const preview = scrollRef.current
+    let lastStep = -Infinity
+    const onWheel = (event) => {
+      if (!event.ctrlKey || !event.deltaY || !event.cancelable) return
+      event.preventDefault()
+      if (event.timeStamp - lastStep < 80) return
+      lastStep = event.timeStamp
+      const step = event.deltaY < 0 ? 10 : -10
+      setZoom((current) => Math.min(160, Math.max(40, current + step)))
+    }
+    preview.addEventListener('wheel', onWheel, { passive: false })
+    return () => preview.removeEventListener('wheel', onWheel)
+  }, [active])
+  useLayoutEffect(() => {
+    if (!active) return
+    const preview = previewRef.current
+    const measure = () => setPreviewHeight(preview.offsetHeight)
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(preview)
+    return () => observer.disconnect()
+  }, [active])
   useEffect(() => {
     if (!active || !canPickEquipment) return
     const controller = new AbortController()
@@ -757,12 +785,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{t(customizing ? (saving ? 'customer.saving' : 'agreement.done') : 'agreement.customize')}</span>
           </button>}
-          <button type="button" className="btn" onClick={print} disabled={!canPrint}
-            aria-description={editing ? t('agreement.printAfterSave') : undefined}
-            data-tooltip={editing ? t('agreement.printAfterSave') : undefined}>
+          {canPrint && <button type="button" className="btn" onClick={print}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
-          </button>
+          </button>}
           {editing ? <button type="button" className="btn btn--primary" onClick={save}
             disabled={!canSubmitAgreement || loading || saving || selectingReturn || !ready || customizing ||
               !values.no.trim() || (numberError && !hasEditedNumber)}>
@@ -775,11 +801,22 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
           </button>}
         </div>
 
+        <div className="agr-preview-tools">
+          <div className="agr-zoom" role="group" aria-label={t('agreement.zoom')}>
+            <button type="button" className="agr-zoom__step" aria-label={t('agreement.zoomOut')}
+              data-tooltip={t('agreement.zoomOut')} disabled={zoom === 40} onClick={() => setZoom(zoom - 10)}>−</button>
+            <button type="button" className="agr-zoom__level" aria-label={`${t('agreement.zoomReset')} (${zoom}%)`}
+              data-tooltip={t('agreement.zoomReset')} onClick={() => setZoom(100)}>{zoom}%</button>
+            <button type="button" className="agr-zoom__step" aria-label={t('agreement.zoomIn')}
+              data-tooltip={t('agreement.zoomIn')} disabled={zoom === 160} onClick={() => setZoom(zoom + 10)}>+</button>
+          </div>
+        </div>
         {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
         {saveError && <div className="form-summary" role="alert">{saveError}</div>}
         {canPickEquipment && optionsError && <div className="form-summary" role="alert">{t('process.error.loadOptions')} <button type="button" className="btn" onClick={() => setOptionsRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
-        <div className="agr-scroll">
-          <fieldset disabled={!editing || loading || saving || selectingReturn || !ready} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <div ref={scrollRef} className="agr-scroll">
+          <div className="agr-preview" style={{ '--agr-zoom': zoom / 100, '--agr-preview-height': `${previewHeight}px` }}>
+          <fieldset ref={previewRef} className="agr-preview__content" disabled={!editing || loading || saving || selectingReturn || !ready}>
           {canBuildProcesses && missingProcessDates.length > 0 && <div className="agr-process-dates">
             {missingProcessDates.map(([field, label]) => <div key={field}>
               <label htmlFor={`${scope}-process-${field}`}>{t(label)}</label>
@@ -826,6 +863,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             }}
           />
           </fieldset>
+          </div>
           {active && ready && !customizing && <div className="agr-measure" aria-hidden="true" inert>
             <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
               machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout

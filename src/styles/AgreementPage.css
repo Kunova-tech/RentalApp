@@ -32,6 +32,57 @@
   flex: 1;
 }
 
+.agr-preview-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 24px 0;
+}
+
+.agr-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #d5e0f2;
+  border-radius: 12px;
+  background: #edf3fc;
+}
+
+.agr-zoom button {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.agr-zoom .agr-zoom__step {
+  width: 32px;
+  color: #245ca8;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.agr-zoom .agr-zoom__level {
+  min-width: 56px;
+  padding-inline: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px #243d6b1a;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.agr-zoom button:hover:enabled { background: #dceaff; }
+.agr-zoom button:active:enabled { background: #cddfff; }
+.agr-zoom button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.agr-zoom button:disabled { opacity: 0.4; cursor: default; }
+
 .agr-toolbar__hint {
   order: 5;
   flex-basis: 100%;
@@ -117,6 +168,32 @@
   min-height: 0;
   overflow: auto;
   padding: 24px;
+}
+
+.agr-preview__content {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+@media screen {
+  .agr-preview {
+    position: relative;
+    width: calc(210mm * var(--agr-zoom));
+    height: calc(var(--agr-preview-height) * var(--agr-zoom));
+    margin-inline: auto;
+    overflow: clip;
+    overflow-clip-margin: 12px;
+  }
+
+  .agr-preview__content {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 210mm;
+    transform: scale(var(--agr-zoom));
+    transform-origin: top left;
+  }
 }
 
 /* ---------- Paper ---------- */
@@ -1271,6 +1348,10 @@
     padding: 14px;
   }
 
+  .agr-preview-tools {
+    padding-inline: 14px;
+  }
+
   .agr-toolbar .btn__label {
     position: absolute;
     width: 1px;
@@ -1304,6 +1385,7 @@
   .app__scrim,
   .app__topbar,
   .agr-toolbar,
+  .agr-preview-tools,
   .agr-batch-picker,
   .agr-card[hidden],
   .agr-card--print-locked,

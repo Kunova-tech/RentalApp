@@ -21,7 +21,7 @@
   .drp-duration { border-right: 0; border-bottom: 1px solid var(--border); }
   .drp-duration .drp-presets { max-height: 100px; }
 }
-@media print { .calendar-picker, body > .drp-panel { display: none !important; } }
+@media print { .calendar-picker { display: none !important; } }
 
 .drp {
   position: relative;

@@ -25,6 +25,21 @@ body {
   margin: 0;
 }
 
+.anchored-popup {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 75;
+}
+
+.anchored-popup--calendar { z-index: 1000; }
+
+@media print {
+  .anchored-popup { display: none !important; }
+}
+
 /* Hidden on screen, still read by screen readers */
 .visually-hidden {
   position: absolute;

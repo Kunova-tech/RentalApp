@@ -5,6 +5,7 @@ import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from
 import '../styles/DateRangePicker.css'
 import '../styles/Filter.css'
 import { formatDate } from '../utils/dates'
+import { useAnchoredPopup } from '../hooks/useAnchoredPopup'
 
 // Days are YYYY-MM-DD strings in this computer's time zone
 export const dayKey = (date) =>
@@ -22,38 +23,6 @@ const monday = (key) => addDays(key, -((parseDay(key).getDay() + 6) % 7))
 // Quick choices on the left; weeks start on Monday
 const PRESETS = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', 'lastYear']
 
-function calendarPosition(anchor, hasShortcuts) {
-  const rect = anchor.getBoundingClientRect()
-  const viewport = window.visualViewport
-  const margin = 8
-  const gap = 6
-  const viewLeft = viewport?.offsetLeft ?? 0
-  const viewTop = viewport?.offsetTop ?? 0
-  const viewWidth = viewport?.width ?? document.documentElement.clientWidth
-  const viewHeight = viewport?.height ?? document.documentElement.clientHeight
-  const width = Math.max(0, Math.min(hasShortcuts ? 464 : 312, viewWidth - margin * 2))
-  let leftEdge = viewLeft + margin
-  let rightEdge = viewLeft + viewWidth - margin
-  const boundary = anchor.closest('[data-calendar-boundary]')?.getBoundingClientRect()
-  if (boundary) {
-    const left = Math.max(leftEdge, boundary.left + margin)
-    const right = Math.min(rightEdge, boundary.right - margin)
-    if (right - left >= width) {
-      leftEdge = left
-      rightEdge = right
-    }
-  }
-  const alignedLeft = rect.left + width <= rightEdge ? rect.left : rect.right - width
-  const below = viewTop + viewHeight - rect.bottom - gap - margin
-  const above = rect.top - viewTop - gap - margin
-  const opensUp = below < 350 && above > below
-  return {
-    position: 'fixed', width, left: Math.max(leftEdge, Math.min(alignedLeft, rightEdge - width)),
-    top: opensUp ? 'auto' : rect.bottom + gap, right: 'auto',
-    bottom: opensUp ? window.innerHeight - rect.top + gap : 'auto',
-    zIndex: 1000, maxHeight: Math.max(0, opensUp ? above : below), overflowY: 'auto',
-  }
-}
 export function presetRange(preset, today = dayKey(new Date())) {
   const t = parseDay(today)
   const y = t.getFullYear()
@@ -84,7 +53,6 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
   const [draft, setDraft] = useState(value)
   const [hover, setHover] = useState('')
   const [month, setMonth] = useState(() => value.to.slice(0, 7))
-  const [position, setPosition] = useState(null)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
   const panelRef = useRef(null)
@@ -93,11 +61,12 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
   const rangeText = ({ from, to }) => (from === to ? dateText(from) : `${dateText(from)} – ${dateText(to)}`)
   const label = value.preset ? t(`date.${value.preset}`) : rangeText(value)
   const hasShortcuts = Boolean(shortcuts)
+  const { originRef, position } = useAnchoredPopup(open, buttonRef, panelRef, {
+    anchorSelector, boundarySelector: '[data-calendar-boundary]',
+    width: !single || hasShortcuts ? 464 : 312, maxHeight: 350, gap: 6,
+  })
 
   const show = () => {
-    const button = buttonRef.current
-    const anchor = (anchorSelector && button.closest(anchorSelector)) || button
-    setPosition(calendarPosition(anchor, !single || hasShortcuts))
     setDraft(value)
     setMonth(value.to.slice(0, 7))
     setHover('')
@@ -114,27 +83,9 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
     const onDown = (e) => {
       if (!rootRef.current?.contains(e.target) && !panelRef.current?.contains(e.target)) setOpen(false)
     }
-    document.addEventListener('mousedown', onDown)
-    const onMove = (event) => {
-      if (event.target instanceof Node && panelRef.current?.contains(event.target)) return
-      const button = buttonRef.current
-      if (!button) return
-      const anchor = (anchorSelector && button.closest(anchorSelector)) || button
-      setPosition(calendarPosition(anchor, !single || hasShortcuts))
-    }
-    window.addEventListener('resize', onMove)
-    window.addEventListener('scroll', onMove, true)
-    const viewport = window.visualViewport
-    viewport?.addEventListener('resize', onMove)
-    viewport?.addEventListener('scroll', onMove)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', onMove)
-      window.removeEventListener('scroll', onMove, true)
-      viewport?.removeEventListener('resize', onMove)
-      viewport?.removeEventListener('scroll', onMove)
-    }
-  }, [open, single, anchorSelector, hasShortcuts])
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [open])
 
   // A quick choice applies straight away
   const pickPreset = (preset) => {
@@ -198,7 +149,7 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
   }
 
   const panel = open && (
-        <div className="drp-panel" style={position} ref={panelRef} role="dialog" aria-label={triggerLabel || t('date.title')} onKeyDown={onPanelKeyDown}>
+        <div className="drp-panel" style={{ ...position, overflowY: 'auto' }} ref={panelRef} role="dialog" aria-label={triggerLabel || t('date.title')} onKeyDown={onPanelKeyDown}>
           {!single && <ul className="drp-presets" aria-label={t('date.quick')}>
             {(allowAll ? ['all', ...PRESETS] : PRESETS).map((p) => (
               <li key={p}>
@@ -271,7 +222,7 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
           <ChevronDownIcon width={16} height={16} aria-hidden="true" />
         </>}
       </button>
-      {open && createPortal(panel, document.body)}
+      {open && createPortal(<div ref={originRef} className="anchored-popup anchored-popup--calendar">{panel}</div>, document.body)}
     </div>
   )
 }
