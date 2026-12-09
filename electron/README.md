@@ -46,7 +46,16 @@ Windows app requires a device-bound offline license.
 ## Issue a Windows license
 
 1. Ask the customer to open RentalApp and copy the Device ID from the activation dialog.
-2. On the company signing computer, run the following command using the customer's actual name and Device ID:
+2. Build the standalone Windows signing app with `npm run license:build`. Its
+   installer and build history are in `desktop-release/license-manager/`.
+   Install it on the signing computer and open **RentalApp License Manager**.
+   Use **Import Signing Key** with the company's existing
+   `rentalapp-license-private.pem` if the key is not already in the Windows
+   user's `.ssh` folder. Enter the customer name and Device ID, choose
+   **Generate License**, and save the file. Transfer the private key separately
+   through a secure company channel.
+
+   The equivalent command is:
 
    ```powershell
    npm run license:issue -- "ABC Rental" "RNT-11223344-55667788-99AABBCC-DDEEFF00" "abc-rental.license"

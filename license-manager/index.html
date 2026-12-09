@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RentalApp License Manager</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>RentalApp License Manager</h1>
+      <p>Issue a permanent offline license for one Windows device.</p>
+    </header>
+    <section class="key" id="key-setup" aria-label="Signing key setup" hidden>
+      <p>Import the company signing key to generate licenses.</p>
+      <button id="import" type="button">Import Signing Key</button>
+    </section>
+    <form>
+      <label for="customer">Customer name</label>
+      <input id="customer" maxlength="200" required>
+      <label for="device">Device ID</label>
+      <input id="device" placeholder="RNT-…" required spellcheck="false">
+      <button id="generate" type="submit" disabled>Generate License</button>
+    </form>
+    <p id="result" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

@@ -16,7 +16,8 @@
     "desktop:start": "node scripts/start-desktop.cjs",
     "desktop:pack": "npm run build && electron-builder --dir --publish never",
     "desktop:build": "npm run build && node scripts/build-desktop.cjs",
-    "license:issue": "node scripts/issue-license.cjs"
+    "license:issue": "node scripts/issue-license.cjs",
+    "license:build": "node scripts/build-license-manager.cjs"
   },
   "build": {
     "appId": "com.rentalapp.desktop",

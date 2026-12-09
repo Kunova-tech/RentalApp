@@ -1,18 +1,27 @@
-const { createPrivateKey, randomUUID, sign } = require('node:crypto')
+const { createPrivateKey, createPublicKey, randomUUID, sign } = require('node:crypto')
 const { readFileSync, writeFileSync } = require('node:fs')
 const { homedir } = require('node:os')
 const path = require('node:path')
 const { deviceIdPattern, product, verifyLicense } = require('../electron/license.cjs')
 
-function issueLicense() {
-  const [customer, deviceId, output, keyFile] = process.argv.slice(2)
-  if (!customer?.trim() || customer.trim().length > 200 || !deviceIdPattern.test(deviceId)
+const defaultKeyPath = path.join(homedir(), '.ssh', 'rentalapp-license-private.pem')
+const publicKeyPath = path.join(__dirname, '../electron/license-public.pem')
+
+function signingKeyFromPem(pem) {
+  const privateKey = createPrivateKey(pem)
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('Expected an Ed25519 private key.')
+  const matchingPublicKey = createPublicKey(privateKey).export({ format: 'der', type: 'spki' })
+  const appPublicKey = createPublicKey(readFileSync(publicKeyPath)).export({ format: 'der', type: 'spki' })
+  if (!matchingPublicKey.equals(appPublicKey)) throw new Error('This private key does not match RentalApp.')
+  return privateKey
+}
+
+function issueLicense(customer, deviceId, output, keyFile = defaultKeyPath) {
+  if (typeof customer !== 'string' || !customer.trim() || customer.trim().length > 200 || !deviceIdPattern.test(deviceId)
     || !output || path.extname(output).toLowerCase() !== '.license') {
     throw new Error('Usage: npm run license:issue -- "Customer name" RNT-... output.license [private-key.pem]')
   }
-  const privateKey = createPrivateKey(readFileSync(keyFile
-    || path.join(homedir(), '.ssh', 'rentalapp-license-private.pem')))
-  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('Expected an Ed25519 private key.')
+  const privateKey = signingKeyFromPem(readFileSync(keyFile))
   const license = {
     version: 1,
     licenseId: randomUUID(),
@@ -27,15 +36,22 @@ function issueLicense() {
     payload: payload.toString('base64url'),
     signature: sign(null, payload, privateKey).toString('base64url'),
   }, null, 2) + '\n'
-  const publicKey = readFileSync(path.join(__dirname, '../electron/license-public.pem'))
+  const publicKey = readFileSync(publicKeyPath)
   verifyLicense(document, deviceId, publicKey)
   writeFileSync(output, document, { flag: 'wx' })
-  console.log(`Issued ${license.licenseId} to ${license.customer}: ${path.resolve(output)}`)
+  return license
 }
 
-try {
-  issueLicense()
-} catch (error) {
-  console.error(error.message)
-  process.exitCode = 1
+module.exports = { defaultKeyPath, issueLicense, signingKeyFromPem }
+
+if (require.main === module) {
+  try {
+    const args = process.argv.slice(2)
+    const input = args[0] === '--json' ? JSON.parse(readFileSync(0, 'utf8')) : args
+    const license = issueLicense(...input)
+    console.log(`Issued ${license.licenseId} to ${license.customer}: ${path.resolve(input[2])}`)
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
 }

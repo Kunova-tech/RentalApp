@@ -1,0 +1,7 @@
+{
+  "name": "rentalapp-license-manager",
+  "version": "0.0.3",
+  "private": true,
+  "description": "Internal offline license issuing tool for RentalApp",
+  "main": "main.cjs"
+}
