@@ -1,7 +1,8 @@
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadEnvFile } from 'node:process'
 import { createDesktopHandler } from './static-server.cjs'
+import { getWindowsDeviceId, readVerifiedLicense } from './license.cjs'
 
 let db
 let server
@@ -18,6 +19,16 @@ process.parentPort?.on('message', ({ data }) => {
 })
 
 try {
+  if (process.platform === 'win32' && fileURLToPath(import.meta.url).split(path.sep).includes('app.asar')) {
+    try {
+      const deviceId = await getWindowsDeviceId()
+      await readVerifiedLicense(process.env.RENTAL_DESKTOP_LICENSE, deviceId)
+    } catch (error) {
+      throw Object.assign(new Error('The local backend could not verify the RentalApp license.', { cause: error }), {
+        code: 'LICENSE',
+      })
+    }
+  }
   loadEnvFile(process.env.RENTAL_DESKTOP_CONFIG)
   const runtime = process.env.RENTAL_DESKTOP_RUNTIME
   const { openDatabase } = await import(pathToFileURL(path.join(runtime, 'server/src/database/connection.js')).href)
@@ -34,7 +45,7 @@ try {
 } catch (error) {
   try { await db?.end() } catch { /* Preserve the original startup error. */ }
   const missingModule = ['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes(error.code)
-  const message = missingModule
+  const message = error.code === 'LICENSE' ? error.message : missingModule
     ? `RentalApp is missing a required module (${error.code}). ${error.message}\nRebuild and reinstall the application with its backend dependencies.`
     : `Local MySQL startup failed (${error.code || 'configuration'}). Check MySQL Server, the database name and your connection settings.`
   console.error(message)

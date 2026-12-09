@@ -1,9 +1,8 @@
 # RentalApp desktop (MySQL)
 
 The desktop entry starts a private loopback API and serves the built React app
-from the same origin. MySQL remains a separately installed service. The existing
-web/EC2 start scripts are unchanged. This first desktop stage does not implement
-license activation or install MySQL.
+from the same origin. MySQL remains a separately installed service. The packaged
+Windows app requires a device-bound offline license.
 
 ## Development
 
@@ -22,13 +21,17 @@ license activation or install MySQL.
 
 - `npm run desktop:pack`: create an unpacked application for testing.
 - `npm run desktop:build`: create a Windows x64 NSIS installer in `desktop-release/`.
+  Each successful installer build appends the package version, UTC build time, and
+  installer filenames to `desktop-release/build-history.jsonl`. Set `version` in
+  the root `package.json` when preparing a new release.
 - Build on Windows with network access (or prepopulated Electron/builder caches).
 - Both root and server dependencies must be installed before packaging.
 - Backend dependencies are copied explicitly from `server/node_modules`.
   The `afterPack` check loads the packaged MySQL driver and backend modules;
   packaging fails if a required module was omitted.
 - No database password or `.env` file is included in the installer.
-- The first packaged launch asks the operator to select a machine-specific `.env`.
+- The first packaged Windows launch asks the operator to import a license, then
+  prompts for a machine-specific `.env`.
   It is copied to `app.getPath('userData')/config/database.env`, normally under
   `%APPDATA%/RentalApp`. Treat this file as confidential and restrict access to it.
 - To correct saved settings, close the app and edit that configuration file.
@@ -40,10 +43,28 @@ license activation or install MySQL.
 - Application updates must retain the same app identity and configuration path.
 - This baseline installer has no configured signing certificate or automatic updates.
 
+## Issue a Windows license
+
+1. Ask the customer to open RentalApp and copy the Device ID from the activation dialog.
+2. On the company signing computer, run the following command using the customer's actual name and Device ID:
+
+   ```powershell
+   npm run license:issue -- "ABC Rental" "RNT-11223344-55667788-99AABBCC-DDEEFF00" "abc-rental.license"
+   ```
+
+   The signing command reads `~/.ssh/rentalapp-license-private.pem` by default.
+   Pass a fourth argument to use a different private key path. Only the matching
+   `electron/license-public.pem` is included in the installer. Keep a secure backup
+   of the private key and of each issued license file.
+3. Send the `.license` to the customer. They select **Import License** in RentalApp.
+   The installer works offline and each license is permanent for the specified device.
+   The same license can be imported again if app data is removed and the Windows
+   device UUID is unchanged. For a replacement device, issue a new license.
+   Previous offline licenses cannot be revoked remotely.
+
 ## Before customer delivery
 
-Implement the offline license request/import flow and validate licenses in the
-main process and API. Test the actual installed application on a disconnected
+Test the actual installed application on a disconnected
 Windows machine, including MySQL errors, login, CRUD, agreement printing,
 upgrades, repeated launch and clean shutdown. Test after installing a printer
 driver where printing is required. Keep database backups outside the installer.

@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, utilityProcess } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
+const { activateWindows } = require('./activation.cjs')
 
 app.setName('RentalApp')
 let backend
@@ -38,13 +39,22 @@ async function databaseConfig() {
 }
 
 async function start() {
+  let licensePath
+  if (app.isPackaged && process.platform === 'win32') {
+    licensePath = await activateWindows()
+    if (!licensePath) {
+      app.quit()
+      return
+    }
+  }
   const config = await databaseConfig()
   const runtime = app.isPackaged ? path.join(process.resourcesPath, 'runtime') : app.getAppPath()
   const ready = new Promise((resolve, reject) => {
     backend = utilityProcess.fork(path.join(__dirname, 'backend.mjs'), [], {
       serviceName: 'RentalApp API', stdio: 'pipe',
       env: { ...process.env, RENTAL_DESKTOP_CONFIG: config, RENTAL_DESKTOP_RUNTIME: runtime,
-        RENTAL_DESKTOP_DIST: path.join(app.getAppPath(), 'dist') },
+        RENTAL_DESKTOP_DIST: path.join(app.getAppPath(), 'dist'),
+        RENTAL_DESKTOP_LICENSE: licensePath || '' },
     })
     const timer = setTimeout(() => reject(new Error('MySQL startup timed out. Check that MySQL Server is running and the configured database exists.')), 60000)
     backend.stdout?.on('data', (chunk) => process.stdout.write(chunk))

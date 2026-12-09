@@ -13,6 +13,8 @@ dist-ssr
 desktop-release
 desktop-release-fixed
 *.local
+*.license
+*-license-private.pem
 .env
 .env.*
 
