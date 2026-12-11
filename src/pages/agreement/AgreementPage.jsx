@@ -460,6 +460,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
         if (key === 'unit' && findMachine(value, machines)?.unitNo !== findMachine(it.unit, machines)?.unitNo) {
           return { ...it, unit: value, title: '', process: undefined }
         }
+        if (kind === 'return' && (key === 'rate' || key === 'per') && it[key] !== value) {
+          return { ...it, [key]: value, rentalAmount: undefined }
+        }
         return { ...it, [key]: value }
       }),
     )
@@ -1019,6 +1022,10 @@ function SavedAgreementPage({ id }) {
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const onBack = () => {
+    if (state?.fromAgreementReport) {
+      navigate('/report/agreement')
+      return
+    }
     const processState = state?.agreementMode ? { agreementMode: state.agreementMode }
       : state?.fromProcessId ? { viewingProcessId: state.fromProcessId } : null
     navigate(canAccess(user, 'process') ? '/process' : '/agreement', { state: processState })

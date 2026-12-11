@@ -13,6 +13,19 @@ const SELECT = `SELECT machines.*, CASE
 
 export function createMachineRepository(db) {
   return {
+    async listServiceHistory(id) {
+      const [rows] = await db.execute(`SELECT history.id, CAST(history.service_date AS CHAR) AS date, history.remark
+        FROM machines LEFT JOIN machine_service_history history ON history.machine_id = machines.id
+        WHERE machines.id = ? AND machines.deleted_at IS NULL
+        ORDER BY history.service_date DESC, history.id DESC`, [id])
+      if (!rows.length) return null
+      return rows.filter((row) => row.id !== null)
+    },
+    async addServiceRecord(id, date, remark) {
+      const [result] = await db.execute(`INSERT INTO machine_service_history (machine_id, service_date, remark)
+        SELECT id, ?, ? FROM machines WHERE id = ? AND deleted_at IS NULL`, [date, remark, id])
+      return result.affectedRows ? { id: result.insertId, date, remark } : null
+    },
     async changeAvailability(id, availability) {
       const [result] = await db.execute(`UPDATE machines SET availability_override = ? WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [availability, id])
       return result.affectedRows

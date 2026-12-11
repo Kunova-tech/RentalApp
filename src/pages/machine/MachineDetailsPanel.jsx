@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DetailRow, DetailSection } from '../../components/DetailList'
 import SidePanel from '../../components/SidePanel'
-import { CartIcon, MachineIcon, PencilIcon, WrenchIcon } from '../../components/icons'
+import { CartIcon, MachineIcon, PencilIcon, RefreshIcon, WrenchIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { formatMachinePurchaseDate, MACHINE_MONEY, machineMoney } from '../../utils/machines'
@@ -10,11 +10,19 @@ import { machineTypeLabel } from '../../utils/machineOptions'
 import { malaysiaDate } from '../../utils/processAgreements'
 import { canAccess } from '../../utils/permissions'
 import MachineProcessesPanel from './MachineProcessesPanel'
+import MachinePastServices from './MachinePastServices'
 
 export default function MachineDetailsPanel({ machine, machines, startEditing = false, onClose, onSave }) {
   const { t, lang } = useLanguage()
   const { user } = useAuth()
   const [editing, setEditing] = useState(startEditing)
+  const [historyTab, setHistoryTab] = useState('rental')
+  const canViewRental = canAccess(user, 'machineRentalHistory')
+  const canViewServices = canAccess(user, 'machine')
+  const canSwitchHistory = canViewRental && canViewServices
+  const showRental = canViewRental && (!canSwitchHistory || historyTab === 'rental')
+  const historyTitle = t(showRental ? 'machine.processHistory' : 'machine.service.records')
+  const nextHistoryTitle = t(showRental ? 'machine.service.records' : 'machine.processHistory')
   if (editing) return (
     <AddMachinePanel
       open
@@ -40,8 +48,24 @@ export default function MachineDetailsPanel({ machine, machines, startEditing = 
     <SidePanel
       open title={machine.unitNo} icon={MachineIcon}
       onRequestClose={onClose}
-      renderCompanion={canAccess(user, 'machineRentalHistory')
-        ? (closeButton) => <MachineProcessesPanel machineId={machine.id} closeButton={closeButton} />
+      renderCompanion={canViewRental || canViewServices
+        ? (closeButton) => <section className={`side-panel__companion${showRental ? ' machine-processes' : ''}`} aria-labelledby="machine-history-title">
+          <header className="side-panel__head">
+            <span className="side-panel__icon" aria-hidden="true">
+              {showRental ? <RefreshIcon width={24} height={24} /> : <WrenchIcon width={24} height={24} />}
+            </span>
+            <div className="side-panel__titles"><h2 id="machine-history-title">{historyTitle}</h2></div>
+            {canSwitchHistory && <button type="button" className="btn machine-history-switch"
+              aria-controls="machine-history-panel"
+              onClick={() => setHistoryTab(showRental ? 'service' : 'rental')}>
+              {nextHistoryTitle}
+            </button>}
+            {closeButton}
+          </header>
+          <div className="machine-history-content" id="machine-history-panel">
+            {showRental ? <MachineProcessesPanel machineId={machine.id} /> : <MachinePastServices machineId={machine.id} />}
+          </div>
+        </section>
         : undefined}
       actions={{
         onCancel: onClose,

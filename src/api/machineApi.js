@@ -14,6 +14,8 @@ export const machineApi = {
   list: (signal) => request('', { signal }),
   nextTesNo: (signal, prefix) => request(prefix === undefined ? '/next-tes-no' : `/next-tes-no?${new URLSearchParams({ prefix })}`, { signal }),
   get: (id) => request(`/${encodeURIComponent(id)}`),
+  serviceHistory: (id, signal) => request(`/${encodeURIComponent(id)}/service-history`, { signal }),
+  addServiceRecord: (id, body) => request(`/${encodeURIComponent(id)}/service-history`, { method: 'POST', body }),
   create: (body) => request('', { method: 'POST', body }),
   update: (id, body) => request(`/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   condition: (id, condition) => request(`/${encodeURIComponent(id)}/condition`, { method: 'PATCH', body: { condition } }),

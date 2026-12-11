@@ -14,11 +14,13 @@ export function createMachineRoutes(controller) {
       else json(res, 405, { error: 'Method not allowed.' })
       return true
     }
-    const match = path.match(/^\/api\/machines\/([^/]+)(?:\/(restore|condition|availability))?$/)
+    const match = path.match(/^\/api\/machines\/([^/]+)(?:\/(restore|condition|availability|service-history))?$/)
     if (!match) { json(res, 404, { error: 'API endpoint not found.' }); return true }
     const id = machineId(match[1])
     const action = match[2]
-    if (req.method === 'PATCH' && action === 'availability') await controller.changeAvailability(req, res, id)
+    if (req.method === 'GET' && action === 'service-history') await controller.listServiceHistory(req, res, id)
+    else if (req.method === 'POST' && action === 'service-history') await controller.addServiceRecord(req, res, id)
+    else if (req.method === 'PATCH' && action === 'availability') await controller.changeAvailability(req, res, id)
     else if (req.method === 'GET' && !action) await controller.get(req, res, id)
     else if (req.method === 'PUT' && !action) await controller.update(req, res, id)
     else if (req.method === 'DELETE' && !action) await controller.remove(req, res, id)

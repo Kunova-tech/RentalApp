@@ -7,7 +7,7 @@ import { Clip } from '../../components/TableCells'
 import TableCard from '../../components/TableCard'
 import RowActions from '../../components/RowActions'
 import Toast from '../../components/Toast'
-import { BuildingIcon, EyeIcon, MachineIcon, PencilIcon, TagIcon, TrashIcon } from '../../components/icons'
+import { BuildingIcon, EyeIcon, MachineIcon, PencilIcon, TagIcon, TrashIcon, WrenchIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { canAccess } from '../../utils/permissions'
@@ -19,6 +19,7 @@ import { useTableState } from '../../hooks/useTableState'
 import '../../styles/MachinePage.css'
 import AddMachinePanel from './AddMachinePanel'
 import MachineDetailsPanel from './MachineDetailsPanel'
+import MachineServiceHistoryPanel from './MachineServiceHistoryPanel'
 
 const SEARCH_FIELDS = ['unitNo', 'tesNo', 'supplier', 'typeLabel', 'brand', 'model', 'engineNo', 'serialNo']
 const FILTER_KEYS = ['condition', 'supplier']
@@ -36,6 +37,7 @@ function matchesAvailability(machine, filter) {
 export default function MachinePage() {
   const { t, lang } = useLanguage()
   const { user } = useAuth()
+  const canView = canAccess(user, 'machine')
   const canCreate = canAccess(user, 'machine', 'create')
   const canEdit = canAccess(user, 'machine', 'edit')
   const canDelete = canAccess(user, 'machine', 'delete')
@@ -46,6 +48,7 @@ export default function MachinePage() {
   const [loadError, setLoadError] = useState(false)
   const [reload, setReload] = useState(0)
   const [viewing, setViewing] = useState(null)
+  const [serviceMachine, setServiceMachine] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [busyId, setBusyId] = useState('')
   const [undo, setUndo] = useState(null)
@@ -180,6 +183,7 @@ export default function MachinePage() {
         { label: t('row.view'), icon: EyeIcon, onClick: () => {
           if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() })
         } },
+        canView && { label: t('machine.serviceHistory'), icon: WrenchIcon, onClick: () => setServiceMachine(m) },
         canEdit && { label: t('row.edit'), icon: PencilIcon, onClick: () => {
           if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() })
         } },
@@ -253,6 +257,14 @@ export default function MachinePage() {
         key={`${viewing.id}-${viewing.opened}-${canEdit}`}
         machine={viewed} machines={machines} startEditing={canEdit && viewing.editing}
         onClose={() => setViewing(null)} onSave={canEdit ? (values) => updateMachine(viewing.id, values) : undefined}
+      />}
+      {canView && serviceMachine && <MachineServiceHistoryPanel
+        key={serviceMachine.id} machine={serviceMachine} onClose={() => setServiceMachine(null)}
+        onSaved={() => {
+          setServiceMachine(null)
+          setUndo(null)
+          setToast(t('machine.service.saved'))
+        }}
       />}
       <ConfirmDialog
         open={canDelete && Boolean(deleting)} icon={TrashIcon} confirmIcon={TrashIcon}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import { Clip } from '../../components/TableCells'
@@ -8,10 +9,10 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
 import HoverTip from '../../components/HoverTip'
 import DateRangePicker, { dayKey, presetRange } from '../../components/DateRangePicker'
-import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
+import { ChartIcon, EyeIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { canDeleteAgreementReport } from '../../utils/permissions'
+import { agreementModule, canAccess, canDeleteAgreementReport } from '../../utils/permissions'
 import { formatDate, formatHoverTime } from '../../utils/dates'
 import { useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
@@ -24,8 +25,9 @@ const SEARCH_FIELDS = ['number', 'processIdsLabel', 'customer', 'unitsLabel', 'e
 export default function AgreementReportPage() {
   const { t } = useLanguage()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const canDeleteRow = (row) => canDeleteAgreementReport(user, row.kind)
-  const showActions = ['rental', 'return'].some((kind) => canDeleteAgreementReport(user, kind))
+  const showActions = canAccess(user, 'agreement') || ['rental', 'return'].some((kind) => canDeleteAgreementReport(user, kind))
   const [agreements, setAgreements] = useState([])
   const [deleting, setDeleting] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -97,11 +99,17 @@ export default function AgreementReportPage() {
       ? <HoverTip tip={formatHoverTime(row.deletedAt)}><time dateTime={row.deletedAt} className="report-date">{dayText(row.deletedAt)}</time></HoverTip>
       : <Clip text="" /> },
     ...(showActions ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => {
-      if (row.deletedAt || !canDeleteRow(row)) return null
-      return <RowActions label={row.number} actions={[{
+      if (row.deletedAt) return null
+      const actions = []
+      if (canAccess(user, agreementModule(row.kind))) actions.push({
+        label: t('agreementReport.view'), icon: EyeIcon,
+        onClick: () => navigate(`/agreement?id=${encodeURIComponent(row.id)}`, { state: { fromAgreementReport: true } }),
+      })
+      if (canDeleteRow(row)) actions.push({
         label: t('row.delete'), icon: TrashIcon, danger: true,
         onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } },
-      }]} />
+      })
+      return actions.length ? <RowActions label={row.number} actions={actions} /> : null
     } }] : []),
   ]
 
