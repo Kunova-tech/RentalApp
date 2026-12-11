@@ -3,6 +3,13 @@ import { processJson } from '../models/processModel.js'
 import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
 import { rentalProcessPricing } from '../utils/agreementProcesses.js'
+import { validDateOnly } from '../../../src/utils/dates.js'
+
+function returnHireTo(snapshot) {
+  const date = snapshot.values.hireTo
+  if (!validDateOnly(date)) throw Object.assign(new Error('Enter a valid Hire To date to confirm the equipment return.'), { status: 400 })
+  return date
+}
 
 function batchEntries(body, pricing = [], linkExisting = false) {
   const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
@@ -81,13 +88,19 @@ export function createProcessService(repository) {
       }
     },
     prepareReturnAgreement(snapshot) {
-      const ids = snapshot.items.map((item) => processId(item.process?.id))
-      if (new Set(ids).size !== ids.length) {
-        throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
-      }
-      return async (connection) => {
-        await repository.checkReturnedEquipment(connection, ids)
-        return snapshot
+      return async (connection, savedSnapshot, agreementId) => {
+        if (agreementId && !snapshot.items.some((item) => item.process?.id) &&
+          !savedSnapshot?.items.some((item) => item.process?.id)) return snapshot
+        const ids = snapshot.items.map((item) => processId(item.process?.id))
+        if (new Set(ids).size !== ids.length) {
+          throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
+        }
+        const savedIds = new Set(savedSnapshot?.items.map((item) => item.process?.id))
+        if (savedSnapshot && (ids.length !== savedIds.size || !ids.every((id) => savedIds.has(id)))) {
+          throw Object.assign(new Error('Equipment links cannot be changed on a saved Return Agreement.'), { status: 409 })
+        }
+        const processes = await repository.confirmAgreementReturns(connection, ids, returnHireTo(snapshot), agreementId)
+        return { ...snapshot, items: snapshot.items.map((item, index) => ({ ...item, process: processes.get(ids[index]) })) }
       }
     },
     async update(id, body) {

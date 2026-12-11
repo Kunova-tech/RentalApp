@@ -24,7 +24,7 @@ export function unassignedProcesses(processes, agreementLinks) {
 export function agreedProcesses(processes, agreementLinks) {
   const assigned = new Set(agreementLinks.filter((link) => link.kind === 'rental').map((link) => link.processId))
   const documented = new Set(agreementLinks.filter((link) => link.kind === 'return').map((link) => link.processId))
-  return processes.filter((process) => process.returnedAt && assigned.has(process.id) && !documented.has(process.id))
+  return processes.filter((process) => assigned.has(process.id) && !documented.has(process.id))
 }
 
 export function sameAgreementCustomer(first, row) {

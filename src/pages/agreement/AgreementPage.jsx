@@ -19,6 +19,7 @@ import CustomerDetailsPanel from '../customer/CustomerDetailsPanel'
 import { agreementApi } from '../../api/agreementApi'
 import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { customerApi } from '../../api/customerApi'
+import { validDateOnly } from '../../utils/dates'
 import { paginateAgreement } from '../../utils/agreementPagination'
 import { displayNameOf, placeOf } from '../../utils/customers'
 import { machineTypeLabel } from '../../utils/machineOptions'
@@ -27,8 +28,9 @@ import { malaysiaDate, returnAgreementDrafts } from '../../utils/processAgreemen
 import { formatRentalDays, rentalAgreementDateError, rentalPeriodCalendar } from '../../utils/rentalPeriod'
 import { agreementModule, canAccess, canSaveAgreementDefaults } from '../../utils/permissions'
 
-function numberRequestId(pageKey, scope, kind) {
-  const key = `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
+const numberRequestKey = (pageKey, scope, kind) => `rentalapp.agreementNumber.${pageKey}.${scope}.${kind}`
+
+function numberRequestId(key) {
   try {
     const saved = sessionStorage.getItem(key)
     if (saved) return saved
@@ -115,11 +117,12 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // loaded from the database for each kind. "Customize Fields" lets the user add, delete and
 // move fields; that layout is remembered for new agreements. Typing a Unit No in an item
 // fills in the machine's model, serial no and full replacement value.
-function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreement, startInEditMode = false, allowEditing = true, scope = 'agr' }) {
+function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, savedAgreement, startInEditMode = false, allowEditing = true, scope = 'agr' }) {
   const { t } = useLanguage()
   const { user } = useAuth()
   const location = useLocation()
-  const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(location.key, scope, kind))
+  const requestKey = numberRequestKey(location.key, scope, kind)
+  const [requestId] = useState(() => savedAgreement?.id ?? numberRequestId(requestKey))
   const [numberError, setNumberError] = useState(false)
   const [hasEditedNumber, setHasEditedNumber] = useState(Boolean(savedAgreement))
   const numberEdited = useRef(Boolean(savedAgreement))
@@ -588,6 +591,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
       setSaveError(t(dateError))
       return
     }
+    if (kind === 'return' && items.some((item) => item.process?.id) && !validDateOnly(documentValues.hireTo)) {
+      setSaveError(t('agreement.returnHireToRequired'))
+      return
+    }
     const newEquipment = canBuildProcesses && items.find((item) => !item.existingProcess && !item.process)
     if (newEquipment) {
       const rentalDate = values.hireFrom
@@ -773,7 +780,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
   })
   const hireDates = kind === 'return' ? {
     hireFrom: { onChange: (event) => changeValue('hireFrom', event.target.value) },
-    hireTo: { onChange: (event) => changeValue('hireTo', event.target.value) },
+    hireTo: { required: items.some((item) => item.process?.id), onChange: (event) => changeValue('hireTo', event.target.value) },
   } : {
     hireFrom: { ...start, required: true, anchorSelector: '.fixed-date-input' },
     hireTo: { ...end, anchorSelector: '.fixed-date-input' },
@@ -859,10 +866,16 @@ function AgreementDocument({ kind, active, onSwitch, onBack, draft, savedAgreeme
             {customizing ? <CheckIcon width={18} height={18} /> : <SlidersIcon width={18} height={18} />}
             <span className="btn__label">{t(customizing ? (saving ? 'customer.saving' : 'agreement.saveLayout') : 'agreement.customize')}</span>
           </button>}
+          {canPrint && onNew && <button type="button" className="btn" onClick={() => {
+            try { sessionStorage.removeItem(requestKey) } catch { /* A fresh form can still generate its own ID. */ }
+            onNew()
+          }}>{t('agreement.newRental')}</button>}
+          
           {canPrint && <button type="button" className="btn" onClick={print}>
             <PrinterIcon width={18} height={18} />
             <span className="btn__label">{t('agreement.print')}</span>
           </button>}
+          
           {editing ? <button type="button" className="btn btn--primary" onClick={save}
             disabled={!canSubmitAgreement || loading || saving || selectingReturn || !ready || customizing ||
               !values.no.trim() || (numberError && !hasEditedNumber)}>
@@ -980,6 +993,7 @@ function NewAgreementPage({ canCreateRental, canCreateReturn, canViewProcess, vi
     agreementMode: state?.agreementMode || 'rental', selectedProcessIds: drafts.flatMap((draft) => draft.items.map((item) => item.id)),
   } : null })
   const [tab, setTab] = useState(requestedKind)
+  const [rentalForm, setRentalForm] = useState(0)
   const switched = useRef(false)
 
   // After switching, the focus moves to the chosen tab in the contract now on screen
@@ -996,8 +1010,9 @@ function NewAgreementPage({ canCreateRental, canCreateReturn, canViewProcess, vi
   if (drafts?.length) return <AgreementDocument
     key={`${drafts[0].id}-${requestedKind}`} scope="agr-batch-0" draft={drafts[0]}
     kind={requestedKind} active onBack={goBack} />
-  return visibleKinds.map((kind) => <AgreementDocument key={kind} kind={kind} active={tab === kind}
+  return visibleKinds.map((kind) => <AgreementDocument key={kind === 'rental' ? `rental-${rentalForm}` : kind} kind={kind} active={tab === kind}
     allowEditing={kind === 'rental' ? canCreateRental : canCreateReturn}
+    onNew={kind === 'rental' && canCreateRental ? () => setRentalForm((current) => current + 1) : undefined}
     onSwitch={visibleKinds.length > 1 ? onSwitch : undefined} onBack={canViewProcess ? goBack : undefined} />)
 }
 

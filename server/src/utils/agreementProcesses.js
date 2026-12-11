@@ -86,7 +86,7 @@ export async function syncRentalProcesses(connection, snapshot, prepared, savedS
     const id = item.process.id
     if (syncDates) {
       await connection.execute(
-        'UPDATE processes SET rental_date = ?, end_date = ?, customer_id = COALESCE(?, customer_id) WHERE id = ?',
+        'UPDATE processes SET rental_date = ?, end_date = CASE WHEN returned_at IS NULL THEN ? ELSE end_date END, customer_id = COALESCE(?, customer_id) WHERE id = ?',
         [rentalDate, endDate, customerId ?? null, id],
       )
     }

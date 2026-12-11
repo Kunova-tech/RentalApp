@@ -3,6 +3,19 @@ import { deleteProcessWithReport } from './reportRepository.js'
 import { formatProcessNumber } from '../utils/processNumbers.js'
 import { updateRentalProcessPricing } from '../utils/agreementProcesses.js'
 
+async function confirmProcessReturn(connection, id) {
+  const [result] = await connection.execute(`UPDATE processes SET
+    end_date = CASE WHEN returned_at IS NULL THEN DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR)) ELSE end_date END,
+    returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3)),
+    updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = ? AND status = 'enable'
+    AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))
+    AND EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental'
+      AND JSON_CONTAINS(a.snapshot, ?, '$.items'))`,
+  [id, JSON.stringify([{ process: { id } }])])
+  return result.affectedRows
+}
+
 async function nextProcessSequence(db, locking = false) {
   const [rows] = await db.execute(`SELECT process_label, process_number FROM process_reports${locking ? ' FOR UPDATE' : ''}`)
   // Deleted processes keep their reports and continue to reserve their IDs.
@@ -138,38 +151,35 @@ export function createProcessRepository(db) {
   }
 
   return {
-    async checkReturnedEquipment(connection, ids) {
+    async confirmAgreementReturns(connection, ids, hireTo, agreementId = '') {
       const invalid = () => Object.assign(new Error('One or more Processes are no longer available for this Return Agreement.'), {
         status: 409, fields: { returnedEquipment: true },
       })
+      const returnedAt = new Date(`${hireTo}T00:00:00+08:00`).toISOString().slice(0, 19).replace('T', ' ')
+      const processes = new Map()
       let companyId
       for (const id of [...ids].sort()) {
         const item = JSON.stringify([{ process: { id } }])
-        const [rows] = await connection.execute(`SELECT p.customer_id,
+        const [rows] = await connection.execute(`SELECT p.customer_id, p.returned_at,
           EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
-          EXISTS (SELECT 1 FROM return_agreements a WHERE JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
-          FROM processes p WHERE p.id = ? AND p.returned_at IS NOT NULL FOR UPDATE`, [item, item, id])
+          EXISTS (SELECT 1 FROM return_agreements a WHERE a.id <> ? AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
+          FROM processes p WHERE p.id = ? FOR UPDATE`, [item, agreementId, item, id])
         const row = rows[0]
         if (!row?.has_rental || row.has_return || (!row.customer_id && ids.length > 1)) throw invalid()
         if (companyId !== undefined && companyId !== row.customer_id) throw invalid()
         companyId = row.customer_id
+        if (!row.returned_at && !await confirmProcessReturn(connection, id)) throw invalid()
+        await connection.execute('UPDATE processes SET end_date = ?, returned_at = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?',
+          [hireTo, returnedAt, id])
+        const [updated] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
+        processes.set(id, processJson(updated[0]))
       }
+      return processes
     },
     async nextNumber() {
       return formatProcessNumber(await nextProcessSequence(db))
     },
-    async confirmReturn(id) {
-      const [result] = await db.execute(`UPDATE processes SET
-        end_date = CASE WHEN returned_at IS NULL THEN DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR)) ELSE end_date END,
-        returned_at = COALESCE(returned_at, CURRENT_TIMESTAMP(3)),
-        updated_at = CURRENT_TIMESTAMP(3)
-        WHERE id = ? AND status = 'enable'
-        AND rental_date <= DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))
-        AND EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental'
-          AND JSON_CONTAINS(a.snapshot, ?, '$.items'))`,
-      [id, JSON.stringify([{ process: { id } }])])
-      return result.affectedRows
-    },
+    confirmReturn: (id) => confirmProcessReturn(db, id),
     async changeStatus(id, status) {
       const [result] = await db.execute('UPDATE processes SET status = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?', [status, id])
       return result.affectedRows

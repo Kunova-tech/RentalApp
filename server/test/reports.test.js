@@ -109,11 +109,11 @@ test('Checking and Scrap persist, block rental writes, and clearing them restore
   assert.equal((await request('/api/machines/1/availability', 'PATCH', { availability: 'rented_out' })).status, 400)
 })
 
-test('Return Agreement Create can load eligible equipment and save without access to other modules', async (t) => {
-  const { db, request, saveRental, setActor } = fixture(t)
+test('saving a Return Agreement confirms the return without requiring Process Edit permission', async (t) => {
+  const { db, request, saveRental, setActor, machines } = fixture(t)
   const { body: { data: process } } = await request('/api/processes', 'POST', input)
   const snapshot = {
-    version: 2, values: { no: '00001' }, header: {}, template: [], machines: [],
+    version: 2, values: { no: '00001', hireTo: '2026-11-21' }, header: {}, template: [], machines: [],
     items: [{ id: process.id, process, rate: '0.00' }],
   }
   const id = '00000000-0000-4000-8000-000000000010'
@@ -131,8 +131,6 @@ test('Return Agreement Create can load eligible equipment and save without acces
   assert.equal((await request('/api/customers')).status, 403)
   assert.equal((await save()).status, 409)
   assert.deepEqual((await request(optionsPath)).body.data.returns, [])
-  db.prepare("UPDATE processes SET returned_at = '2026-11-23 09:00:00' WHERE id = ?").run(process.id)
-  assert.equal((await save()).status, 409)
   assert.equal((await request(sourcePath)).status, 409)
   saveRental(process.id)
   db.prepare("UPDATE agreements SET number = '01234', snapshot = ? WHERE id = ?").run(JSON.stringify({
@@ -148,14 +146,33 @@ test('Return Agreement Create can load eligible equipment and save without acces
   assert.equal(Object.hasOwn(source.snapshot.machines[0], 'cost'), false)
   const [draft] = returnAgreementDrafts(options.returns, [source])
   assert.equal(draft.items[0].machineId, options.returns[0].machine.id)
-  const document = { ...snapshot, ...draft, values: { ...draft.values, no: '00001' } }
+  const document = { ...snapshot, ...draft, values: { ...draft.values, ...snapshot.values } }
+  const getReturnDate = () => db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(process.id).returned_at
+  assert.equal((await save(id, { ...document, values: { ...document.values, hireTo: '' } })).status, 400)
+  db.exec("CREATE TRIGGER fail_return_agreement BEFORE INSERT ON return_agreements BEGIN SELECT RAISE(ABORT, 'save failed'); END")
+  assert.equal((await save(id, document)).status, 500)
+  assert.equal(getReturnDate(), null)
+  assert.equal((await machines.find(1)).availability, 'rented_out')
+  db.exec('DROP TRIGGER fail_return_agreement')
   const created = await save(id, document)
   assert.equal(created.status, 200)
+  const returnedAt = getReturnDate()
+  assert.equal(returnedAt, '2026-11-20 16:00:00')
+  assert.equal(created.body.data.snapshot.items[0].process.endDate, '2026-11-21')
+  assert.equal((await machines.find(1)).availability, 'in_stock')
   assert.deepEqual((await save(id, document)).body, created.body)
+  assert.equal(getReturnDate(), returnedAt)
   assert.deepEqual((await request(optionsPath)).body.data.returns, [])
   assert.equal((await request(sourcePath)).status, 409)
   assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+  setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'edit'] } })
+  const edited = await request(`/api/agreements/${id}`, 'PUT', {
+    kind: 'return', snapshot: { ...document, values: { ...document.values, hireTo: '2026-11-22' } },
+  })
+  assert.equal(edited.status, 200)
+  assert.equal(edited.body.data.snapshot.items[0].process.endDate, '2026-11-22')
+  assert.equal(getReturnDate(), '2026-11-21 16:00:00')
   setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'edit', 'delete'], agreementReport: 'manage' } })
   assert.equal((await request(`/api/agreements/${id}`)).status, 403)
   assert.equal((await request(`/api/agreement-reports/${id}`, 'DELETE')).status, 403)
@@ -699,26 +716,19 @@ test('process update timestamps persist on edit, return and status changes while
   assert.deepEqual((await request('/api/reports')).body.data[0], original)
 })
 
-test('confirm return requires a saved rental linked to the exact process and preserves data when rejected', async (t) => {
-  const { db, request, saveRental, machines } = fixture(t)
+test('confirm return releases the machine after a Rental Agreement is saved for that Process', async (t) => {
+  const { request, saveRental, machines } = fixture(t)
   const booking = (await request('/api/processes', 'POST', input)).body.data
   const originalReport = (await request('/api/reports')).body.data
-  const assertRejected = async () => {
-    const result = await request(`/api/processes/${booking.id}/return`, 'PATCH', { hasRentalAgreement: true })
-    assert.equal(result.status, 409)
-    assert.deepEqual((await request(`/api/processes/${booking.id}`)).body.data, booking)
-    assert.equal((await machines.find(1)).availability, 'rented_out')
-    assert.deepEqual((await request('/api/reports')).body.data, originalReport)
-  }
-  await assertRejected()
+  assert.equal((await machines.find(1)).availability, 'rented_out')
+  assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 409)
   saveRental('another-process')
-  await assertRejected()
-  saveRental(booking.id)
-  db.prepare('DELETE FROM agreements WHERE id = ?').run(booking.id)
-  await assertRejected()
+  assert.equal((await request(`/api/processes/${booking.id}/return`, 'PATCH')).status, 409)
+  assert.equal((await machines.find(1)).availability, 'rented_out')
   saveRental(booking.id)
   const returned = await request(`/api/processes/${booking.id}/return`, 'PATCH')
   assert.equal(returned.status, 200)
   assert.ok(returned.body.data.returnedAt)
   assert.equal((await machines.find(1)).availability, 'in_stock')
+  assert.deepEqual((await request('/api/reports')).body.data, originalReport)
 })

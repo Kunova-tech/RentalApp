@@ -73,7 +73,7 @@ export function createAgreementRoutes(repository, processService, customerServic
       const id = returnSource[1].toLowerCase()
       const [process, links] = await Promise.all([processService.get(id), repository.forProcess(id)])
       const rental = links.find(({ kind }) => kind === 'rental')
-      const source = process.returnedAt && rental && !links.some(({ kind }) => kind === 'return') && await repository.get(rental.id)
+      const source = rental && !links.some(({ kind }) => kind === 'return') && await repository.get(rental.id)
       const item = source && source.snapshot.items.find((row) => row.process?.id === id)
       if (!item) throw Object.assign(new Error('This Process is no longer available for a Return Agreement.'), { status: 409 })
       const machine = source.snapshot.machines?.find(({ unitNo }) => unitNo === item.unit) ?? item.process.machine ?? process.machine
@@ -142,7 +142,8 @@ export function createAgreementRoutes(repository, processService, customerServic
           : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user, body.editRentalEquipment)
         const saveDefaults = body.saveDefaults && canSaveAgreementDefaults(req.user, body.kind)
         const saved = await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, saveDefaults, req.user, prepareSnapshot,
-          (action) => requirePermission(req.user, module, action), body.editRentalEquipment)
+          (action) => requirePermission(req.user, module, action), body.editRentalEquipment,
+          body.kind === 'return' && !body.verifyReturns ? processService.prepareReturnAgreement(snapshot) : undefined)
         json(res, 200, { data: saved })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true

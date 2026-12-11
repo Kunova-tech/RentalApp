@@ -34,7 +34,7 @@ test('unassigned processes include older records and exclude saved agreements an
   assert.deepEqual(unassignedProcesses(rows, []).map((row) => row.id), ['p1', 'older', 'assigned'])
 })
 
-test('return agreement selection requires a saved rental, a confirmed return and no return agreement', () => {
+test('return agreement selection includes unconfirmed rentals and excludes existing return agreements', () => {
   const returned = { ...process, id: 'returned', returnedAt: '2026-11-25T01:00:00Z' }
   const rows = [process, returned,
     { ...returned, id: 'documented' },
@@ -48,9 +48,9 @@ test('return agreement selection requires a saved rental, a confirmed return and
     { processId: 'documented', kind: 'return', id: 'return-1' },
     { processId: 'return-only', kind: 'return', id: 'return-2' },
   ]
-  assert.deepEqual(agreedProcesses(rows, links).map((row) => row.id), ['returned'])
+  assert.deepEqual(agreedProcesses(rows, links).map((row) => row.id), [process.id, 'returned'])
   assert.deepEqual(agreedProcesses(rows, []), [])
-  assert.deepEqual(processAgreementDrafts(agreedProcesses(rows, links))[0].items.map((item) => item.process.id), ['returned'])
+  assert.deepEqual(processAgreementDrafts(agreedProcesses(rows, links))[0].items.map((item) => item.process.id), [process.id, 'returned'])
 })
 
 test('agreement mapping uses real machines, full customer details, manual totals and no demo values', () => {
