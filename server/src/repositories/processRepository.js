@@ -151,14 +151,14 @@ export function createProcessRepository(db) {
   }
 
   return {
-    async confirmAgreementReturns(connection, ids, hireTo, agreementId = '', sourceRentalId = null) {
+    async confirmAgreementReturns(connection, { entries, hireFrom, hireTo, customerId, agreementId = '', sourceRentalId = null }) {
       const invalid = () => Object.assign(new Error('One or more Processes are no longer available for this Return Agreement.'), {
         status: 409, fields: { returnedEquipment: true },
       })
       const returnedAt = new Date(`${hireTo}T00:00:00+08:00`).toISOString().slice(0, 19).replace('T', ' ')
       const processes = new Map()
-      let companyId
-      for (const id of [...ids].sort()) {
+      let originalCompanyId
+      for (const { id, pricing } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
         const item = JSON.stringify([{ process: { id } }])
         const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id,
           EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?) AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
@@ -166,12 +166,20 @@ export function createProcessRepository(db) {
           FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
         const row = rows[0]
         if (!row?.has_rental || row.has_return) throw invalid()
-        if (!agreementId && sourceRentalId && row.returned_at) throw invalid()
-        if (!agreementId && !sourceRentalId && (!row.customer_id || (companyId && companyId !== row.customer_id))) throw invalid()
-        companyId = row.customer_id
+        if (!agreementId && sourceRentalId && row.returned_at) {
+          const [deletedReturns] = await connection.execute(`SELECT id FROM agreement_reports
+            WHERE kind = 'return' AND deleted_at IS NOT NULL AND JSON_CONTAINS(snapshot, ?, '$.items')
+            AND (JSON_UNQUOTE(JSON_EXTRACT(snapshot, '$.sourceRentalId')) = ?
+              OR JSON_EXTRACT(snapshot, '$.sourceRentalId') IS NULL) LIMIT 1`, [item, sourceRentalId])
+          if (!deletedReturns.length) throw invalid()
+        }
+        if (!agreementId && !sourceRentalId && (!row.customer_id || (originalCompanyId && originalCompanyId !== row.customer_id))) throw invalid()
+        originalCompanyId = row.customer_id
         if (!row.returned_at && !await confirmProcessReturn(connection, id)) throw invalid()
-        await connection.execute('UPDATE processes SET end_date = ?, returned_at = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?',
-          [hireTo, returnedAt, id])
+        await connection.execute(`UPDATE processes SET rental_date = COALESCE(?, rental_date), end_date = ?, returned_at = ?,
+          customer_id = COALESCE(?, customer_id), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
+        [hireFrom, hireTo, returnedAt, customerId ?? null, id])
+        if (pricing) await updateRentalProcessPricing(connection, id, pricing)
         const [updated] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
         processes.set(id, processJson(updated[0]))
       }

@@ -20,7 +20,6 @@ import CustomerDetailsPanel from '../customer/CustomerDetailsPanel'
 import { agreementApi } from '../../api/agreementApi'
 import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { customerApi } from '../../api/customerApi'
-import { validDateOnly } from '../../utils/dates'
 import { paginateAgreement } from '../../utils/agreementPagination'
 import { displayNameOf, placeOf } from '../../utils/customers'
 import { machineTypeLabel } from '../../utils/machineOptions'
@@ -594,13 +593,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
       return
     }
     const documentValues = { ...values, no: values.no.trim() }
-    const dateError = kind === 'rental' && rentalAgreementDateError(documentValues)
+    const dateError = rentalAgreementDateError(documentValues, kind === 'return')
     if (dateError) {
       setSaveError(t(dateError))
-      return
-    }
-    if (kind === 'return' && items.some((item) => item.process?.id) && !validDateOnly(documentValues.hireTo)) {
-      setSaveError(t('agreement.returnHireToRequired'))
       return
     }
     const newEquipment = canBuildProcesses && items.find((item) => !item.existingProcess && !item.process)
@@ -631,6 +626,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
         version: snapshotVersion, values: documentValues, items: described,
         header, template, machines,
         ...(directReturn && returnRental ? { sourceRentalId: returnRental.id } : {}),
+        ...(canSelectReturns && companyId ? { customerId: companyId } : {}),
         totals: { rental, total },
       }, !numberEdited.current, false, canBuildProcesses ? companyId : undefined,
       kind === 'return' && !equipmentLocked ? true : undefined, canBuildProcesses && equipmentLocked ? true : undefined)
@@ -787,8 +783,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
     t,
   })
   const hireDates = kind === 'return' ? {
-    hireFrom: { onChange: (event) => setValues((current) => withHireDates(current, event.target.value, current.hireTo)) },
-    hireTo: { required: items.some((item) => item.process?.id),
+    hireFrom: { required: true, onChange: (event) => setValues((current) => withHireDates(current, event.target.value, current.hireTo)) },
+    hireTo: { required: true,
       onChange: (event) => setValues((current) => withHireDates(current, current.hireFrom, event.target.value)) },
   } : {
     hireFrom: { ...start, required: true, anchorSelector: '.fixed-date-input' },

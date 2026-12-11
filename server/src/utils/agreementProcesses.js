@@ -44,8 +44,8 @@ export async function agreementProcessIds(db, snapshot) {
   }
   return [...new Set(processes.map((process) => process.processNumber || labels.get(process.id)).filter(Boolean))]
 }
-export function rentalProcessPricing(snapshot) {
-  const { amounts } = agreementCharges(snapshot.items, snapshot.values, snapshot.version >= 2)
+export function rentalProcessPricing(snapshot, kind = 'rental') {
+  const { amounts } = agreementCharges(snapshot.items, snapshot.values, snapshot.version >= 2, kind)
   return snapshot.items.map((item, index) => {
     if (item.rate === undefined) return undefined
     if (item.rate == null || String(item.rate).trim() === '') return { price: null, rate: null, rateUnit: null }
@@ -56,6 +56,13 @@ export function rentalProcessPricing(snapshot) {
     const rateUnit = PROCESS_RATE_UNITS.includes(item.per) ? item.per : null
     return { price, rate, rateUnit }
   })
+}
+
+export async function findAgreementCustomer(connection, customer) {
+  if (!customer) return undefined
+  const [matches] = await connection.execute(`SELECT id FROM customers
+    WHERE COALESCE(NULLIF(company, ''), name) = ? AND status = 'enable' AND deleted_at IS NULL LIMIT 2`, [customer])
+  return matches.length === 1 ? matches[0].id : undefined
 }
 
 export async function updateRentalProcessPricing(connection, id, { price, rate, rateUnit }) {
@@ -73,9 +80,7 @@ export async function syncRentalProcesses(connection, snapshot, prepared, savedS
   let customerId = prepared ? snapshot.customerId : savedSnapshot?.customerId
   const customer = snapshot.values.customer?.trim?.()
   if (!prepared && customer && (!customerId || customer !== savedSnapshot?.values.customer)) {
-    const [matches] = await connection.execute(`SELECT id FROM customers
-      WHERE COALESCE(NULLIF(company, ''), name) = ? AND status = 'enable' AND deleted_at IS NULL LIMIT 2`, [customer])
-    if (matches.length === 1) customerId = matches[0].id
+    customerId = await findAgreementCustomer(connection, customer) ?? customerId
   }
   const items = [...snapshot.items]
   const machines = new Map((snapshot.machines ?? []).map((machine) => [String(machine.id), machine]))

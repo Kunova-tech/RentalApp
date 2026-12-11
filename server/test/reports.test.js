@@ -22,13 +22,14 @@ function fixture(t, authenticated = true) {
     const id = JSON.parse(candidate)[0].process.id
     return Number(JSON.parse(source).items.some((item) => item.process?.id === id))
   })
+  db.function('JSON_UNQUOTE', (value) => value)
   db.exec(`
     CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT, number TEXT UNIQUE, snapshot TEXT,
       created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE return_agreements (id TEXT PRIMARY KEY, kind TEXT, number TEXT UNIQUE, snapshot TEXT,
       created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT, number TEXT, snapshot TEXT,
-      process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT);
+      process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT, deleted_by TEXT);
     CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, purchase_date DATE, availability_override TEXT DEFAULT NULL, deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, created_at TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, process_label TEXT, machine_id INTEGER, customer_id TEXT, price NUMERIC, rate NUMERIC, rate_unit TEXT,
@@ -113,7 +114,7 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   const { db, request, saveRental, setActor, machines } = fixture(t)
   const { body: { data: process } } = await request('/api/processes', 'POST', input)
   const snapshot = {
-    version: 2, values: { no: '00001', hireTo: '2026-11-21' }, header: {}, template: [], machines: [],
+    version: 2, values: { no: '00001', hireFrom: '2026-11-19', hireTo: '2026-11-21' }, header: {}, template: [], machines: [],
     items: [{ id: process.id, process, rate: '0.00' }],
   }
   const id = '00000000-0000-4000-8000-000000000010'
@@ -148,10 +149,13 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal(draft.items[0].machineId, options.returns[0].machine.id)
   const document = { ...snapshot, ...draft, values: { ...draft.values, ...snapshot.values } }
   const getReturnDate = () => db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(process.id).returned_at
+  const getProcessDetails = () => ({ ...db.prepare('SELECT rental_date, end_date, customer_id, price, rate, rate_unit FROM processes WHERE id = ?').get(process.id) })
+  const previousDetails = getProcessDetails()
   assert.equal((await save(id, { ...document, values: { ...document.values, hireTo: '' } })).status, 400)
   db.exec("CREATE TRIGGER fail_return_agreement BEFORE INSERT ON return_agreements BEGIN SELECT RAISE(ABORT, 'save failed'); END")
   assert.equal((await save(id, document)).status, 500)
   assert.equal(getReturnDate(), null)
+  assert.deepEqual(getProcessDetails(), previousDetails)
   assert.equal((await machines.find(1)).availability, 'rented_out')
   db.exec('DROP TRIGGER fail_return_agreement')
   const created = await save(id, document)
@@ -166,17 +170,21 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal((await request(sourcePath)).status, 409)
   assert.equal((await save('00000000-0000-4000-8000-000000000011')).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
+  const updatedCompanyId = '00000000-0000-4000-8000-000000000032'
+  db.prepare('INSERT INTO customers (id, name, company) VALUES (?, ?, ?)').run(updatedCompanyId, 'New customer', 'New Company')
   setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'edit'] } })
   const edited = await request(`/api/agreements/${id}`, 'PUT', {
     kind: 'return', snapshot: { ...document,
-      values: { ...document.values, hireFrom: '2026-11-19', hireTo: '2026-11-22' },
+      values: { ...document.values, customer: 'New Company', hireFrom: '2026-11-20', hireTo: '2026-11-22' },
       items: [{ ...document.items[0], rate: '10', per: 'day', rentalAmount: 25 }],
     },
   })
   assert.equal(edited.status, 200)
   assert.equal(edited.body.data.snapshot.items[0].process.endDate, '2026-11-22')
-  assert.equal(edited.body.data.snapshot.values.terms, '4 days')
-  assert.deepEqual(edited.body.data.snapshot.totals, { rental: 40, total: 40 })
+  assert.equal(edited.body.data.snapshot.values.terms, '3 days')
+  assert.deepEqual(edited.body.data.snapshot.totals, { rental: 30, total: 30 })
+  assert.deepEqual(getProcessDetails(), { rental_date: '2026-11-20', end_date: '2026-11-22', customer_id: updatedCompanyId,
+    price: 30, rate: 10, rate_unit: 'day' })
   assert.equal(getReturnDate(), '2026-11-21 16:00:00')
   setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'edit', 'delete'], agreementReport: 'manage' } })
   assert.equal((await request(`/api/agreements/${id}`)).status, 403)
@@ -238,6 +246,49 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.equal((await save(secondReturnId, [remaining[0].item])).status, 200)
   assert.equal((await options()).some(({ id }) => id === rentalId), false)
   assert.equal((await request(sourcePath)).status, 409)
+  setActor(deletingAccount)
+  const returnedAt = db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at
+  assert.ok(returnedAt)
+  assert.equal((await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')).status, 200)
+  assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, returnedAt)
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
+  const reopened = (await request(sourcePath)).body.data
+  assert.deepEqual(reopened.summary.equipment.map(({ status }) => status), ['reissue', 'returned'])
+  assert.deepEqual(reopened.equipment.map(({ item }) => item.id), [first.id])
+  const reissuedId = '00000000-0000-4000-8000-000000000024'
+  assert.equal((await save(reissuedId, [reopened.equipment[0].item])).status, 200)
+  assert.equal((await options()).some(({ id }) => id === rentalId), false)
+})
+
+test('deleting a Rental Agreement from the report deletes its linked Processes and keeps both audit records', async (t) => {
+  const { db, request, machines } = fixture(t)
+  db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002')")
+  const first = (await request('/api/processes', 'POST', input)).body.data
+  const second = (await request('/api/processes', 'POST', { ...input, machineId: '2' })).body.data
+  const id = '00000000-0000-4000-8000-000000000035'
+  const path = `/api/agreement-reports/${id}`
+  const created = await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: {
+    values: { no: 'R-035', hireFrom: input.rentalDate }, header: {}, template: [], machines: [first.machine],
+    items: [{ id: first.id, unit: first.machine.unitNo, process: first, rate: '10', per: 'day', qty: '1' }],
+  } })
+  assert.equal(created.status, 200)
+  db.exec("CREATE TRIGGER fail_agreement_deletion BEFORE DELETE ON agreements BEGIN SELECT RAISE(ABORT, 'delete failed'); END")
+  assert.equal((await request(path, 'DELETE')).status, 500)
+  assert.equal((await request(`/api/processes/${first.id}`)).status, 200)
+  assert.equal((await request('/api/reports')).body.data.find(({ id }) => id === first.id).deletedAt, null)
+  db.exec('DROP TRIGGER fail_agreement_deletion')
+
+  const removed = await request(path, 'DELETE')
+  assert.equal(removed.status, 200)
+  assert.equal(removed.body.data.deletedBy.id, deletingAccount.id)
+  assert.equal((await request(`/api/agreements/${id}`)).body.data, null)
+  assert.equal((await request(`/api/processes/${first.id}`)).status, 404)
+  assert.equal((await request(`/api/processes/${second.id}`)).status, 200)
+  assert.equal((await machines.find(1)).availability, 'in_stock')
+  const report = (await request('/api/reports')).body.data.find(({ id }) => id === first.id)
+  assert.ok(report.deletedAt)
+  assert.equal(report.deletedBy.id, deletingAccount.id)
+  assert.deepEqual((await request(path, 'DELETE')).body, removed.body)
 })
 
 test('Process price follows the agreement calculation when a rate and billing unit are set', async (t) => {

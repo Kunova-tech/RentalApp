@@ -41,6 +41,14 @@ export function createAgreementRepository(db) {
         return processIds.map((processId) => ({ processId, id: row.id, kind: row.kind, number: row.number }))
       })
     },
+    async deletedReturnLinks() {
+      const [rows] = await db.execute("SELECT snapshot FROM agreement_reports WHERE kind = 'return' AND deleted_at IS NOT NULL")
+      return new Set(rows.flatMap(({ snapshot }) => {
+        const document = typeof snapshot === 'string' ? JSON.parse(snapshot) : snapshot
+        return (document?.items ?? []).filter((item) => item.process?.id)
+          .map((item) => `${document.sourceRentalId ?? ''}:${item.process.id}`)
+      }))
+    },
     async nextNumber() {
       return nextSavedNumber(db)
     },

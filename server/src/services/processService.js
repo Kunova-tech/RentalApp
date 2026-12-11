@@ -2,16 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { processJson } from '../models/processModel.js'
 import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
-import { rentalProcessPricing } from '../utils/agreementProcesses.js'
-import { validDateOnly } from '../../../src/utils/dates.js'
+import { findAgreementCustomer, rentalProcessPricing } from '../utils/agreementProcesses.js'
 import { agreementCharges } from '../../../src/utils/agreementCharges.js'
 import { formatRentalDays } from '../../../src/utils/rentalPeriod.js'
-
-function returnHireTo(snapshot) {
-  const date = snapshot.values.hireTo
-  if (!validDateOnly(date)) throw Object.assign(new Error('Enter a valid Hire To date to confirm the equipment return.'), { status: 400 })
-  return date
-}
 
 function batchEntries(body, pricing = [], linkExisting = false) {
   const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
@@ -101,13 +94,29 @@ export function createProcessService(repository) {
         if (savedSnapshot && (ids.length !== savedIds.size || !ids.every((id) => savedIds.has(id)))) {
           throw Object.assign(new Error('Equipment links cannot be changed on a saved Return Agreement.'), { status: 409 })
         }
+        const { hireFrom, hireTo } = snapshot.values
+        let customerId = snapshot.customerId ?? savedSnapshot?.customerId
+        if (snapshot.customerId !== undefined) {
+          if (typeof snapshot.customerId !== 'string' || !snapshot.customerId) {
+            throw Object.assign(new Error('Select a valid company.'), { status: 400 })
+          }
+          const [customers] = await connection.execute('SELECT id FROM customers WHERE id = ? AND deleted_at IS NULL', [snapshot.customerId])
+          if (!customers.length) throw Object.assign(new Error('Select a valid company.'), { status: 400 })
+          customerId = customers[0].id
+        } else if (!customerId || snapshot.values.customer !== savedSnapshot?.values.customer) {
+          customerId = await findAgreementCustomer(connection, snapshot.values.customer?.trim?.()) ?? customerId
+        }
         const sourceRentalId = savedSnapshot ? savedSnapshot.sourceRentalId : snapshot.sourceRentalId?.toLowerCase()
-        const processes = await repository.confirmAgreementReturns(connection, ids, returnHireTo(snapshot), savedSnapshot ? agreementId : undefined, sourceRentalId)
+        const pricing = rentalProcessPricing(snapshot, 'return')
+        const processes = await repository.confirmAgreementReturns(connection, {
+          entries: ids.map((id, index) => ({ id, pricing: pricing[index] })),
+          hireFrom, hireTo, customerId, agreementId: savedSnapshot ? agreementId : undefined, sourceRentalId,
+        })
         const items = snapshot.items.map((item, index) => ({ ...item, process: processes.get(ids[index]) }))
         const terms = formatRentalDays(snapshot.values.hireFrom, snapshot.values.hireTo)
         const values = terms ? { ...snapshot.values, terms } : snapshot.values
         const { rental, total } = agreementCharges(items, values, snapshot.version >= 2, 'return')
-        return { ...snapshot, sourceRentalId, items, values, totals: { rental, total } }
+        return { ...snapshot, sourceRentalId, customerId, items, values, totals: { rental, total } }
       }
     },
     async update(id, body) {

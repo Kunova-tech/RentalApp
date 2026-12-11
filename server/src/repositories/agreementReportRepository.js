@@ -1,3 +1,6 @@
+import { isProcessId } from '../validators/processValidator.js'
+import { deleteProcessInTransaction } from './reportRepository.js'
+
 const jsonValue = (value) => typeof value === 'string' ? JSON.parse(value) : value
 const timestamp = (value) => value instanceof Date ? value.toISOString() : value ?? null
 
@@ -27,9 +30,18 @@ export function createAgreementReportRepository(db) {
       try {
         await connection.beginTransaction()
         const [rows] = await connection.execute('SELECT * FROM agreement_reports WHERE id = ? FOR UPDATE', [id])
-        if (!rows[0]) throw Object.assign(new Error('Agreement report not found.'), { status: 404 })
-        authorizeDelete?.(rows[0].kind)
-        const table = rows[0].kind === 'return' ? 'return_agreements' : 'agreements'
+        const [report] = rows
+        if (!report) throw Object.assign(new Error('Agreement report not found.'), { status: 404 })
+        authorizeDelete?.(report.kind)
+        if (report.kind === 'rental' && !report.deleted_at) {
+          const snapshot = jsonValue(report.snapshot)
+          const ids = new Set((snapshot?.items ?? []).map((item) => item.process?.id)
+            .filter(isProcessId).map((processId) => processId.toLowerCase()))
+          for (const processId of [...ids].sort()) {
+            await deleteProcessInTransaction(connection, processId, false, user)
+          }
+        }
+        const table = report.kind === 'return' ? 'return_agreements' : 'agreements'
         await connection.execute(`DELETE FROM ${table} WHERE id = ?`, [id])
         const actor = JSON.stringify({ id: user.id, name: user.name || '' })
         await connection.execute(`UPDATE agreement_reports SET

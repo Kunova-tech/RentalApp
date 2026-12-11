@@ -13,8 +13,8 @@ const agreementCompany = ({ id, name, location, company, companyNo, companyLocat
   ({ id, name, location, company, companyNo, companyLocation })
 const agreementMachine = ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo }) =>
   ({ id, unitNo, type, brand, model, frpValue, tesNo, engineNo, serialNo })
-const returnableRentalItems = (processes, links) => new Map(agreedProcesses(processes, links)
-  .filter((process) => !process.returnedAt && process.status === 'enable').map((process) => [process.id, process]))
+const canReissueReturn = (deletedLinks, rentalId, processId) =>
+  deletedLinks.has(`${rentalId}:${processId}`) || deletedLinks.has(`:${processId}`)
 
 export function createAgreementRoutes(repository, processService, customerService, machineService) {
   return async (req, res, path) => {
@@ -58,16 +58,19 @@ export function createAgreementRoutes(repository, processService, customerServic
       requirePermission(req.user, 'returnAgreement', 'create')
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
       else {
-        const [processes, links, customers] = await Promise.all([processService.list(), repository.processLinks(), customerService.list()])
-        const returns = agreedProcesses(processes, links).map(({ id, processNumber, customerId, customer, machine, rentalDate, endDate }) =>
+        const [processes, links, customers, deletedLinks] = await Promise.all([
+          processService.list(), repository.processLinks(), customerService.list(), repository.deletedReturnLinks(),
+        ])
+        const eligible = agreedProcesses(processes, links)
+        const returns = eligible.map(({ id, processNumber, customerId, customer, machine, rentalDate, endDate }) =>
           ({ id, processNumber, customerId, customer, machine: agreementMachine(machine), rentalDate, endDate }))
         const companyIds = new Set(returns.map(({ customerId }) => customerId))
         const companies = customers.filter(({ id, status }) => status === 'enable' || companyIds.has(id)).map(agreementCompany)
-        const available = returnableRentalItems(processes, links)
+        const available = new Map(eligible.filter(({ status }) => status === 'enable').map((process) => [process.id, process]))
         const sourceRentals = new Map()
         for (const { id, kind, number, processId } of links) {
           const process = available.get(processId)
-          if (kind !== 'rental' || !process) continue
+          if (kind !== 'rental' || !process || (process.returnedAt && !canReissueReturn(deletedLinks, id, processId))) continue
           const source = sourceRentals.get(id)
           if (source) source.count += 1
           else sourceRentals.set(id, { id, number, count: 1, customer: process.customer?.company || process.customer?.name || '' })
@@ -81,10 +84,9 @@ export function createAgreementRoutes(repository, processService, customerServic
       requirePermission(req.user, 'returnAgreement', 'create')
       if (req.method !== 'GET') { json(res, 405, { error: 'Method not allowed.' }); return true }
       if (!validId(returnRental[1])) throw Object.assign(new Error('Invalid agreement ID.'), { status: 400 })
-      const [rental, processes, links] = await Promise.all([
-        repository.get(returnRental[1].toLowerCase()), processService.list(), repository.processLinks(),
+      const [rental, processes, links, deletedLinks] = await Promise.all([
+        repository.get(returnRental[1].toLowerCase()), processService.list(), repository.processLinks(), repository.deletedReturnLinks(),
       ])
-      const available = returnableRentalItems(processes, links)
       const snapshot = rental?.kind === 'rental' ? rental.snapshot : null
       const currentProcesses = new Map(processes.map((process) => [process.id, process]))
       const documented = new Set(links.filter(({ kind }) => kind === 'return').map(({ processId }) => processId))
@@ -95,14 +97,15 @@ export function createAgreementRoutes(repository, processService, customerServic
         const machine = agreementMachine(snapshot.machines?.find(({ unitNo }) => unitNo === line.unit) ?? line.process?.machine ?? process?.machine ?? {})
         const item = { id, machineId: machine.id, unit: machine.unitNo || line.unit, title: line.title,
           rate: line.rate, per: line.per, qty: line.qty, process: { id, processNumber: process?.processNumber ?? line.process?.processNumber } }
-        return { machine, item, amount: charges.amounts[index],
-          status: documented.has(id) || process?.returnedAt ? 'returned' : available.has(id) ? 'pending' : 'unavailable' }
+        const reissue = process?.status === 'enable' && process.returnedAt && !documented.has(id) && canReissueReturn(deletedLinks, rental.id, id)
+        const status = reissue ? 'reissue' : documented.has(id) || process?.returnedAt ? 'returned' : process?.status === 'enable' ? 'pending' : 'unavailable'
+        return { machine, item, amount: charges.amounts[index], status }
       }) ?? []
-      const equipment = lines.filter(({ status }) => status === 'pending').map(({ machine, item }) => ({ machine, item }))
+      const equipment = lines.filter(({ status }) => status === 'pending' || status === 'reissue').map(({ machine, item }) => ({ machine, item }))
       if (!equipment.length) throw Object.assign(new Error('There is no equipment left to return on this rental agreement.'), { status: 409 })
       const { customer, deliveryDate, hireFrom, hireTo, mobDemob } = snapshot.values
       const values = { ...returnAgreementValues(snapshot), deliveryDate, hireFrom, hireTo, terms: formatRentalDays(hireFrom, hireTo) }
-      const customerId = snapshot.customerId ?? available.get(equipment[0].item.id).customerId
+      const customerId = snapshot.customerId ?? currentProcesses.get(equipment[0].item.id).customerId
       const summary = { number: rental.number || snapshot.values.no, customer, createdAt: rental.createdAt, hireFrom, hireTo,
         equipment: lines, rental: snapshot.totals?.rental ?? charges.rental, mobDemob, total: snapshot.totals?.total ?? charges.total }
       json(res, 200, { data: { values, customerId, equipment, summary } })
@@ -178,8 +181,11 @@ export function createAgreementRoutes(repository, processService, customerServic
         }
         const module = agreementModule(body.kind)
         if (!canAccess(req.user, module, 'edit')) requirePermission(req.user, module, 'create')
-        if (body.kind === 'rental' && rentalAgreementDateError(snapshot.values)) {
-          throw Object.assign(new Error('Enter a valid hire start date and, if provided, a valid end date.'), { status: 400 })
+        const isReturn = body.kind === 'return'
+        if (rentalAgreementDateError(snapshot.values, isReturn)) {
+          const message = isReturn ? 'Enter valid Hire From and Hire To dates. Hire To must be on or after Hire From.'
+            : 'Enter a valid hire start date and, if provided, a valid end date.'
+          throw Object.assign(new Error(message), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
         const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)

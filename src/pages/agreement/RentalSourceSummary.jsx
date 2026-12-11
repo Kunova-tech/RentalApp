@@ -4,7 +4,11 @@ import { machineTypeLabel } from '../../utils/machineOptions'
 import { malaysiaDate } from '../../utils/processAgreements'
 import { formatMoney } from './agreementTemplate'
 
-const RETURN_STATUS_ORDER = { pending: 0, unavailable: 1, returned: 2 }
+const RETURN_STATUS_ORDER = { pending: 0, reissue: 1, unavailable: 2, returned: 3 }
+const RETURN_STATUS_LABELS = {
+  pending: 'process.notReturned', reissue: 'agreement.returnCanBeReissued',
+  unavailable: 'agreement.rentalEquipmentUnavailable', returned: 'process.returned',
+}
 
 function money(value) {
   if (value == null || String(value).trim() === '') return ''
@@ -47,7 +51,7 @@ export default function RentalSourceSummary({ summary }) {
         <div className="agr-rental-summary__equipment-heading">
           <strong>{item.unit || '—'}</strong>
           <span className={`badge ${status === 'returned' ? 'badge--green' : 'badge--grey'}`}>
-            {t(status === 'returned' ? 'process.returned' : status === 'pending' ? 'process.notReturned' : 'agreement.rentalEquipmentUnavailable')}
+            {t(RETURN_STATUS_LABELS[status])}
           </span>
         </div>
         <SummaryRows rows={[

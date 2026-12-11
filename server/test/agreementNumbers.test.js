@@ -398,11 +398,14 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   })
   const id = randomUUID()
   const path = `/api/agreements/${id}`
-  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
+  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', hireTo: '2026-11-23', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
   assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
   for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
     { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {
     assert.equal((await request(path, 'PUT', body)).status, 400)
+  }
+  for (const dates of [{ hireFrom: '' }, { hireTo: '' }, { hireTo: '2026-11-19' }]) {
+    assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, values: { ...snapshot.values, ...dates } } })).status, 400)
   }
   for (const rate of [undefined, null, '', ' ', ',', 'abc', '-1']) {
     const rejected = await request(path, 'PUT', {
@@ -417,7 +420,9 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: editedReturn })).status, 200)
   assert.deepEqual((await request(path, 'GET')).body.data.snapshot, editedReturn)
   const nextPath = `/api/agreements/${randomUUID()}`
-  const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })
+  const rental = { ...snapshot, values: { ...snapshot.values, hireTo: '' } }
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot: { ...rental, values: { ...rental.values, hireFrom: '' } } })).status, 400)
+  const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot: rental, autoNumber: true })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.number, '00002')
   assert.equal((await request(nextPath, 'GET')).body.data.snapshot.values.no, '00002')

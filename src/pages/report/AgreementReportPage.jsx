@@ -136,7 +136,8 @@ export default function AgreementReportPage() {
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('agreementReport.emptyText') }} filterEmpty={{ title: t('report.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} rowClassName={(row) => row.deletedAt ? 'report-row--deleted' : ''} />
     </TableCard>
-    <ConfirmDialog open={Boolean(deleting && canDeleteRow(deleting))} icon={TrashIcon} confirmIcon={TrashIcon} title={t('agreementReport.deleteTitle')} text={t('agreementReport.deleteText')}
+    <ConfirmDialog open={Boolean(deleting && canDeleteRow(deleting))} icon={TrashIcon} confirmIcon={TrashIcon} title={t('agreementReport.deleteTitle')}
+      text={t(deleting?.kind === 'rental' ? 'agreementReport.deleteRentalText' : 'agreementReport.deleteText')}
       keepLabel={t('form.cancel')} confirmLabel={t(busy ? 'process.deleting' : 'row.delete')} busy={busy} onKeep={() => setDeleting(null)} onConfirm={remove}>
       {deleting && <div>{deleting.number} / {deleting.customer}</div>}
       {deleteError && <p role="alert">{deleteError}</p>}
