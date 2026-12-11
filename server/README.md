@@ -47,7 +47,10 @@ DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=
 DB_NAME=rentalapp
+PROCESS_DEBUG=false
 ```
+
+Process and Process Report are disabled for all accounts by default, including Super Admin. Set `PROCESS_DEBUG=true` in `server/.env` and restart the backend to enable these pages and their actions under the existing role permissions. Agreement saves continue to update their linked Processes when debug is off.
 
 Enter your actual username and password locally. An empty password works only if that MySQL account has no password. Quote passwords containing `#`. `PORT` is the API port; `DB_PORT` is the MySQL port. `DATABASE_PATH` is no longer used. Old SQLite files are preserved but are not read or migrated.
 

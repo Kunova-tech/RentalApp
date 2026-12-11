@@ -167,7 +167,7 @@ export default function ProcessPage() {
       return <HoverTip tip={formatHoverTime(date)}><time dateTime={row.createdAt}>{formatDate(date)}</time></HoverTip>
     } },
     { key: 'returnedAt', label: t('process.returnStatus'), sortable: true, render: (row) => row.returnedAt
-      ? <HoverTip tip={`${formatDate(row.returnedAt)}, ${formatHoverTime(row.returnedAt)}`}>
+      ? <HoverTip tip={`${formatDate(malaysiaDate(row.returnedAt))}, ${formatHoverTime(row.returnedAt, 'Asia/Kuala_Lumpur')}`}>
         <span className="badge badge--dot badge--green">{t('process.returned')}</span>
       </HoverTip>
       : <span className="badge badge--dot badge--grey">{t('process.notReturned')}</span> },

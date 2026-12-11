@@ -35,4 +35,14 @@ export async function initializeMachineSchema(db) {
   if (!columns.some((column) => column.Field === 'tes_no_prefix')) {
     await db.execute('ALTER TABLE machines ADD COLUMN tes_no_prefix VARCHAR(16) NULL DEFAULT NULL')
   }
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS machine_service_history (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      machine_id INT UNSIGNED NOT NULL,
+      service_date DATE NOT NULL,
+      remark VARCHAR(1000) NOT NULL,
+      KEY machine_service_history_date (machine_id, service_date, id),
+      FOREIGN KEY (machine_id) REFERENCES machines (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
 }

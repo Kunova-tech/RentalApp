@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import { Clip } from '../../components/TableCells'
@@ -8,10 +9,10 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
 import HoverTip from '../../components/HoverTip'
 import DateRangePicker, { dayKey, presetRange } from '../../components/DateRangePicker'
-import { ChartIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
+import { ChartIcon, EyeIcon, FileCheckIcon, PencilIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { canDeleteAgreementReport } from '../../utils/permissions'
+import { agreementModule, canAccess, canDeleteAgreementReport } from '../../utils/permissions'
 import { formatDate, formatHoverTime } from '../../utils/dates'
 import { useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
@@ -24,8 +25,9 @@ const SEARCH_FIELDS = ['number', 'processIdsLabel', 'customer', 'unitsLabel', 'e
 export default function AgreementReportPage() {
   const { t } = useLanguage()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const canDeleteRow = (row) => canDeleteAgreementReport(user, row.kind)
-  const showActions = ['rental', 'return'].some((kind) => canDeleteAgreementReport(user, kind))
+  const showActions = canAccess(user, 'agreement') || ['rental', 'return'].some((kind) => canDeleteAgreementReport(user, kind))
   const [agreements, setAgreements] = useState([])
   const [deleting, setDeleting] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -57,7 +59,7 @@ export default function AgreementReportPage() {
       setAgreements((rows) => rows.map((row) => row.id === updated.id ? updated : row))
       setDeleting(null)
       setToast(t('agreementReport.deleted'))
-    } catch { setDeleteError(t('agreementReport.deleteError')) }
+    } catch (error) { setDeleteError(error.status === 409 ? error.message : t('agreementReport.deleteError')) }
     finally { saving.current = false; setBusy(false) }
   }
 
@@ -97,11 +99,26 @@ export default function AgreementReportPage() {
       ? <HoverTip tip={formatHoverTime(row.deletedAt)}><time dateTime={row.deletedAt} className="report-date">{dayText(row.deletedAt)}</time></HoverTip>
       : <Clip text="" /> },
     ...(showActions ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => {
-      if (row.deletedAt || !canDeleteRow(row)) return null
-      return <RowActions label={row.number} actions={[{
+      if (row.deletedAt) return null
+      const actions = []
+      const module = agreementModule(row.kind)
+      const openAgreement = (editAgreement = false) => navigate(`/agreement?id=${encodeURIComponent(row.id)}`, {
+        state: { fromAgreementReport: true, editAgreement },
+      })
+      if (canAccess(user, module)) actions.push({
+        label: t('agreementReport.view'), icon: EyeIcon,
+        onClick: () => openAgreement(),
+      })
+      // if (canAccess(user, module, 'edit')) actions.push({
+      //   label: t('agreementReport.edit'), icon: PencilIcon,
+      //   onClick: () => openAgreement(true),
+      // })
+      if (canDeleteRow(row)) actions.push({
         label: t('row.delete'), icon: TrashIcon, danger: true,
+        disabled: row.deleteBlocked, disabledReason: t('agreementReport.deleteBlockedByRental'),
         onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } },
-      }]} />
+      })
+      return actions.length ? <RowActions label={row.number} actions={actions} /> : null
     } }] : []),
   ]
 
@@ -120,7 +137,8 @@ export default function AgreementReportPage() {
       empty={{ icon: ChartIcon, title: emptyTitle, text: t('agreementReport.emptyText') }} filterEmpty={{ title: t('report.empty') }}>
       <DataTable columns={columns} rows={table.rows} sort={table.sort} onSort={table.sortBy} rowClassName={(row) => row.deletedAt ? 'report-row--deleted' : ''} />
     </TableCard>
-    <ConfirmDialog open={Boolean(deleting && canDeleteRow(deleting))} icon={TrashIcon} confirmIcon={TrashIcon} title={t('agreementReport.deleteTitle')} text={t('agreementReport.deleteText')}
+    <ConfirmDialog open={Boolean(deleting && canDeleteRow(deleting))} icon={TrashIcon} confirmIcon={TrashIcon} title={t('agreementReport.deleteTitle')}
+      text={t(deleting?.kind === 'rental' ? 'agreementReport.deleteRentalText' : 'agreementReport.deleteText')}
       keepLabel={t('form.cancel')} confirmLabel={t(busy ? 'process.deleting' : 'row.delete')} busy={busy} onKeep={() => setDeleting(null)} onConfirm={remove}>
       {deleting && <div>{deleting.number} / {deleting.customer}</div>}
       {deleteError && <p role="alert">{deleteError}</p>}

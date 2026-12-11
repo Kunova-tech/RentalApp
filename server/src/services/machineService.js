@@ -1,6 +1,7 @@
 import { machineJson } from '../models/machineModel.js'
 import { validateMachine, validateMachineCondition } from '../validators/machineValidator.js'
 import { MACHINE_NUMBER_PREFIX, nextMachineNumber, normalizeMachinePrefix } from '../../../src/utils/machines.js'
+import { validDateOnly } from '../../../src/utils/dates.js'
 
 function validatePrefix(value) {
   const prefix = normalizeMachinePrefix(value)
@@ -32,6 +33,21 @@ export function createMachineService(repository) {
     throw notFound()
   }
   return {
+    async listServiceHistory(id) {
+      const history = await repository.listServiceHistory(id)
+      if (!history) throw notFound()
+      return history
+    },
+    async addServiceRecord(id, body) {
+      const date = body?.date
+      const remark = typeof body?.remark === 'string' ? body.remark.trim() : ''
+      if (!validDateOnly(date) || !remark || remark.length > 1000) {
+        throw Object.assign(new Error('Enter a valid service date and a remark of up to 1,000 characters.'), { status: 400 })
+      }
+      const record = await repository.addServiceRecord(id, date, remark)
+      if (!record) throw notFound()
+      return record
+    },
     async changeAvailability(id, body) {
       const availability = validateAvailability(body)
       if (!await repository.changeAvailability(id, availability)) await availabilityFailure(id, availability)

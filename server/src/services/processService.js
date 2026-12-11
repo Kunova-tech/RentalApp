@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { processJson } from '../models/processModel.js'
 import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
-import { rentalProcessPricing } from '../utils/agreementProcesses.js'
+import { findAgreementCustomer, rentalProcessPricing } from '../utils/agreementProcesses.js'
+import { agreementCharges } from '../../../src/utils/agreementCharges.js'
+import { formatRentalDays } from '../../../src/utils/rentalPeriod.js'
 
 function batchEntries(body, pricing = [], linkExisting = false) {
   const invalid = () => Object.assign(new Error('Please select a company and distinct machines for the rental.'), { status: 400 })
@@ -58,31 +60,64 @@ export function createProcessService(repository) {
     async createBatch(body, user) {
       return repository.createBatch(batchEntries(body), user)
     },
-    prepareRentalAgreement(snapshot, customerId, user) {
+    prepareRentalAgreement(snapshot, customerId, user, editRentalEquipment) {
       const entries = batchEntries({
         customerId, items: snapshot.items,
         rentalDate: snapshot.values.hireFrom, endDate: snapshot.values.hireTo,
       }, rentalProcessPricing(snapshot), true)
-      return async (connection) => {
-        const processes = await repository.saveBatch(connection, entries, user)
+      return async (connection, savedSnapshot) => {
+        const retained = new Map(editRentalEquipment ? savedSnapshot.items.filter((item) => item.process?.id)
+          .map((item) => [item.process.id, item.process]) : [])
+        const newProcesses = await repository.saveBatch(connection, entries.filter(({ id }) => !retained.has(id)), user)
+        const processes = new Map(newProcesses.map((process) => [process.id, process]))
         return {
           ...snapshot,
+          customerId: entries[0].values.customerId,
           items: snapshot.items.map(({ existingProcess: _existingProcess, ...item }, index) => {
-            const process = processes[index]
+            const id = entries[index].id
+            const process = retained.get(id) ?? processes.get(id)
             return { ...item, id: process.id, machineId: process.machineId, unit: process.machine.unitNo, process }
           }),
-          machines: processes.map((process) => process.machine),
+          machines: entries.map(({ id }) => (retained.get(id) ?? processes.get(id)).machine).filter(Boolean),
         }
       }
     },
     prepareReturnAgreement(snapshot) {
-      const ids = snapshot.items.map((item) => processId(item.process?.id))
-      if (new Set(ids).size !== ids.length) {
-        throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
-      }
-      return async (connection) => {
-        await repository.checkReturnedEquipment(connection, ids)
-        return snapshot
+      return async (connection, savedSnapshot, agreementId) => {
+        if (agreementId && !snapshot.items.some((item) => item.process?.id) &&
+          !savedSnapshot?.items.some((item) => item.process?.id)) return snapshot
+        const ids = snapshot.items.map((item) => processId(item.process?.id))
+        if (new Set(ids).size !== ids.length) {
+          throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
+        }
+        const savedIds = new Set(savedSnapshot?.items.map((item) => item.process?.id))
+        if (savedSnapshot && (ids.length !== savedIds.size || !ids.every((id) => savedIds.has(id)))) {
+          throw Object.assign(new Error('Equipment links cannot be changed on a saved Return Agreement.'), { status: 409 })
+        }
+        const { hireFrom, hireTo } = snapshot.values
+        let customerId = snapshot.customerId ?? savedSnapshot?.customerId
+        if (snapshot.customerId !== undefined) {
+          if (typeof snapshot.customerId !== 'string' || !snapshot.customerId) {
+            throw Object.assign(new Error('Select a valid company.'), { status: 400 })
+          }
+          const [customers] = await connection.execute('SELECT id FROM customers WHERE id = ? AND deleted_at IS NULL', [snapshot.customerId])
+          if (!customers.length) throw Object.assign(new Error('Select a valid company.'), { status: 400 })
+          customerId = customers[0].id
+        } else if (!customerId || snapshot.values.customer !== savedSnapshot?.values.customer) {
+          customerId = await findAgreementCustomer(connection, snapshot.values.customer?.trim?.()) ?? customerId
+        }
+        const sourceRentalId = savedSnapshot ? savedSnapshot.sourceRentalId : snapshot.sourceRentalId?.toLowerCase()
+        const pricing = rentalProcessPricing(snapshot, 'return')
+        const { processes, previousReturnStates } = await repository.confirmAgreementReturns(connection, {
+          entries: ids.map((id, index) => ({ id, pricing: pricing[index] })),
+          hireFrom, hireTo, customerId, agreementId: savedSnapshot ? agreementId : undefined, sourceRentalId,
+        })
+        const items = snapshot.items.map((item, index) => ({ ...item, process: processes.get(ids[index]) }))
+        const terms = formatRentalDays(snapshot.values.hireFrom, snapshot.values.hireTo)
+        const values = terms ? { ...snapshot.values, terms } : snapshot.values
+        const { rental, total } = agreementCharges(items, values, snapshot.version >= 2, 'return')
+        return { ...snapshot, sourceRentalId, customerId, items, values, totals: { rental, total },
+          previousReturnStates: savedSnapshot ? savedSnapshot.previousReturnStates : previousReturnStates }
       }
     },
     async update(id, body) {

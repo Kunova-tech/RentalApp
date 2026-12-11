@@ -459,6 +459,17 @@ test('only Super Admin can create and update roles, with validation and stale-wr
   assert.equal(created.status, 201)
   const path = `/api/roles/${created.body.data.id}`
   assert.deepEqual((await request('/api/roles', 'GET', undefined, adminCookie)).body.data, [role])
+  const processGrant = { ...body, permissions: { ...body.permissions, process: 'manage' } }
+  assert.equal((await request('/api/roles', 'POST', processGrant, adminCookie)).status, 403)
+  assert.equal((await request(path, 'PUT', { ...processGrant, version: 1 }, adminCookie)).status, 403)
+  const reportGrant = { ...body, permissions: { ...body.permissions, processReport: 'view' } }
+  assert.equal((await request('/api/roles', 'POST', reportGrant, adminCookie)).status, 403)
+  assert.equal((await request(path, 'PUT', { ...reportGrant, version: 1 }, adminCookie)).status, 403)
+  role.permissions.process = 'manage'
+  role.permissions.processReport = 'view'
+  const visiblePermissions = (await request('/api/roles', 'GET', undefined, adminCookie)).body.data[0].permissions
+  assert.equal(Object.hasOwn(visiblePermissions, 'process'), false)
+  assert.equal(Object.hasOwn(visiblePermissions, 'processReport'), false)
   const updated = await request(path, 'PUT', { ...body, permissions: { company: ['view', 'edit'], machine: ['view', 'create'], rentalAgreement: ['view', 'create'], returnAgreement: [] }, version: 1 }, adminCookie)
   assert.equal(updated.body.data.version, 2)
   assert.deepEqual(updated.body.data.permissions.company, ['view', 'edit'])

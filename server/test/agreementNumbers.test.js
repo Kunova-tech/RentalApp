@@ -250,6 +250,30 @@ test('failed saves consume no numbers and manual numeric numbers determine the n
   assert.equal(await repository.nextNumber(), '00052')
 })
 
+test('Rental and Return Agreements share unique numbers and deleted numbers stay reserved', async (t) => {
+  const { db, repository } = fixture(t)
+  const reports = createAgreementReportRepository(db)
+  const rentalId = randomUUID()
+  const returnId = randomUUID()
+  const save = (id, kind, no) => repository.save(id, kind, { ...autoSnapshot, values: { no } }, 'employee')
+
+  await save(rentalId, 'rental', 'R-001')
+  await assert.rejects(save(returnId, 'return', 'r-001'), { status: 409, fields: { agreementNumber: 'agreement.numberDuplicate' } })
+  await save(returnId, 'return', '00020')
+  await save(returnId, 'return', '00020')
+  await assert.rejects(save(rentalId, 'rental', '00020'), { status: 409 })
+  await reports.remove(rentalId, { id: 'employee', name: 'Employee' })
+  await reports.remove(returnId, { id: 'employee', name: 'Employee' })
+  await assert.rejects(save(randomUUID(), 'return', 'R-001'), { status: 409 })
+  await assert.rejects(save(randomUUID(), 'rental', '00020'), { status: 409 })
+  assert.equal(await repository.nextNumber(), '00021')
+  assert.equal((await repository.save(randomUUID(), 'return', autoSnapshot, 'employee', true)).number, '00021')
+
+  const competing = await Promise.allSettled(['rental', 'return'].map((kind) => save(randomUUID(), kind, 'MANUAL-RACE')))
+  assert.equal(competing.filter(({ status }) => status === 'fulfilled').length, 1)
+  assert.equal(competing.find(({ status }) => status === 'rejected').reason.status, 409)
+})
+
 test('number endpoint requires login, validates requests and returns formatted numbers', async (t) => {
   const { db } = fixture(t)
   let loggedIn = true
@@ -294,7 +318,7 @@ test('return documents save and update only in their own table and retain proces
   const returnId = randomUUID()
   const snapshot = { ...autoSnapshot, items: [{ process: { id: 'process-1' } }] }
   await repository.save(rentalId, 'rental', snapshot, 'owner')
-  await repository.save(returnId, 'return', snapshot, 'employee-1')
+  await repository.save(returnId, 'return', { ...snapshot, values: { no: '00002' } }, 'employee-1')
   await repository.save(returnId, 'return', { ...snapshot, values: { no: 'RETURN-UPDATED' } }, 'employee-2')
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements').get().count, 1)
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM agreements WHERE id = ?').get(returnId).count, 0)
@@ -398,11 +422,14 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   })
   const id = randomUUID()
   const path = `/api/agreements/${id}`
-  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
+  const snapshot = { values: { no: '00001', hireFrom: '2026-11-20', hireTo: '2026-11-23', notes: '文'.repeat(10000) }, header: {}, template: [], items: [{ rate: '0.00' }], machines: [] }
   assert.equal((await request('/api/agreements/number', 'POST', { requestId: id, kind: 'return' })).status, 200)
   for (const body of [null, {}, { kind: 'return', snapshot: {} }, { kind: 'other', snapshot },
     { kind: 'return', snapshot: { ...snapshot, values: { no: '' } } }]) {
     assert.equal((await request(path, 'PUT', body)).status, 400)
+  }
+  for (const dates of [{ hireFrom: '' }, { hireTo: '' }, { hireTo: '2026-11-19' }]) {
+    assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, values: { ...snapshot.values, ...dates } } })).status, 400)
   }
   for (const rate of [undefined, null, '', ' ', ',', 'abc', '-1']) {
     const rejected = await request(path, 'PUT', {
@@ -413,13 +440,17 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   }
   assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 200)
   assert.deepEqual((await request(path, 'GET')).body.data.snapshot, snapshot)
-  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, values: { no: 'RETURN-EDIT' } } })).status, 403)
+  const editedReturn = { ...snapshot, values: { ...snapshot.values, customer: 'Updated customer' }, items: [{ rate: '20' }] }
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: editedReturn })).status, 200)
+  assert.deepEqual((await request(path, 'GET')).body.data.snapshot, editedReturn)
   const nextPath = `/api/agreements/${randomUUID()}`
-  const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })
+  const rental = { ...snapshot, values: { ...snapshot.values, hireTo: '' } }
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot: { ...rental, values: { ...rental.values, hireFrom: '' } } })).status, 400)
+  const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot: rental, autoNumber: true })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.number, '00002')
   assert.equal((await request(nextPath, 'GET')).body.data.snapshot.values.no, '00002')
-  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).status, 403)
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).status, 200)
   assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: 'invalid' })).status, 400)
   assert.deepEqual((await request('/api/agreements/process-links', 'GET')).body.data, [])
   assert.equal((await request('/api/agreements/process-links', 'POST', {})).status, 405)
@@ -475,7 +506,7 @@ test('agreement reports persist both kinds, real totals and units, and the origi
   const snapshot = { values: { no: '00001', customer: 'Real Company', hireFrom: '2026-11-20', hireTo: '2026-12-19' },
     items: [{ unit: 'UNIT-1' }, { unit: 'UNIT-2' }, { unit: 'UNIT-1' }], totals: { total: 0 } }
   await repository.save(rentalId, 'rental', snapshot, 'employee-1', false, false, { name: 'Creator' })
-  await repository.save(returnId, 'return', { ...snapshot, totals: {} }, 'employee-1', false, false, { name: 'Creator' })
+  await repository.save(returnId, 'return', { ...snapshot, values: { ...snapshot.values, no: '00002' }, totals: {} }, 'employee-1', false, false, { name: 'Creator' })
   await repository.save(rentalId, 'rental', { ...snapshot, values: { ...snapshot.values, customer: 'Updated Company' } }, 'employee-2', false, false, { name: 'Editor' })
   const rows = await createAgreementReportRepository(db).list()
   assert.equal(rows.length, 2)
@@ -500,14 +531,14 @@ test('agreement reports store multiple user-facing process IDs and retain them a
   ] }
   const ids = [randomUUID(), randomUUID()]
   for (const [index, kind] of ['rental', 'return'].entries()) {
-    await repository.save(ids[index], kind, snapshot, 'employee')
+    await repository.save(ids[index], kind, { ...snapshot, values: { no: `0000${index + 1}` } }, 'employee')
     assert.deepEqual(JSON.parse(sqlite.prepare('SELECT process_ids FROM agreement_reports WHERE id = ?').get(ids[index]).process_ids), ['00123', 'CUSTOM/002'])
   }
   sqlite.exec('DELETE FROM process_reports')
   const reports = createAgreementReportRepository(db)
   await reports.remove(ids[0], { id: 'employee', name: 'Employee' })
   assert.ok((await reports.list()).every((row) => JSON.stringify(row.processIds) === JSON.stringify(['00123', 'CUSTOM/002'])))
-  await repository.save(ids[1], 'return', { ...autoSnapshot, items: [{ process: { id: 'process-2', processNumber: '00999' } }] }, 'employee')
+  await repository.save(ids[1], 'return', { values: { no: '00002' }, items: [{ process: { id: 'process-2', processNumber: '00999' } }] }, 'employee')
   assert.deepEqual((await reports.list()).find((row) => row.id === ids[1]).processIds, ['00999'])
 })
 
@@ -531,7 +562,7 @@ test('agreement report deletion removes the correct source and keeps its first a
   const rentalId = randomUUID()
   const returnId = randomUUID()
   await repository.save(rentalId, 'rental', autoSnapshot, 'creator')
-  await repository.save(returnId, 'return', autoSnapshot, 'creator')
+  await repository.save(returnId, 'return', autoSnapshot, 'creator', true)
   const deleted = await reports.remove(returnId, { id: 'employee-1', name: 'Actual employee' })
   assert.ok(deleted.deletedAt)
   assert.deepEqual(deleted.deletedBy, { id: 'employee-1', name: 'Actual employee' })
@@ -613,7 +644,7 @@ test('agreement reports allow authorized deletion and keep the audit record', as
 test('process agreement endpoint validates IDs and requires authentication', async (t) => {
   const { db } = fixture(t)
   let loggedIn = true
-  const app = createApp(db, { authenticate: async () => {
+  const app = createApp(db, { processDebug: true, authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
     return { id: 'employee-1', permissions: DEFAULT_PERMISSIONS }
   } })

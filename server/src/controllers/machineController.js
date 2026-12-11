@@ -2,6 +2,8 @@ import { json, readJson } from '../utils/http.js'
 
 export function createMachineController(service) {
   return {
+    async listServiceHistory(req, res, id) { json(res, 200, { data: await service.listServiceHistory(id) }) },
+    async addServiceRecord(req, res, id) { json(res, 201, { data: await service.addServiceRecord(id, await readJson(req)) }) },
     async changeAvailability(req, res, id) { json(res, 200, { data: await service.changeAvailability(id, await readJson(req)) }) },
     async list(req, res) { json(res, 200, { data: await service.list() }) },
     async get(req, res, id) { json(res, 200, { data: await service.get(id) }) },

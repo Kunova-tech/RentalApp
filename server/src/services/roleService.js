@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES, VIEW_ONLY_MODULES } from '../../../src/utils/permissions.js'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_ROLE_ID, PERMISSION_LEVELS, PERMISSION_MODULES, PROCESS_DEBUG_MODULES, VIEW_ONLY_MODULES } from '../../../src/utils/permissions.js'
 
 const fail = (message, status) => Object.assign(new Error(message), { status })
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -23,7 +23,7 @@ function validPermission(module, value) {
     (!value.includes('delete') || value.includes('edit'))
 }
 
-function validateRole(body, id) {
+function validateRole(body, id, processDebug) {
   const name = id === DEFAULT_ROLE_ID ? 'Employee' : typeof body?.name === 'string' ? body.name.trim() : ''
   if (!name || name.length > 80) throw fail('Role name is required (maximum 80 characters).', 400)
   if (id !== DEFAULT_ROLE_ID && reserved.has(name.toLowerCase())) throw fail('This role name is reserved.', 400)
@@ -32,18 +32,27 @@ function validateRole(body, id) {
       Object.entries(permissions).some(([key, value]) => !validPermission(key, value))) {
     throw fail('Invalid role permissions.', 400)
   }
+  if (!processDebug && PROCESS_DEBUG_MODULES.some((module) => Object.hasOwn(permissions, module))) {
+    throw fail('Process and Process Report permissions are available only in debug mode.', 403)
+  }
   return { name, permissions }
 }
 
-export function createRoleService(db) {
+export function createRoleService(db, processDebug = false) {
   return {
     async list() {
       const [rows] = await db.execute('SELECT id, name, permissions, version FROM employee_roles ORDER BY name')
-      return rows.map(publicRole)
+      return rows.map((row) => {
+        const role = publicRole(row)
+        if (processDebug) return role
+        const permissions = { ...role.permissions }
+        for (const module of PROCESS_DEBUG_MODULES) delete permissions[module]
+        return { ...role, permissions }
+      })
     },
     async create(body) {
       const id = randomUUID()
-      const { name, permissions } = validateRole(body, id)
+      const { name, permissions } = validateRole(body, id, processDebug)
       try {
         await db.execute('INSERT INTO employee_roles (id, name, permissions) VALUES (?, ?, ?)',
           [id, name, JSON.stringify(permissions)])
@@ -54,11 +63,14 @@ export function createRoleService(db) {
       return { id, name, permissions, version: 1 }
     },
     async update(id, body) {
-      const { name, permissions } = validateRole(body, id)
+      const { name, permissions } = validateRole(body, id, processDebug)
       const { version } = body
       if (!Number.isInteger(version) || version < 1) throw fail('Invalid role version.', 400)
       try {
-        const [result] = await db.execute(`UPDATE employee_roles SET name = ?, permissions = ?, version = version + 1
+        const replacement = processDebug ? '?' : `JSON_MERGE_PATCH(?, JSON_OBJECT(
+          'process', JSON_EXTRACT(permissions, '$.process'),
+          'processReport', JSON_EXTRACT(permissions, '$.processReport')))`
+        const [result] = await db.execute(`UPDATE employee_roles SET name = ?, permissions = ${replacement}, version = version + 1
           WHERE id = ? AND version = ?`, [name, JSON.stringify(permissions), id, version])
         if (!result.affectedRows) {
           const [rows] = await db.execute('SELECT id FROM employee_roles WHERE id = ?', [id])

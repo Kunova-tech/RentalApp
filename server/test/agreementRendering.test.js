@@ -76,17 +76,23 @@ test('measurement and paged agreements render without editing handlers or duplic
       }, agreementPage)))
     assert.equal((returnAgreement.match(/agr-items__amount">773\.33<\/td>/g) || []).length, 2)
     assert.match(returnAgreement, />1,566\.66</)
+    const recalculatedReturn = render({ ...priced, kind: 'return', prorate: true,
+      items: priced.items.map((item) => ({ ...item, rentalAmount: 25 })) })
+    assert.equal((recalculatedReturn.match(/agr-items__amount">773\.33<\/td>/g) || []).length, 2)
+    assert.match(recalculatedReturn, />1,566\.66</)
     assert.match(returnAgreement, />agreement\.back</)
     const returnTemplate = renderToStaticMarkup(createElement(LanguageContext.Provider,
       { value: { t: (key) => key } }, createElement(MemoryRouter, {
         initialEntries: [{ pathname: '/agreement', state: { agreementKind: 'return' } }],
       }, agreementPage)))
     assert.match(returnTemplate, /id="agr-panel-return"[\s\S]*aria-label="agreement.addReturnedMachine"/)
+    assert.match(returnTemplate, /<aside class="agr-return-source"[^>]*>[\s\S]*id="agr-return-source"/)
+    assert.match(returnTemplate, /aria-expanded="true" aria-controls="agr-return-source-content"/)
     assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-rental-rental"|id="agr-tab-rental-rental"[^>]*role="tab"/)
     assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-return-return"|id="agr-tab-return-return"[^>]*role="tab"/)
     assert.doesNotMatch(returnTemplate, />agreement\.back</)
     for (const label of ['agreement.addMachine', 'agreement.addReturnedMachine']) {
-      assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">process.selectCustomer</span>`))
+      assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">agreement.addMachineShort</span>`))
     }
 
     const processControls = {

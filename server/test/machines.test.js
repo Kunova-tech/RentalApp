@@ -12,7 +12,7 @@ import { machineApi } from '../../src/api/machineApi.js'
 const machine = { supplier: "Chan's Machinery", condition: 'new', cost: 75000, type: 'genset', brand: 'Denyo', model: 'DCA-200', frpValue: null, tesNo: 'TES0001', unitNo: 'TES-G45-001', engineNo: '', serialNo: '', purchaseDate: '2026-02-28' }
 const row = (values = machine) => ({ id: 1, ...Object.fromEntries(Object.entries(MACHINE_COLUMNS).map(([field, column]) => [column, values[field]])) })
 
-function fixture(t, steps) {
+function fixture(t, steps, permissions = DEFAULT_PERMISSIONS) {
   const app = createApp({ execute: async (sql, params) => {
     const step = steps.shift()
     assert.ok(step, `Unexpected query: ${sql}`)
@@ -20,7 +20,7 @@ function fixture(t, steps) {
     if (step.params) assert.deepEqual(params, step.params)
     if (step.error) throw step.error
     return [step.result]
-  } }, { authenticate: async () => ({ id: 'test-employee', role: 'employee', permissions: DEFAULT_PERMISSIONS }) })
+  } }, { authenticate: async () => ({ id: 'test-employee', role: 'employee', permissions }) })
   t.after(() => assert.equal(steps.length, 0, 'Every expected database query was executed'))
   return (path, method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
@@ -32,6 +32,32 @@ function fixture(t, steps) {
     })
   })
 }
+
+test('Machine View can add and read service records with a date and remark', async (t) => {
+  const record = { id: 3, date: '2026-12-10', remark: 'Changed engine oil' }
+  const request = fixture(t, [
+    { sql: /LEFT JOIN machine_service_history/, params: [1], result: [{ id: null, date: null, remark: null }] },
+    { sql: /INSERT INTO machine_service_history/, params: [record.date, record.remark, 1], result: { affectedRows: 1, insertId: 3 } },
+    { sql: /ORDER BY history.service_date DESC, history.id DESC/, params: [1], result: [record] },
+    { sql: /LEFT JOIN machine_service_history/, params: [2], result: [] },
+    { sql: /INSERT INTO machine_service_history/, params: [record.date, record.remark, 2], result: { affectedRows: 0 } },
+  ], { machine: 'view' })
+  assert.deepEqual(await request('/1/service-history'), { status: 200, body: { data: [] } })
+  assert.equal((await request('/1/service-history', 'POST', { date: '2026-02-30', remark: record.remark })).status, 400)
+  assert.equal((await request('/1/service-history', 'POST', { date: record.date, remark: '   ' })).status, 400)
+  assert.deepEqual(await request('/1/service-history', 'POST', { date: record.date, remark: '  Changed engine oil  ' }),
+    { status: 201, body: { data: record } })
+  assert.deepEqual(await request('/1/service-history'), { status: 200, body: { data: [record] } })
+  assert.equal((await request('/2/service-history')).status, 404)
+  assert.equal((await request('/2/service-history', 'POST', record)).status, 404)
+  assert.equal((await request('', 'POST', machine)).status, 403)
+})
+
+test('service history denies both reading and writing without Machine View', async (t) => {
+  const request = fixture(t, [], { machine: 'none' })
+  assert.equal((await request('/1/service-history')).status, 403)
+  assert.equal((await request('/1/service-history', 'POST', { date: '2026-12-10', remark: 'Service' })).status, 403)
+})
 
 test('machine validation trims text, converts money and preserves empty optional fields', () => {
   assert.deepEqual(validateMachine({ ...machine, supplier: '  Supplier  ', cost: '75,000.00', frpValue: '' }),

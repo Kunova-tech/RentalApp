@@ -19,12 +19,12 @@ export const PERMISSION_LEVELS = ['none', 'view', 'manage']
 export const CRUD_ACTIONS = ['view', 'create', 'edit', 'delete']
 export const CRUD_MODULES = ['company', 'machine', 'process', 'rentalAgreement', 'returnAgreement']
 export const VIEW_ONLY_MODULES = ['machineRentalHistory', 'employee']
+export const PROCESS_DEBUG_MODULES = ['process', 'processReport']
 export const agreementModule = (kind) => kind === 'return' ? 'returnAgreement' : 'rentalAgreement'
 
-// Saved agreements are temporarily read-only. Keep the original permissions for re-enabling changes.
 export function isAgreementActionPaused(module, action) {
   return ['agreement', 'rentalAgreement', 'returnAgreement'].includes(module) &&
-    (action === 'edit' || action === 'delete')
+    action === 'delete'
 }
 
 export function permissionActions(permissions, module) {
@@ -46,6 +46,7 @@ export function permissionActions(permissions, module) {
 
 export function canAccess(user, module, level = 'view') {
   if (isAgreementActionPaused(module, level)) return false
+  if (user?.processDebug === false && PROCESS_DEBUG_MODULES.includes(module)) return false
   if (user?.role === 'super_admin') return true
   if (!user) return false
   if (module === 'employee') return level === 'view' && user.permissions?.employee === 'view'

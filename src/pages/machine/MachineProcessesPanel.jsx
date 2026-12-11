@@ -19,7 +19,7 @@ const FILTER_KEYS = ['customerId']
 const SEARCH_FIELDS = []
 const allDates = () => ({ ...presetRange('all', malaysiaDate()), preset: 'all' })
 
-export default function MachineProcessesPanel({ machineId, closeButton }) {
+export default function MachineProcessesPanel({ machineId }) {
   const { t, lang } = useLanguage()
   const [processes, setProcesses] = useState([])
   const [period, setPeriod] = useState(allDates)
@@ -71,12 +71,7 @@ export default function MachineProcessesPanel({ machineId, closeButton }) {
       render: (row) => row.price == null ? '-' : `RM ${machineMoney.format(row.price)}` },
   ]
 
-  return <section className="side-panel__companion machine-processes" aria-labelledby="machine-processes-title">
-    <header className="side-panel__head">
-      <span className="side-panel__icon" aria-hidden="true"><RefreshIcon width={24} height={24} /></span>
-      <div className="side-panel__titles"><h2 id="machine-processes-title">{t('machine.processHistory')}</h2></div>
-      {closeButton}
-    </header>
+  return <>
     <div className="side-panel__body">
       <TableCard table={filteredTable} label={t('machine.processHistory')} loading={loading} loadingText={t('process.loading')}
         loadError={error ? t('machine.processLoadError') : ''} onRetry={() => { setLoading(true); setError(false); setRetry((n) => n + 1) }}
@@ -97,5 +92,5 @@ export default function MachineProcessesPanel({ machineId, closeButton }) {
     {!loading && !error && <footer className="side-panel__foot">
       <ProcessPriceSummary rows={table.list} period={period} companies={customerFilter.selected.map((id) => customers.get(id))} />
     </footer>}
-  </section>
+  </>
 }

@@ -1,4 +1,4 @@
-import { rentalPeriodUnits } from './rentalPeriod.js'
+import { rentalAgreementDateError, rentalPeriodUnits } from './rentalPeriod.js'
 import { PROCESS_PRICE_INPUT, PROCESS_RATE_UNITS } from './processes.js'
 
 export function validAgreementRate(value) {
@@ -14,16 +14,19 @@ const toNumber = (value) => {
 }
 
 export function agreementCharges(items, values, prorate, kind = 'rental') {
-  const fixedAmounts = kind === 'return' && items.some((item) => Number.isFinite(item.rentalAmount))
-  if (!prorate && !fixedAmounts) {
+  const calculateReturnPeriod = kind === 'return' && Boolean(values.hireTo) && !rentalAgreementDateError(values)
+  const useRentalAmounts = kind === 'return' && !calculateReturnPeriod
+  const fixedAmounts = useRentalAmounts && items.some((item) => Number.isFinite(item.rentalAmount))
+  const usePeriod = prorate || calculateReturnPeriod
+  if (!usePeriod && !fixedAmounts) {
     const amounts = items.map((item) => toNumber(item.rate) * toNumber(item.qty))
     const rental = amounts.reduce((sum, amount) => sum + amount, 0)
     return { amounts, rental, total: rental + toNumber(values.mobDemob) }
   }
   const hireFrom = values.hireFrom || values.deliveryDate
   const lineCents = items.map((item) => {
-    if (kind === 'return' && Number.isFinite(item.rentalAmount)) return Math.round(item.rentalAmount * 100)
-    const units = prorate ? rentalPeriodUnits(item.per, hireFrom, values.hireTo) : 1
+    if (useRentalAmounts && Number.isFinite(item.rentalAmount)) return Math.round(item.rentalAmount * 100)
+    const units = usePeriod ? rentalPeriodUnits(item.per, hireFrom, values.hireTo) : 1
     return Math.round(Math.round(toNumber(item.rate) * 100) * toNumber(item.qty) * units)
   })
   const rentalCents = lineCents.reduce((sum, cents) => sum + cents, 0)
