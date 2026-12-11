@@ -170,23 +170,121 @@
 }
 
 .agr-return-source {
-  flex: 0 0 clamp(210px, 19%, 320px);
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(230px, 20%, 330px);
   min-width: 0;
-  padding: 24px 0 24px 24px;
+  min-height: 0;
+  padding: 14px 16px;
+  border-inline-end: 1px solid #d5e0f2;
+  background: rgba(238, 245, 255, 0.75);
 }
 
-.agr-return-source__card {
-  display: grid;
+.agr-return-source--collapsed {
+  flex-basis: 54px;
+  padding-inline: 9px;
+}
+
+.agr-return-source__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 14px;
-  border: 1px solid #d5e0f2;
-  border-radius: 14px;
-  background: #f3f7ff;
+  margin-bottom: 8px;
 }
 
-.agr-return-source__card label {
+.agr-return-source__heading label {
   font-size: 14px;
   font-weight: 700;
+  color: var(--text-strong);
+}
+
+.agr-return-source__toggle {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.agr-return-source__content:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+
+.agr-rental-summary {
+  overflow: auto;
+  min-height: 0;
+  padding-inline-end: 2px;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.agr-rental-summary__overview,
+.agr-rental-summary__equipment > li {
+  padding: 12px;
+  border: 1px solid #d5e0f2;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.agr-rental-summary > h3,
+.agr-rental-summary__overview h3 {
+  color: var(--text-strong);
+  font-size: 14px;
+}
+
+.agr-rental-summary__overview h3 { margin: 0 0 8px; }
+.agr-rental-summary > h3 { margin: 16px 0 8px; }
+
+.agr-rental-summary__rows {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.agr-rental-summary__rows > div,
+.agr-rental-summary__equipment-heading,
+.agr-rental-summary__amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.agr-rental-summary__rows dt { color: var(--text-muted); }
+.agr-rental-summary__rows dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.agr-rental-summary__charges { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2eaf6; }
+.agr-rental-summary__amount {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #edf4ff;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.agr-rental-summary__equipment {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.agr-rental-summary__equipment-heading { margin-bottom: 8px; color: var(--text-strong); }
+.agr-rental-summary__equipment-heading .badge { font-size: 11px; }
+
+.agr-document-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 .agr-scroll {
@@ -1375,8 +1473,14 @@
 
 @media screen and (max-width: 1100px) {
   .agr-workspace--with-source { flex-direction: column; }
-  .agr-return-source { flex: 0 0 auto; padding: 12px 24px 0; }
-  .agr-return-source__card { max-width: 380px; }
+  .agr-return-source {
+    flex: 0 0 auto;
+    border-inline-end: 0;
+    border-bottom: 1px solid #d5e0f2;
+  }
+  .agr-return-source--collapsed { padding: 8px 16px; }
+  .agr-return-source--collapsed .agr-return-source__heading { margin-bottom: 0; }
+  .agr-rental-summary { max-height: 25vh; }
 }
 
 /* Keep the paper at A4 width on every screen; the surrounding area scrolls. */
@@ -1441,6 +1545,7 @@
   .app__content,
   .agr-card:not([hidden]):not(.agr-card--print-locked),
   .agr-workspace,
+  .agr-document-pane,
   .agr-scroll {
     display: block !important;
     position: static !important;

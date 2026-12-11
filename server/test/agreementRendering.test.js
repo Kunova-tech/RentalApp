@@ -87,6 +87,7 @@ test('measurement and paged agreements render without editing handlers or duplic
       }, agreementPage)))
     assert.match(returnTemplate, /id="agr-panel-return"[\s\S]*aria-label="agreement.addReturnedMachine"/)
     assert.match(returnTemplate, /<aside class="agr-return-source"[^>]*>[\s\S]*id="agr-return-source"/)
+    assert.match(returnTemplate, /aria-expanded="true" aria-controls="agr-return-source-content"/)
     assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-rental-rental"|id="agr-tab-rental-rental"[^>]*role="tab"/)
     assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-return-return"|id="agr-tab-return-return"[^>]*role="tab"/)
     assert.doesNotMatch(returnTemplate, />agreement\.back</)

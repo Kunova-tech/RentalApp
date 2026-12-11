@@ -4,7 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import Toast from '../../components/Toast'
 import Dropdown from '../../components/Dropdown'
 import DateInput from '../../components/DateInput'
-import { CheckIcon, ChevronLeftIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, PrinterIcon, SlidersIcon } from '../../components/icons'
 import {
   defaultTitle,
   findMachine,
@@ -15,6 +15,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import '../../styles/AgreementPage.css'
 import AgreementPaper from './AgreementPaper'
+import RentalSourceSummary from './RentalSourceSummary'
 import CustomerDetailsPanel from '../customer/CustomerDetailsPanel'
 import { agreementApi } from '../../api/agreementApi'
 import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
@@ -186,6 +187,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const [optionsRetry, setOptionsRetry] = useState(0)
   const [selectingReturn, setSelectingReturn] = useState(false)
   const [returnRental, setReturnRental] = useState(null)
+  const [returnSourceOpen, setReturnSourceOpen] = useState(true)
   const directRental = kind === 'rental' && !draft && !savedAgreement
   const directReturn = kind === 'return' && !draft && !savedAgreement
   const processesSaved = directRental && items.some((item) => item.process)
@@ -893,6 +895,33 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
           </button>}
         </div>
 
+        {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
+        {saveError && <div className="form-summary" role="alert">{saveError}</div>}
+        {canPickEquipment && optionsError && <div className="form-summary" role="alert">{t('process.error.loadOptions')} <button type="button" className="btn" onClick={() => setOptionsRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
+        <div className={`agr-workspace${canSelectReturns ? ' agr-workspace--with-source' : ''}`}>
+        {canSelectReturns && <aside className={`agr-return-source${returnSourceOpen ? '' : ' agr-return-source--collapsed'}`}
+          aria-label={t('agreement.returnRentalSource')}>
+          <div className="agr-return-source__heading">
+            {returnSourceOpen && <label htmlFor={`${scope}-return-source`}>{t('agreement.returnRentalSource')}</label>}
+            <button type="button" className="btn agr-return-source__toggle" aria-expanded={returnSourceOpen}
+              aria-controls={`${scope}-return-source-content`}
+              aria-label={t(returnSourceOpen ? 'agreement.collapseRentalSource' : 'agreement.expandRentalSource')}
+              onClick={() => setReturnSourceOpen((open) => !open)}>
+              {returnSourceOpen ? <ChevronLeftIcon width={18} height={18} /> : <ChevronRightIcon width={18} height={18} />}
+            </button>
+          </div>
+          <div className="agr-return-source__content" id={`${scope}-return-source-content`} hidden={!returnSourceOpen}>
+            <Dropdown id={`${scope}-return-source`} value={returnRental?.id ?? ''}
+              disabled={!ready || saving || selectingReturn || customizing || !options?.sourceRentals?.length}
+              placeholder={t(options && !options.sourceRentals?.length ? 'agreement.noOpenRentalAgreements' : 'agreement.selectRentalAgreement')}
+              options={options?.sourceRentals?.map(({ id, number, customer }) => ({ value: id,
+                label: [number, customer].filter(Boolean).join(' · '),
+              })) ?? []}
+              onChange={selectReturnRental} />
+            {returnRental?.summary && <RentalSourceSummary summary={returnRental.summary} />}
+          </div>
+        </aside>}
+        <div className="agr-document-pane">
         <div className="agr-preview-tools">
           <div className="agr-zoom" role="group" aria-label={t('agreement.zoom')}>
             <button type="button" className="agr-zoom__step" aria-label={t('agreement.zoomOut')}
@@ -903,22 +932,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
               data-tooltip={t('agreement.zoomIn')} disabled={zoom === 160} onClick={() => setZoom(zoom + 10)}>+</button>
           </div>
         </div>
-        {numberError && (!ready || !hasEditedNumber) && <div className="form-summary" role="alert">{t(ready ? 'agreement.numberError' : 'agreement.loadError')} <button type="button" className="btn" onClick={() => setNumberRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
-        {saveError && <div className="form-summary" role="alert">{saveError}</div>}
-        {canPickEquipment && optionsError && <div className="form-summary" role="alert">{t('process.error.loadOptions')} <button type="button" className="btn" onClick={() => setOptionsRetry((count) => count + 1)}>{t('customer.retry')}</button></div>}
-        <div className={`agr-workspace${canSelectReturns ? ' agr-workspace--with-source' : ''}`}>
-        {canSelectReturns && <aside className="agr-return-source" aria-labelledby={`${scope}-return-source-label`}>
-          <div className="agr-return-source__card">
-            <label id={`${scope}-return-source-label`} htmlFor={`${scope}-return-source`}>{t('agreement.returnRentalSource')}</label>
-            <Dropdown id={`${scope}-return-source`} value={returnRental?.id ?? ''}
-              disabled={!ready || saving || selectingReturn || customizing || !options?.sourceRentals?.length}
-              placeholder={t(options && !options.sourceRentals?.length ? 'agreement.noOpenRentalAgreements' : 'agreement.selectRentalAgreement')}
-              options={options?.sourceRentals?.map(({ id, number, customer }) => ({ value: id,
-                label: [number, customer].filter(Boolean).join(' · '),
-              })) ?? []}
-              onChange={selectReturnRental} />
-          </div>
-        </aside>}
         <div ref={scrollRef} className="agr-scroll">
           <div className="agr-preview" style={{ '--agr-zoom': zoom / 100, '--agr-preview-height': `${previewHeight}px` }}>
           <fieldset ref={previewRef} className="agr-preview__content" disabled={!editing || loading || saving || selectingReturn || !ready}>
@@ -982,6 +995,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
               header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
           </div>}
+        </div>
         </div>
         </div>
       </section>

@@ -213,6 +213,13 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.equal(source.customerId, customerId)
   assert.equal(source.values.customer, 'Rental Co')
   assert.equal(source.values.hireTo, '2026-11-23')
+  assert.equal(source.summary.number, 'R-001')
+  assert.equal(source.summary.customer, 'Rental Co')
+  assert.ok(source.summary.createdAt)
+  assert.equal(source.summary.hireFrom, '2026-11-19')
+  assert.equal(source.summary.hireTo, '2026-11-23')
+  assert.equal(source.summary.total, 20)
+  assert.deepEqual(source.summary.equipment.map(({ amount, status }) => [amount, status]), [[10, 'pending'], [10, 'pending']])
   assert.deepEqual(source.equipment.map(({ item }) => item.id), [first.id, second.id])
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 2)
 
@@ -224,7 +231,9 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.equal((await save(firstReturnId, [{ ...firstItem, process: { id: unrelated.id } }])).status, 409)
   assert.equal((await save(firstReturnId, [firstItem])).status, 200)
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
-  const remaining = (await request(sourcePath)).body.data.equipment
+  const partial = (await request(sourcePath)).body.data
+  assert.deepEqual(partial.summary.equipment.map(({ status }) => status), ['returned', 'pending'])
+  const remaining = partial.equipment
   assert.deepEqual(remaining.map(({ item }) => item.id), [second.id])
   assert.equal((await save(secondReturnId, [remaining[0].item])).status, 200)
   assert.equal((await options()).some(({ id }) => id === rentalId), false)

@@ -85,18 +85,27 @@ export function createAgreementRoutes(repository, processService, customerServic
         repository.get(returnRental[1].toLowerCase()), processService.list(), repository.processLinks(),
       ])
       const available = returnableRentalItems(processes, links)
-      const equipment = rental?.kind !== 'rental' ? [] : rental.snapshot.items.flatMap((line) => {
-        const process = available.get(line.process?.id)
-        if (!process) return []
-        const machine = agreementMachine(rental.snapshot.machines?.find(({ unitNo }) => unitNo === line.unit) ?? process.machine)
-        return [{ machine, item: { id: process.id, machineId: machine.id, unit: machine.unitNo, title: line.title,
-          rate: line.rate, per: line.per, qty: line.qty, process: { id: process.id, processNumber: process.processNumber } } }]
-      })
+      const snapshot = rental?.kind === 'rental' ? rental.snapshot : null
+      const currentProcesses = new Map(processes.map((process) => [process.id, process]))
+      const documented = new Set(links.filter(({ kind }) => kind === 'return').map(({ processId }) => processId))
+      const charges = snapshot && agreementCharges(snapshot.items, snapshot.values, snapshot.version >= 2)
+      const lines = snapshot?.items.map((line, index) => {
+        const id = line.process?.id
+        const process = currentProcesses.get(id)
+        const machine = agreementMachine(snapshot.machines?.find(({ unitNo }) => unitNo === line.unit) ?? line.process?.machine ?? process?.machine ?? {})
+        const item = { id, machineId: machine.id, unit: machine.unitNo || line.unit, title: line.title,
+          rate: line.rate, per: line.per, qty: line.qty, process: { id, processNumber: process?.processNumber ?? line.process?.processNumber } }
+        return { machine, item, amount: charges.amounts[index],
+          status: documented.has(id) || process?.returnedAt ? 'returned' : available.has(id) ? 'pending' : 'unavailable' }
+      }) ?? []
+      const equipment = lines.filter(({ status }) => status === 'pending').map(({ machine, item }) => ({ machine, item }))
       if (!equipment.length) throw Object.assign(new Error('There is no equipment left to return on this rental agreement.'), { status: 409 })
-      const { deliveryDate, hireFrom, hireTo } = rental.snapshot.values
-      const values = { ...returnAgreementValues(rental.snapshot), deliveryDate, hireFrom, hireTo, terms: formatRentalDays(hireFrom, hireTo) }
-      const customerId = rental.snapshot.customerId ?? available.get(equipment[0].item.id).customerId
-      json(res, 200, { data: { values, customerId, equipment } })
+      const { customer, deliveryDate, hireFrom, hireTo, mobDemob } = snapshot.values
+      const values = { ...returnAgreementValues(snapshot), deliveryDate, hireFrom, hireTo, terms: formatRentalDays(hireFrom, hireTo) }
+      const customerId = snapshot.customerId ?? available.get(equipment[0].item.id).customerId
+      const summary = { number: rental.number || snapshot.values.no, customer, createdAt: rental.createdAt, hireFrom, hireTo,
+        equipment: lines, rental: snapshot.totals?.rental ?? charges.rental, mobDemob, total: snapshot.totals?.total ?? charges.total }
+      json(res, 200, { data: { values, customerId, equipment, summary } })
       return true
     }
     const returnSource = path.match(/^\/api\/agreements\/return-source\/([^/]+)$/)
