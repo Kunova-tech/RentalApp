@@ -67,7 +67,7 @@ export function returnAgreementDrafts(processes, agreements, now = new Date()) {
     return [key, sourceValues.every((fields) => (fields[key] ?? '') === value) ? value : '']
   }))
   return [{ ...drafts[0],
-    values,
+    values: { ...values, date: drafts[0].values.date },
     items: sources.map(({ item }) => item),
     machines: sources.map(({ machine }) => structuredClone(machine)),
   }]

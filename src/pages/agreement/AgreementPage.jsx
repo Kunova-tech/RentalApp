@@ -147,7 +147,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const [values, setValues] = useState(() => savedAgreement?.snapshot.values ?? {
     ...draft?.values,
     no: '',
-    date: kind === 'return' ? '' : draft?.values?.date || malaysiaDate(),
+    date: draft?.values?.date || malaysiaDate(),
     terms: formatRentalDays(draft?.values?.hireFrom, draft?.values?.hireTo) || draft?.values?.terms || '',
   })
   const [machines, setMachines] = useState(() => savedAgreement?.snapshot.machines ?? draft?.machines ?? [])
@@ -192,7 +192,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const canSelectReturns = editing && directReturn && !equipmentLocked
   const canPickEquipment = canBuildProcesses || canSelectReturns
   const canSaveAgreement = Boolean(draft || savedAgreement || processesSaved || (directReturn && items.length))
-  const canSubmitAgreement = canBuildProcesses ? Boolean(companyId && items[0]?.machineId) : canSaveAgreement
+  const canSubmitAgreement = canPickEquipment ? Boolean(companyId && items[0]?.machineId) : canSaveAgreement
   const [addingEquipment, setAddingEquipment] = useState(!savedAgreement?.snapshot.items.length)
   const showEmptyEquipmentRow = canPickEquipment && addingEquipment
   const [customizing, setCustomizing] = useState(false)
@@ -739,8 +739,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
     !machines.some((machine) => machine.id === process.machine.id)
   ) ?? []
   const selectableReturns = companyId ? options?.returns?.filter((process) =>
-    process.customerId === companyId &&
-    !items.some((item) => item.process?.id === process.id),
+    process.customerId === companyId && !items.some((item) => item.process?.id === process.id),
   ) ?? [] : []
   const rentalEquipmentOption = ({ id, processNumber, machine }) => ({
     value: id, label: [equipmentLabel(machine.unitNo, machineTypeLabel(machine.type)), processNumber].filter(Boolean).join(' · '),
@@ -779,8 +778,9 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
     t,
   })
   const hireDates = kind === 'return' ? {
-    hireFrom: { onChange: (event) => changeValue('hireFrom', event.target.value) },
-    hireTo: { required: items.some((item) => item.process?.id), onChange: (event) => changeValue('hireTo', event.target.value) },
+    hireFrom: { onChange: (event) => setValues((current) => withHireDates(current, event.target.value, current.hireTo)) },
+    hireTo: { required: items.some((item) => item.process?.id),
+      onChange: (event) => setValues((current) => withHireDates(current, current.hireFrom, event.target.value)) },
   } : {
     hireFrom: { ...start, required: true, anchorSelector: '.fixed-date-input' },
     hireTo: { ...end, anchorSelector: '.fixed-date-input' },
@@ -790,10 +790,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
     !visibleFields.has('hireTo') && ['hireTo', 'process.endDate'],
   ].filter(Boolean)
   const selectEquipment = directReturn ? selectReturnedMachine : selectMachine
-  const equipmentPlaceholder = directReturn && options && !options.companies.length ? 'agreement.noReturnedMachines'
-    : directReturn && !companyId ? 'process.selectCustomer'
-    : options && !equipmentOptions.length ? (directReturn ? 'agreement.noReturnedMachines' : 'agreement.noStockMachines')
-      : 'agreement.addMachineShort'
+  const equipmentPlaceholder = options && !equipmentOptions.length && (!directReturn || companyId)
+    ? (directReturn ? 'agreement.noReturnedMachines' : 'agreement.noStockMachines') : 'agreement.addMachineShort'
   const selectedCompany = options?.companies.find((row) => row.id === companyId)
   const canEditCompany = canEditCompanies && selectedCompany && options.editableCompanyIds.has(companyId)
   const processControls = canPickEquipment && !customizing ? {
@@ -917,7 +915,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
             processControls={processControls}
             onAddEquipment={processControls ? openAddMachine : undefined}
             addEquipmentDisabled={!equipmentOptions.length}
-            addEquipmentHint={options && companyId && !equipmentOptions.length ? t(directReturn ? 'agreement.noReturnedMachines' : 'agreement.noMoreRentalEquipment') : ''}
+            addEquipmentHint={options && !equipmentOptions.length && (!directReturn || companyId)
+              ? t(directReturn ? 'agreement.noReturnedMachines' : 'agreement.noMoreRentalEquipment') : ''}
             hireDates={hireDates}
             machines={machines}
             kind={kind}

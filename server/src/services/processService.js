@@ -4,6 +4,8 @@ import { processId, validateProcess } from '../validators/processValidator.js'
 import { validateStatus } from '../validators/statusValidator.js'
 import { rentalProcessPricing } from '../utils/agreementProcesses.js'
 import { validDateOnly } from '../../../src/utils/dates.js'
+import { agreementCharges } from '../../../src/utils/agreementCharges.js'
+import { formatRentalDays } from '../../../src/utils/rentalPeriod.js'
 
 function returnHireTo(snapshot) {
   const date = snapshot.values.hireTo
@@ -99,8 +101,12 @@ export function createProcessService(repository) {
         if (savedSnapshot && (ids.length !== savedIds.size || !ids.every((id) => savedIds.has(id)))) {
           throw Object.assign(new Error('Equipment links cannot be changed on a saved Return Agreement.'), { status: 409 })
         }
-        const processes = await repository.confirmAgreementReturns(connection, ids, returnHireTo(snapshot), agreementId)
-        return { ...snapshot, items: snapshot.items.map((item, index) => ({ ...item, process: processes.get(ids[index]) })) }
+        const processes = await repository.confirmAgreementReturns(connection, ids, returnHireTo(snapshot), savedSnapshot ? agreementId : undefined)
+        const items = snapshot.items.map((item, index) => ({ ...item, process: processes.get(ids[index]) }))
+        const terms = formatRentalDays(snapshot.values.hireFrom, snapshot.values.hireTo)
+        const values = terms ? { ...snapshot.values, terms } : snapshot.values
+        const { rental, total } = agreementCharges(items, values, snapshot.version >= 2, 'return')
+        return { ...snapshot, items, values, totals: { rental, total } }
       }
     },
     async update(id, body) {

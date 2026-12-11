@@ -106,7 +106,7 @@ test('return drafts inherit saved rental values and selected items without chang
   assert.equal(draft.values.hireFrom, '')
   assert.equal(draft.values.hireTo, '')
   assert.equal(draft.values.no, '')
-  assert.equal(draft.values.date, '')
+  assert.equal(draft.values.date, '2026-11-26')
   assert.equal(draft.items.length, 1)
   assert.equal(draft.items[0].rate, '250')
   assert.equal(draft.items[0].per, 'month')

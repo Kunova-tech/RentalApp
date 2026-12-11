@@ -168,10 +168,15 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM return_agreements').get().count, 1)
   setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'edit'] } })
   const edited = await request(`/api/agreements/${id}`, 'PUT', {
-    kind: 'return', snapshot: { ...document, values: { ...document.values, hireTo: '2026-11-22' } },
+    kind: 'return', snapshot: { ...document,
+      values: { ...document.values, hireFrom: '2026-11-19', hireTo: '2026-11-22' },
+      items: [{ ...document.items[0], rate: '10', per: 'day', rentalAmount: 25 }],
+    },
   })
   assert.equal(edited.status, 200)
   assert.equal(edited.body.data.snapshot.items[0].process.endDate, '2026-11-22')
+  assert.equal(edited.body.data.snapshot.values.terms, '4 days')
+  assert.deepEqual(edited.body.data.snapshot.totals, { rental: 40, total: 40 })
   assert.equal(getReturnDate(), '2026-11-21 16:00:00')
   setActor({ ...deletingAccount, permissions: { process: ['view'], rentalAgreement: ['view', 'create', 'edit', 'delete'], agreementReport: 'manage' } })
   assert.equal((await request(`/api/agreements/${id}`)).status, 403)
