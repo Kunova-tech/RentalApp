@@ -648,7 +648,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
       editSnapshot.current = null
       setToast(t(canBuildProcesses ? 'agreement.rentalAndProcessesSaved' : 'agreement.saved', { no: saved.number }))
     } catch (error) {
-      setSaveError(error.fields?.rentalEquipment ? t('agreement.rentalEquipmentError')
+      setSaveError(error.fields?.agreementNumber ? t(error.fields.agreementNumber)
+        : error.fields?.rentalEquipment ? t('agreement.rentalEquipmentError')
         : error.fields?.machineId ? t('agreement.stockChanged') : error.message || t('agreement.saveError'))
       if (error.fields?.machineId || error.fields?.returnedEquipment || error.fields?.rentalEquipment) setOptionsRetry((count) => count + 1)
     } finally {

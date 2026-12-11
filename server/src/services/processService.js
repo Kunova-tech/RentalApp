@@ -108,7 +108,7 @@ export function createProcessService(repository) {
         }
         const sourceRentalId = savedSnapshot ? savedSnapshot.sourceRentalId : snapshot.sourceRentalId?.toLowerCase()
         const pricing = rentalProcessPricing(snapshot, 'return')
-        const processes = await repository.confirmAgreementReturns(connection, {
+        const { processes, previousReturnStates } = await repository.confirmAgreementReturns(connection, {
           entries: ids.map((id, index) => ({ id, pricing: pricing[index] })),
           hireFrom, hireTo, customerId, agreementId: savedSnapshot ? agreementId : undefined, sourceRentalId,
         })
@@ -116,7 +116,8 @@ export function createProcessService(repository) {
         const terms = formatRentalDays(snapshot.values.hireFrom, snapshot.values.hireTo)
         const values = terms ? { ...snapshot.values, terms } : snapshot.values
         const { rental, total } = agreementCharges(items, values, snapshot.version >= 2, 'return')
-        return { ...snapshot, sourceRentalId, customerId, items, values, totals: { rental, total } }
+        return { ...snapshot, sourceRentalId, customerId, items, values, totals: { rental, total },
+          previousReturnStates: savedSnapshot ? savedSnapshot.previousReturnStates : previousReturnStates }
       }
     },
     async update(id, body) {

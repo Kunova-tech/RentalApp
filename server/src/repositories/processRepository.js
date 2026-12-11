@@ -157,10 +157,11 @@ export function createProcessRepository(db) {
       })
       const returnedAt = new Date(`${hireTo}T00:00:00+08:00`).toISOString().slice(0, 19).replace('T', ' ')
       const processes = new Map()
+      const previousReturnStates = {}
       let originalCompanyId
       for (const { id, pricing } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
         const item = JSON.stringify([{ process: { id } }])
-        const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id,
+        const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id, DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
           EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?) AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
           EXISTS (SELECT 1 FROM return_agreements a WHERE a.id <> ? AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
           FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
@@ -175,6 +176,7 @@ export function createProcessRepository(db) {
         }
         if (!agreementId && !sourceRentalId && (!row.customer_id || (originalCompanyId && originalCompanyId !== row.customer_id))) throw invalid()
         originalCompanyId = row.customer_id
+        previousReturnStates[id] = { wasReturned: Boolean(row.returned_at), endDate: row.end_date }
         if (!row.returned_at && !await confirmProcessReturn(connection, id)) throw invalid()
         await connection.execute(`UPDATE processes SET rental_date = COALESCE(?, rental_date), end_date = ?, returned_at = ?,
           customer_id = COALESCE(?, customer_id), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
@@ -183,7 +185,7 @@ export function createProcessRepository(db) {
         const [updated] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
         processes.set(id, processJson(updated[0]))
       }
-      return processes
+      return { processes, previousReturnStates }
     },
     async nextNumber() {
       return formatProcessNumber(await nextProcessSequence(db))

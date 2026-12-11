@@ -70,7 +70,7 @@ export default function Login() {
     setBusy(true)
     try {
       setUser(await accountApi.login({ ...values, remember }))
-      navigate('/customer', { replace: true })
+      navigate('/company', { replace: true })
     } catch (failure) {
       if (failure.status === 401) setInvalidCredentials(true)
       else setError(failure.message)
@@ -79,7 +79,7 @@ export default function Login() {
   }
 
   if (loading) return <div className="login" role="status">{t('login.checkingSession')}</div>
-  if (user) return <Navigate to="/customer" replace />
+  if (user) return <Navigate to="/company" replace />
 
   return (
     <div className="login">

@@ -4,6 +4,27 @@ import { deleteProcessInTransaction } from './reportRepository.js'
 const jsonValue = (value) => typeof value === 'string' ? JSON.parse(value) : value
 const timestamp = (value) => value instanceof Date ? value.toISOString() : value ?? null
 
+async function restoreRentalStatus(connection, id, agreementId, previousState) {
+  if (previousState?.wasReturned) return
+  const [rows] = await connection.execute('SELECT machine_id FROM processes WHERE id = ?', [id])
+  if (!rows.length) return
+  const machineId = rows[0].machine_id
+  await connection.execute('SELECT id FROM machines WHERE id = ? FOR UPDATE', [machineId])
+  const [processes] = await connection.execute('SELECT status, returned_at FROM processes WHERE id = ? FOR UPDATE', [id])
+  if (!processes[0]?.returned_at) return
+  const item = JSON.stringify([{ process: { id } }])
+  const [otherReturns] = await connection.execute(`SELECT id FROM return_agreements
+    WHERE id <> ? AND JSON_CONTAINS(snapshot, ?, '$.items') LIMIT 1`, [agreementId, item])
+  if (otherReturns.length) return
+  const [active] = await connection.execute(`SELECT id FROM processes
+    WHERE machine_id = ? AND id <> ? AND status = 'enable' AND returned_at IS NULL LIMIT 1 FOR UPDATE`, [machineId, id])
+  if (processes[0].status === 'enable' && active.length) {
+    throw Object.assign(new Error('This machine has an active rental. Resolve it before deleting this Return Agreement.'), { status: 409 })
+  }
+  await connection.execute(`UPDATE processes SET returned_at = NULL, ${previousState ? 'end_date = ?,' : ''}
+    updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, previousState ? [previousState.endDate, id] : [id])
+}
+
 export function agreementReportJson(row) {
   const snapshot = jsonValue(row.snapshot) || {}
   const values = snapshot.values || {}
@@ -33,12 +54,13 @@ export function createAgreementReportRepository(db) {
         const [report] = rows
         if (!report) throw Object.assign(new Error('Agreement report not found.'), { status: 404 })
         authorizeDelete?.(report.kind)
-        if (report.kind === 'rental' && !report.deleted_at) {
+        if (!report.deleted_at) {
           const snapshot = jsonValue(report.snapshot)
           const ids = new Set((snapshot?.items ?? []).map((item) => item.process?.id)
             .filter(isProcessId).map((processId) => processId.toLowerCase()))
           for (const processId of [...ids].sort()) {
-            await deleteProcessInTransaction(connection, processId, false, user)
+            if (report.kind === 'rental') await deleteProcessInTransaction(connection, processId, false, user)
+            else await restoreRentalStatus(connection, processId, id, snapshot.previousReturnStates?.[processId])
           }
         }
         const table = report.kind === 'return' ? 'return_agreements' : 'agreements'

@@ -59,7 +59,7 @@ export default function AgreementReportPage() {
       setAgreements((rows) => rows.map((row) => row.id === updated.id ? updated : row))
       setDeleting(null)
       setToast(t('agreementReport.deleted'))
-    } catch { setDeleteError(t('agreementReport.deleteError')) }
+    } catch (error) { setDeleteError(error.status === 409 ? error.message : t('agreementReport.deleteError')) }
     finally { saving.current = false; setBusy(false) }
   }
 

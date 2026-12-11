@@ -1,4 +1,4 @@
-import { BatteryIcon, ChartIcon, FileCheckIcon, RefreshIcon, UsersIcon } from '../components/icons'
+import { BatteryIcon, ChartIcon, CopyIcon, FileCheckIcon, RefreshIcon, UsersIcon } from '../components/icons'
 
 // The main menu. Order here is the order in the sidebar.
 // An item with `children` is a group: it opens to show its pages.
@@ -8,10 +8,8 @@ export const NAV_ITEMS = [
   { path: '/process', labelKey: 'nav.process', Icon: RefreshIcon, module: 'process' },
   { path: '/agreement', labelKey: 'nav.agreement', Icon: FileCheckIcon, module: 'agreement' },
   { path: '/employee', labelKey: 'nav.employee', Icon: UsersIcon, module: 'employee' },
-  { path: '/report', labelKey: 'nav.report', Icon: ChartIcon, children: [
-    { path: '/report/process', labelKey: 'nav.processReport', module: 'processReport' },
-    { path: '/report/agreement', labelKey: 'nav.agreementReport', module: 'agreementReport' },
-  ] },
+  { path: '/report/process', labelKey: 'nav.processReport', Icon: CopyIcon, module: 'processReport' },
+  { path: '/report/agreement', labelKey: 'nav.agreementReport', Icon: ChartIcon, module: 'agreementReport' },
 ]
 
 // Every page you can open from the menu (groups replaced by their pages, which share the group's icon)

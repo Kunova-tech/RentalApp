@@ -98,7 +98,7 @@ export default function EmployeePage() {
       setStatusBusyId('')
     }
   }
-  if (!canView) return <Navigate to="/customer" replace />
+  if (!canView) return <Navigate to="/company" replace />
   const columns = [
     { key: 'name', label: t('employee.name'), sortable: true, render: (row) => <Clip text={row.name} /> },
     { key: 'username', label: t('login.username'), sortable: true, className: 'keep-case', render: (row) => <Clip text={row.username} /> },

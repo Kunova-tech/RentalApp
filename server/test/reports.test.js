@@ -193,7 +193,7 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
 })
 
 test('the Return Agreement rental picker supports partial returns and rejects equipment from other rentals', async (t) => {
-  const { db, request, setActor } = fixture(t)
+  const { db, request, setActor, machines } = fixture(t)
   db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002'), (3, 'UNIT003')")
   const processes = []
   for (const machineId of ['1', '2', '3']) {
@@ -250,14 +250,19 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   const returnedAt = db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at
   assert.ok(returnedAt)
   assert.equal((await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')).status, 200)
-  assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, returnedAt)
+  assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, null)
+  assert.equal((await machines.find(1)).availability, 'rented_out')
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
   const reopened = (await request(sourcePath)).body.data
-  assert.deepEqual(reopened.summary.equipment.map(({ status }) => status), ['reissue', 'returned'])
+  assert.deepEqual(reopened.summary.equipment.map(({ status }) => status), ['pending', 'returned'])
   assert.deepEqual(reopened.equipment.map(({ item }) => item.id), [first.id])
   const reissuedId = '00000000-0000-4000-8000-000000000024'
   assert.equal((await save(reissuedId, [reopened.equipment[0].item])).status, 200)
   assert.equal((await options()).some(({ id }) => id === rentalId), false)
+  assert.equal((await machines.find(1)).availability, 'in_stock')
+  assert.equal((await request('/api/processes', 'POST', input)).status, 201)
+  assert.equal((await request(`/api/agreement-reports/${reissuedId}`, 'DELETE')).status, 409)
+  assert.ok((await request(`/api/agreements/${reissuedId}`)).body.data)
 })
 
 test('deleting a Rental Agreement from the report deletes its linked Processes and keeps both audit records', async (t) => {
