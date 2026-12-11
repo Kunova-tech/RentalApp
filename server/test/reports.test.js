@@ -277,9 +277,11 @@ test('agreement batch creates one numbered process per machine and can be retrie
   assert.equal((await machines.find(2)).availability, 'rented_out')
 })
 
-test('a Rental Agreement can link an existing Process and create a new Process together', async (t) => {
+test('a Rental Agreement can link another company’s Process and create a Process for the selected company', async (t) => {
   const { db, request, setActor } = fixture(t)
   db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002')")
+  const agreementCompanyId = '00000000-0000-4000-8000-000000000025'
+  db.prepare('INSERT INTO customers (id, name, company) VALUES (?, ?, ?)').run(agreementCompanyId, 'Tan', 'Other Rental Co')
   const process = (await request('/api/processes', 'POST', { ...input, endDate: '2026-11-30', rate: '50', rateUnit: 'week' })).body.data
   setActor({ ...deletingAccount, permissions: { rentalAgreement: ['view', 'create'] } })
   const options = async () => (await request('/api/agreements/rental-options')).body.data
@@ -293,7 +295,7 @@ test('a Rental Agreement can link an existing Process and create a new Process t
   const path = '/api/agreements/00000000-0000-4000-8000-000000000010'
   const anotherPath = '/api/agreements/00000000-0000-4000-8000-000000000011'
   const body = {
-    kind: 'rental', processCompanyId: customerId,
+    kind: 'rental', processCompanyId: agreementCompanyId,
     snapshot: {
       version: 2, values: { no: '00001', hireFrom: process.rentalDate, hireTo: '' },
       items: [
@@ -311,6 +313,7 @@ test('a Rental Agreement can link an existing Process and create a new Process t
   const saved = await request(path, 'PUT', body)
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.snapshot.items[0].process.id, process.id)
+  assert.equal(saved.body.data.snapshot.items[0].process.customerId, agreementCompanyId)
   assert.equal(saved.body.data.snapshot.values.hireFrom, '2026-11-20')
   assert.equal(saved.body.data.snapshot.items[0].process.rentalDate, '2026-11-20')
   assert.equal(saved.body.data.snapshot.values.hireTo, '')
@@ -318,12 +321,44 @@ test('a Rental Agreement can link an existing Process and create a new Process t
   assert.equal(saved.body.data.snapshot.items[0].process.rate, 75)
   assert.equal(saved.body.data.snapshot.items[0].process.rateUnit, 'rental')
   assert.equal(saved.body.data.snapshot.items[1].process.machineId, '2')
+  assert.equal(saved.body.data.snapshot.items[1].process.customerId, agreementCompanyId)
   assert.equal(saved.body.data.snapshot.items[1].process.rateUnit, 'month')
   assert.deepEqual((await request(path, 'PUT', body)).body, saved.body)
   assert.deepEqual((await options()).rentals, [])
   assert.equal((await request(anotherPath, 'PUT', body)).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 2)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM process_reports').get().count, 2)
+  setActor(deletingAccount)
+  db.exec("UPDATE machines SET unit_no = 'UNIT-UPDATED' WHERE id = 1")
+  const snapshot = saved.body.data.snapshot
+  const edited = await request(path, 'PUT', { kind: 'rental', snapshot: {
+    ...snapshot, values: { ...snapshot.values, customer: 'Rental Co', hireTo: '2026-11-25' },
+  } })
+  assert.equal(edited.status, 200)
+  const latest = edited.body.data.snapshot
+  assert.equal(latest.customerId, customerId)
+  assert.deepEqual(latest.items.map(({ process }) => [process.customerId, process.endDate]), [
+    [customerId, '2026-11-25'], [customerId, '2026-11-25'],
+  ])
+  assert.equal(latest.items[0].unit, 'UNIT-UPDATED')
+  assert.deepEqual((await request(path)).body.data.snapshot, latest)
+
+  db.exec("INSERT INTO machines (id, unit_no) VALUES (3, 'UNIT003')")
+  setActor({ ...deletingAccount, permissions: { rentalAgreement: ['view', 'edit'] } })
+  assert.deepEqual((await options()).machines.map(({ id }) => id), ['3'])
+  const replacement = {
+    kind: 'rental', processCompanyId: agreementCompanyId, editRentalEquipment: true,
+    snapshot: { ...latest, items: [latest.items[0], {
+      id: '00000000-0000-4000-8000-000000000013', machineId: '3', rate: '25', per: 'rental', qty: '1',
+    }] },
+  }
+  const replaced = await request(path, 'PUT', replacement)
+  assert.equal(replaced.status, 200)
+  assert.deepEqual(replaced.body.data.snapshot.items.map(({ process }) => [process.machineId, process.customerId]), [
+    ['1', agreementCompanyId], ['3', agreementCompanyId],
+  ])
+  assert.deepEqual((await request(path, 'PUT', replacement)).body.data.snapshot, replaced.body.data.snapshot)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 3)
 })
 
 test('saving a Rental Agreement updates dates and pricing on linked Processes', async (t) => {
@@ -437,12 +472,12 @@ test('Rental Agreement Create generates Processes atomically without granting ma
   assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 773.33)
   assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 75)
   edited.items[1].rate = '0.00'
-  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 403)
-  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 773.33)
-  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 75)
+  assert.equal((await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', snapshot: edited })).status, 200)
+  assert.equal((await request(`/api/processes/${processId}`)).body.data.price, 870)
+  assert.equal((await request(`/api/processes/${secondProcessId}`)).body.data.price, 0)
   assert.equal((await request('/api/reports')).body.data.find((row) => row.id === processId).price, 773.33)
   assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 200)
-  assert.deepEqual(await machineRevenue(), { 1: 773.33, 2: 75 })
+  assert.deepEqual(await machineRevenue(), { 1: 870, 2: 0 })
 
   db.exec("INSERT INTO machines (id, unit_no) VALUES (3, 'UNIT003')")
   const existing = (await request('/api/processes', 'POST', { ...input, machineId: '3' })).body.data

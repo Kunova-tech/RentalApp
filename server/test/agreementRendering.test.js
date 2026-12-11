@@ -85,8 +85,8 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-rental-rental"|id="agr-tab-rental-rental"[^>]*role="tab"/)
     assert.match(returnTemplate, /role="tab"[^>]*id="agr-tab-return-return"|id="agr-tab-return-return"[^>]*role="tab"/)
     assert.doesNotMatch(returnTemplate, />agreement\.back</)
-    for (const label of ['agreement.addMachine', 'agreement.addReturnedMachine']) {
-      assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">process.selectCustomer</span>`))
+    for (const [label, placeholder] of [['agreement.addMachine', 'agreement.addMachineShort'], ['agreement.addReturnedMachine', 'process.selectCustomer']]) {
+      assert.match(returnTemplate, new RegExp(`aria-label="${label}" data-focus="add-equipment"[^>]*disabled=""[^>]*><span class="dropdown__value">${placeholder}</span>`))
     }
 
     const processControls = {

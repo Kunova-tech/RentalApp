@@ -21,10 +21,9 @@ export const CRUD_MODULES = ['company', 'machine', 'process', 'rentalAgreement',
 export const VIEW_ONLY_MODULES = ['machineRentalHistory', 'employee']
 export const agreementModule = (kind) => kind === 'return' ? 'returnAgreement' : 'rentalAgreement'
 
-// Saved agreements are temporarily read-only. Keep the original permissions for re-enabling changes.
 export function isAgreementActionPaused(module, action) {
   return ['agreement', 'rentalAgreement', 'returnAgreement'].includes(module) &&
-    (action === 'edit' || action === 'delete')
+    action === 'delete'
 }
 
 export function permissionActions(permissions, module) {

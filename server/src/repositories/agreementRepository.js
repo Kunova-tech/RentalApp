@@ -58,7 +58,7 @@ export function createAgreementRepository(db) {
         snapshot: typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
-    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null, prepareSnapshot, authorizeSave) {
+    async save(id, kind, snapshot, userId, autoNumber = false, saveDefaults = false, user = null, prepareSnapshot, authorizeSave, editRentalEquipment = false) {
       const table = tableFor(kind)
       const connection = await db.getConnection()
       let locked = false
@@ -84,13 +84,14 @@ export function createAgreementRepository(db) {
         if (reports[0]?.deleted_at) throw Object.assign(new Error('This agreement has been deleted.'), { status: 409 })
         const checkLinks = authorizeSave && kind === 'rental'
         const [existing] = await connection.execute(`SELECT id, kind, number${prepareSnapshot || checkLinks ? ', snapshot' : ''} FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
-        authorizeSave?.(existing[0] && !prepareSnapshot ? 'edit' : 'create')
+        authorizeSave?.(editRentalEquipment || (existing[0] && !prepareSnapshot) ? 'edit' : 'create')
+        if (editRentalEquipment && !existing[0]) throw Object.assign(new Error('Agreement not found.'), { status: 404 })
         if (existing[0] && existing[0].kind !== kind) {
           throw Object.assign(new Error('Agreement type does not match the saved agreement.'), { status: 409 })
         }
         const stored = existing[0]?.snapshot
         const savedSnapshot = typeof stored === 'string' ? JSON.parse(stored) : stored
-        if (prepareSnapshot && existing[0]) {
+        if (prepareSnapshot && existing[0] && !editRentalEquipment) {
           const ids = new Set(savedSnapshot.items.map((item) => item.process?.id))
           if (savedSnapshot.items.length !== snapshot.items.length ||
               !snapshot.items.every((item) => ids.has((kind === 'return' ? item.process.id : item.id).toLowerCase()))) {
@@ -101,9 +102,9 @@ export function createAgreementRepository(db) {
           return { id, kind, number: existing[0].number, snapshot: savedSnapshot }
         }
         stage = 'prepare-processes'
-        const prepared = prepareSnapshot ? await prepareSnapshot(connection) : snapshot
-        if (checkLinks) await checkRentalProcessLinks(connection, prepared, savedSnapshot)
-        const document = kind === 'rental' ? await syncRentalProcesses(connection, prepared, Boolean(prepareSnapshot)) : prepared
+        const prepared = prepareSnapshot ? await prepareSnapshot(connection, savedSnapshot) : snapshot
+        if (checkLinks) await checkRentalProcessLinks(connection, prepared, savedSnapshot, editRentalEquipment)
+        const document = kind === 'rental' ? await syncRentalProcesses(connection, prepared, Boolean(prepareSnapshot), savedSnapshot, editRentalEquipment) : prepared
         stage = 'calculate-number'
         const number = autoNumber ? existing[0]?.number ?? await nextSavedNumber(connection) : document.values.no
         const savedDocument = { ...document, values: { ...document.values, no: number } }
@@ -132,7 +133,7 @@ export function createAgreementRepository(db) {
         stage = 'commit'
         await connection.commit()
         inTransaction = false
-        return { id, kind, number, ...(prepareSnapshot ? { snapshot: savedDocument } : {}) }
+        return { id, kind, number, ...(prepareSnapshot || document !== prepared ? { snapshot: savedDocument } : {}) }
       } catch (error) {
         if (inTransaction) {
           try { await connection.rollback() }

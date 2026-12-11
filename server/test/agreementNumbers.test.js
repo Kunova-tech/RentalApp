@@ -413,13 +413,15 @@ test('agreement save and load endpoints authenticate, validate and accept full d
   }
   assert.equal((await request(path, 'PUT', { kind: 'return', snapshot })).status, 200)
   assert.deepEqual((await request(path, 'GET')).body.data.snapshot, snapshot)
-  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: { ...snapshot, values: { no: 'RETURN-EDIT' } } })).status, 403)
+  const editedReturn = { ...snapshot, values: { ...snapshot.values, customer: 'Updated customer' }, items: [{ rate: '20' }] }
+  assert.equal((await request(path, 'PUT', { kind: 'return', snapshot: editedReturn })).status, 200)
+  assert.deepEqual((await request(path, 'GET')).body.data.snapshot, editedReturn)
   const nextPath = `/api/agreements/${randomUUID()}`
   const saved = await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.data.number, '00002')
   assert.equal((await request(nextPath, 'GET')).body.data.snapshot.values.no, '00002')
-  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).status, 403)
+  assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: true })).status, 200)
   assert.equal((await request(nextPath, 'PUT', { kind: 'rental', snapshot, autoNumber: 'invalid' })).status, 400)
   assert.deepEqual((await request('/api/agreements/process-links', 'GET')).body.data, [])
   assert.equal((await request('/api/agreements/process-links', 'POST', {})).status, 405)

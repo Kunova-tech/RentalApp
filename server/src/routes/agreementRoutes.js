@@ -33,7 +33,7 @@ export function createAgreementRoutes(repository, processService, customerServic
       return true
     }
     if (path === '/api/agreements/rental-options') {
-      requirePermission(req.user, 'rentalAgreement', 'create')
+      if (!canAccess(req.user, 'rentalAgreement', 'edit')) requirePermission(req.user, 'rentalAgreement', 'create')
       if (req.method !== 'GET') json(res, 405, { error: 'Method not allowed.' })
       else {
         const [customers, equipment, processes, links] = await Promise.all([
@@ -43,10 +43,9 @@ export function createAgreementRoutes(repository, processService, customerServic
           .map(agreementCompany)
         const machines = equipment.filter((machine) => machine.availability === 'in_stock')
           .map(agreementMachine)
-        const companyIds = new Set(companies.map(({ id }) => id))
         const linkedIds = new Set(links.filter(({ kind }) => kind === 'rental').map(({ processId }) => processId))
-        const rentals = processes.filter(({ id, status, returnedAt, customerId }) =>
-          status === 'enable' && !returnedAt && companyIds.has(customerId) && !linkedIds.has(id))
+        const rentals = processes.filter(({ id, status, returnedAt }) =>
+          status === 'enable' && !returnedAt && !linkedIds.has(id))
           .map(({ id, processNumber, customerId, machine, rentalDate, endDate, price, rate, rateUnit }) =>
             ({ id, processNumber, customerId, machine: agreementMachine(machine), rentalDate, endDate, price, rate, rateUnit }))
         json(res, 200, { data: { companies, machines, rentals } })
@@ -121,6 +120,7 @@ export function createAgreementRoutes(repository, processService, customerServic
         const snapshot = body?.snapshot
         if ((body?.saveDefaults !== undefined && typeof body.saveDefaults !== 'boolean') || (body?.autoNumber !== undefined && typeof body.autoNumber !== 'boolean') || !['rental', 'return'].includes(body?.kind) || !object(snapshot) || !object(snapshot.values)
           || (body.processCompanyId !== undefined && (body.kind !== 'rental' || typeof body.processCompanyId !== 'string'))
+          || (body.editRentalEquipment !== undefined && (body.editRentalEquipment !== true || !body.processCompanyId || body.kind !== 'rental'))
           || (body.verifyReturns !== undefined && (body.kind !== 'return' || body.verifyReturns !== true))
           || typeof snapshot.values.no !== 'string' || !snapshot.values.no.trim() || snapshot.values.no.length > 120
           || !validLayout(snapshot)
@@ -139,10 +139,10 @@ export function createAgreementRoutes(repository, processService, customerServic
         }
         snapshot.values.no = snapshot.values.no.trim()
         const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)
-          : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user)
+          : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user, body.editRentalEquipment)
         const saveDefaults = body.saveDefaults && canSaveAgreementDefaults(req.user, body.kind)
         const saved = await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, saveDefaults, req.user, prepareSnapshot,
-          (action) => requirePermission(req.user, module, action))
+          (action) => requirePermission(req.user, module, action), body.editRentalEquipment)
         json(res, 200, { data: saved })
       } else json(res, 405, { error: 'Method not allowed.' })
       return true

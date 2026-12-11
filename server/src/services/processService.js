@@ -58,20 +58,25 @@ export function createProcessService(repository) {
     async createBatch(body, user) {
       return repository.createBatch(batchEntries(body), user)
     },
-    prepareRentalAgreement(snapshot, customerId, user) {
+    prepareRentalAgreement(snapshot, customerId, user, editRentalEquipment) {
       const entries = batchEntries({
         customerId, items: snapshot.items,
         rentalDate: snapshot.values.hireFrom, endDate: snapshot.values.hireTo,
       }, rentalProcessPricing(snapshot), true)
-      return async (connection) => {
-        const processes = await repository.saveBatch(connection, entries, user)
+      return async (connection, savedSnapshot) => {
+        const retained = new Map(editRentalEquipment ? savedSnapshot.items.filter((item) => item.process?.id)
+          .map((item) => [item.process.id, item.process]) : [])
+        const newProcesses = await repository.saveBatch(connection, entries.filter(({ id }) => !retained.has(id)), user)
+        const processes = new Map(newProcesses.map((process) => [process.id, process]))
         return {
           ...snapshot,
+          customerId: entries[0].values.customerId,
           items: snapshot.items.map(({ existingProcess: _existingProcess, ...item }, index) => {
-            const process = processes[index]
+            const id = entries[index].id
+            const process = retained.get(id) ?? processes.get(id)
             return { ...item, id: process.id, machineId: process.machineId, unit: process.machine.unitNo, process }
           }),
-          machines: processes.map((process) => process.machine),
+          machines: entries.map(({ id }) => (retained.get(id) ?? processes.get(id)).machine).filter(Boolean),
         }
       }
     },

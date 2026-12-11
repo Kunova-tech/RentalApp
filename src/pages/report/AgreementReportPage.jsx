@@ -9,7 +9,7 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import Toast from '../../components/Toast'
 import HoverTip from '../../components/HoverTip'
 import DateRangePicker, { dayKey, presetRange } from '../../components/DateRangePicker'
-import { ChartIcon, EyeIcon, FileCheckIcon, TrashIcon, UserIcon } from '../../components/icons'
+import { ChartIcon, EyeIcon, FileCheckIcon, PencilIcon, TrashIcon, UserIcon } from '../../components/icons'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { agreementModule, canAccess, canDeleteAgreementReport } from '../../utils/permissions'
@@ -101,9 +101,17 @@ export default function AgreementReportPage() {
     ...(showActions ? [{ key: 'action', label: t('table.action'), className: 'action-col', render: (row) => {
       if (row.deletedAt) return null
       const actions = []
-      if (canAccess(user, agreementModule(row.kind))) actions.push({
+      const module = agreementModule(row.kind)
+      const openAgreement = (editAgreement = false) => navigate(`/agreement?id=${encodeURIComponent(row.id)}`, {
+        state: { fromAgreementReport: true, editAgreement },
+      })
+      if (canAccess(user, module)) actions.push({
         label: t('agreementReport.view'), icon: EyeIcon,
-        onClick: () => navigate(`/agreement?id=${encodeURIComponent(row.id)}`, { state: { fromAgreementReport: true } }),
+        onClick: () => openAgreement(),
+      })
+      if (canAccess(user, module, 'edit')) actions.push({
+        label: t('agreementReport.edit'), icon: PencilIcon,
+        onClick: () => openAgreement(true),
       })
       if (canDeleteRow(row)) actions.push({
         label: t('row.delete'), icon: TrashIcon, danger: true,

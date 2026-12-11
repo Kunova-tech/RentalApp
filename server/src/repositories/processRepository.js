@@ -1,18 +1,7 @@
-import { processJson } from '../models/processModel.js'
+import { PROCESS_SELECT as SELECT, processJson } from '../models/processModel.js'
 import { deleteProcessWithReport } from './reportRepository.js'
 import { formatProcessNumber } from '../utils/processNumbers.js'
 import { updateRentalProcessPricing } from '../utils/agreementProcesses.js'
-
-const SELECT = `SELECT m.*, p.id AS process_id, pr.process_number, COALESCE(p.process_label, pr.process_label) AS process_label,
-  p.status AS process_status,
-  p.price, p.rate, p.rate_unit, p.customer_id, c.name AS customer_name, c.company AS customer_company,
-  DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date,
-  DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
-  p.rental_time, p.return_time, p.returned_at,
-  p.created_at AS process_created_at, p.updated_at AS process_updated_at
-  FROM processes p JOIN machines m ON m.id = p.machine_id
-  LEFT JOIN customers c ON c.id = p.customer_id
-  LEFT JOIN process_reports pr ON pr.id = p.id`
 
 async function nextProcessSequence(db, locking = false) {
   const [rows] = await db.execute(`SELECT process_label, process_number FROM process_reports${locking ? ' FOR UPDATE' : ''}`)
@@ -121,7 +110,7 @@ export function createProcessRepository(db) {
       if (existing.length) {
         const row = processJson(existing[0])
         const endDateMatches = row.endDate === values.endDate || (existingProcess && values.endDate === null)
-        if (row.machineId !== String(values.machineId) || row.customerId !== values.customerId ||
+        if (row.machineId !== String(values.machineId) || (!existingProcess && row.customerId !== values.customerId) ||
             row.rentalDate !== values.rentalDate || !endDateMatches ||
             row.returnedAt || row.status !== 'enable') {
           throw Object.assign(new Error('This Process has already been saved with different details.'), {
