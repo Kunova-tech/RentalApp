@@ -151,7 +151,7 @@ export function createProcessRepository(db) {
   }
 
   return {
-    async confirmAgreementReturns(connection, ids, hireTo, agreementId = '') {
+    async confirmAgreementReturns(connection, ids, hireTo, agreementId = '', sourceRentalId = null) {
       const invalid = () => Object.assign(new Error('One or more Processes are no longer available for this Return Agreement.'), {
         status: 409, fields: { returnedEquipment: true },
       })
@@ -161,12 +161,13 @@ export function createProcessRepository(db) {
       for (const id of [...ids].sort()) {
         const item = JSON.stringify([{ process: { id } }])
         const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id,
-          EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
+          EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?) AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
           EXISTS (SELECT 1 FROM return_agreements a WHERE a.id <> ? AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
-          FROM processes p WHERE p.id = ? FOR UPDATE`, [item, agreementId, item, id])
+          FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
         const row = rows[0]
         if (!row?.has_rental || row.has_return) throw invalid()
-        if (!agreementId && (!row.customer_id || (companyId && companyId !== row.customer_id))) throw invalid()
+        if (!agreementId && sourceRentalId && row.returned_at) throw invalid()
+        if (!agreementId && !sourceRentalId && (!row.customer_id || (companyId && companyId !== row.customer_id))) throw invalid()
         companyId = row.customer_id
         if (!row.returned_at && !await confirmProcessReturn(connection, id)) throw invalid()
         await connection.execute('UPDATE processes SET end_date = ?, returned_at = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?',

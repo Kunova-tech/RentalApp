@@ -101,12 +101,13 @@ export function createProcessService(repository) {
         if (savedSnapshot && (ids.length !== savedIds.size || !ids.every((id) => savedIds.has(id)))) {
           throw Object.assign(new Error('Equipment links cannot be changed on a saved Return Agreement.'), { status: 409 })
         }
-        const processes = await repository.confirmAgreementReturns(connection, ids, returnHireTo(snapshot), savedSnapshot ? agreementId : undefined)
+        const sourceRentalId = savedSnapshot ? savedSnapshot.sourceRentalId : snapshot.sourceRentalId?.toLowerCase()
+        const processes = await repository.confirmAgreementReturns(connection, ids, returnHireTo(snapshot), savedSnapshot ? agreementId : undefined, sourceRentalId)
         const items = snapshot.items.map((item, index) => ({ ...item, process: processes.get(ids[index]) }))
         const terms = formatRentalDays(snapshot.values.hireFrom, snapshot.values.hireTo)
         const values = terms ? { ...snapshot.values, terms } : snapshot.values
         const { rental, total } = agreementCharges(items, values, snapshot.version >= 2, 'return')
-        return { ...snapshot, items, values, totals: { rental, total } }
+        return { ...snapshot, sourceRentalId, items, values, totals: { rental, total } }
       }
     },
     async update(id, body) {

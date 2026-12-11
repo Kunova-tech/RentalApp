@@ -17,6 +17,12 @@ export const agreementApi = {
     if (!response.ok) throw new Error(result.error || 'Unable to load the return draft.')
     return result.data
   },
+  async returnRental(id) {
+    const response = await fetch(`/api/agreements/return-rental/${encodeURIComponent(id)}`, { cache: 'no-store' })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Unable to load the rental agreement.')
+    return result.data
+  },
   async defaults(kind, signal) {
     const response = await fetch(`/api/agreements/defaults/${kind}`, { signal, cache: 'no-store' })
     const result = await response.json()

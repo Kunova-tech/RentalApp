@@ -163,8 +163,35 @@
   outline-offset: 1px;
 }
 
+.agr-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.agr-return-source {
+  flex: 0 0 clamp(210px, 19%, 320px);
+  min-width: 0;
+  padding: 24px 0 24px 24px;
+}
+
+.agr-return-source__card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #d5e0f2;
+  border-radius: 14px;
+  background: #f3f7ff;
+}
+
+.agr-return-source__card label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .agr-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
   padding: 24px;
@@ -1346,6 +1373,12 @@
   color: #dc2626;
 }
 
+@media screen and (max-width: 1100px) {
+  .agr-workspace--with-source { flex-direction: column; }
+  .agr-return-source { flex: 0 0 auto; padding: 12px 24px 0; }
+  .agr-return-source__card { max-width: 380px; }
+}
+
 /* Keep the paper at A4 width on every screen; the surrounding area scrolls. */
 @media screen and (max-width: 640px) {
   .agr-card {
@@ -1394,6 +1427,7 @@
   .app__topbar,
   .agr-toolbar,
   .agr-preview-tools,
+  .agr-return-source,
   .agr-batch-picker,
   .agr-card[hidden],
   .agr-card--print-locked,
@@ -1406,6 +1440,7 @@
   .app__main,
   .app__content,
   .agr-card:not([hidden]):not(.agr-card--print-locked),
+  .agr-workspace,
   .agr-scroll {
     display: block !important;
     position: static !important;

@@ -3,7 +3,7 @@ import { BatteryIcon, ChartIcon, FileCheckIcon, RefreshIcon, UsersIcon } from '.
 // The main menu. Order here is the order in the sidebar.
 // An item with `children` is a group: it opens to show its pages.
 export const NAV_ITEMS = [
-  { path: '/customer', labelKey: 'nav.customer', Icon: UsersIcon, module: 'company' },
+  { path: '/company', labelKey: 'nav.customer', Icon: UsersIcon, module: 'company' },
   { path: '/machine', labelKey: 'nav.machine', Icon: BatteryIcon, module: 'machine' },
   { path: '/process', labelKey: 'nav.process', Icon: RefreshIcon, module: 'process' },
   { path: '/agreement', labelKey: 'nav.agreement', Icon: FileCheckIcon, module: 'agreement' },

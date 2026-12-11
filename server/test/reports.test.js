@@ -184,6 +184,53 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal((await request(`/api/processes/${process.id}/agreements`)).body.data.some((row) => row.kind === 'return'), false)
 })
 
+test('the Return Agreement rental picker supports partial returns and rejects equipment from other rentals', async (t) => {
+  const { db, request, setActor } = fixture(t)
+  db.exec("INSERT INTO machines (id, unit_no) VALUES (2, 'UNIT002'), (3, 'UNIT003')")
+  const processes = []
+  for (const machineId of ['1', '2', '3']) {
+    const result = await request('/api/processes', 'POST', { ...input, machineId })
+    assert.equal(result.status, 201)
+    processes.push(result.body.data)
+  }
+  const [first, second, unrelated] = processes
+  const rentalId = '00000000-0000-4000-8000-000000000020'
+  const otherRentalId = '00000000-0000-4000-8000-000000000021'
+  const firstReturnId = '00000000-0000-4000-8000-000000000022'
+  const secondReturnId = '00000000-0000-4000-8000-000000000023'
+  const insert = db.prepare("INSERT INTO agreements (id, kind, number, snapshot) VALUES (?, 'rental', ?, ?)")
+  const seed = (id, number, rows) => insert.run(id, number, JSON.stringify({
+    customerId, values: { no: number, customer: 'Rental Co', hireFrom: '2026-11-19', hireTo: '2026-11-23' },
+    items: rows.map((process) => ({ process, unit: process.machine.unitNo, rate: '10', per: 'day', qty: '1' })),
+    machines: rows.map(({ machine }) => machine),
+  }))
+  seed(rentalId, 'R-001', [first, second])
+  seed(otherRentalId, 'R-002', [unrelated])
+  setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'create'] } })
+  const options = async () => (await request('/api/agreements/return-options')).body.data.sourceRentals
+  const sourcePath = `/api/agreements/return-rental/${rentalId}`
+  const source = (await request(sourcePath)).body.data
+  assert.equal(source.customerId, customerId)
+  assert.equal(source.values.customer, 'Rental Co')
+  assert.equal(source.values.hireTo, '2026-11-23')
+  assert.deepEqual(source.equipment.map(({ item }) => item.id), [first.id, second.id])
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 2)
+
+  const save = (id, items) => request(`/api/agreements/${id}`, 'PUT', { kind: 'return', verifyReturns: true,
+    snapshot: { sourceRentalId: rentalId, values: { ...source.values, no: id }, items,
+      machines: source.equipment.map(({ machine }) => machine), header: {}, template: [] },
+  })
+  const firstItem = source.equipment[0].item
+  assert.equal((await save(firstReturnId, [{ ...firstItem, process: { id: unrelated.id } }])).status, 409)
+  assert.equal((await save(firstReturnId, [firstItem])).status, 200)
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
+  const remaining = (await request(sourcePath)).body.data.equipment
+  assert.deepEqual(remaining.map(({ item }) => item.id), [second.id])
+  assert.equal((await save(secondReturnId, [remaining[0].item])).status, 200)
+  assert.equal((await options()).some(({ id }) => id === rentalId), false)
+  assert.equal((await request(sourcePath)).status, 409)
+})
+
 test('Process price follows the agreement calculation when a rate and billing unit are set', async (t) => {
   const { request } = fixture(t)
   assert.equal((await request('/api/processes', 'POST', { ...input, rate: '100.001' })).status, 400)

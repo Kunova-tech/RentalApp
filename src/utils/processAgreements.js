@@ -20,7 +20,7 @@ export function unassignedProcesses(processes, agreementLinks) {
   return processes.filter((process) => !process.returnedAt && !assigned.has(process.id))
 }
 
-// Only confirmed returns with a rental agreement and no return document are eligible.
+// A saved rental can be documented once in a Return Agreement.
 export function agreedProcesses(processes, agreementLinks) {
   const assigned = new Set(agreementLinks.filter((link) => link.kind === 'rental').map((link) => link.processId))
   const documented = new Set(agreementLinks.filter((link) => link.kind === 'return').map((link) => link.processId))

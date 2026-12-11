@@ -15,7 +15,7 @@ import { AuthProvider } from './contexts/AuthProvider'
 
 // Pages that are designed so far; the rest show "This page is being designed."
 const PAGES = {
-  '/customer': CustomerPage,
+  '/company': CustomerPage,
   '/machine': MachinePage,
   '/process': ProcessPage,
   '/report/process': ReportPage,
