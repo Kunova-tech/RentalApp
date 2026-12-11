@@ -3,6 +3,8 @@ import { deleteProcessInTransaction } from './reportRepository.js'
 
 const jsonValue = (value) => typeof value === 'string' ? JSON.parse(value) : value
 const timestamp = (value) => value instanceof Date ? value.toISOString() : value ?? null
+const processIdsIn = (snapshot) => [...new Set((snapshot?.items ?? []).map((item) => item.process?.id)
+  .filter(isProcessId).map((id) => id.toLowerCase()))]
 
 async function restoreRentalStatus(connection, id, agreementId, previousState) {
   if (previousState?.wasReturned) return
@@ -44,7 +46,35 @@ export function createAgreementReportRepository(db) {
   return {
     async list() {
       const [rows] = await db.execute('SELECT * FROM agreement_reports ORDER BY created_at DESC, id DESC')
-      return rows.map(agreementReportJson)
+      const returns = new Map(rows.filter((row) => row.kind === 'return' && !row.deleted_at).map((row) => {
+        const snapshot = jsonValue(row.snapshot)
+        return [row.id, processIdsIn(snapshot).filter((id) => !snapshot.previousReturnStates?.[id]?.wasReturned)]
+      }))
+      const ids = [...new Set([...returns.values()].flat())]
+      if (!ids.length) return rows.map(agreementReportJson)
+
+      const [[conflicts], [savedReturns]] = await Promise.all([
+        db.execute(`SELECT p.id FROM processes p
+          WHERE p.id IN (${ids.map(() => '?').join(', ')}) AND p.status = 'enable' AND p.returned_at IS NOT NULL
+          AND EXISTS (SELECT 1 FROM processes active WHERE active.machine_id = p.machine_id
+            AND active.status = 'enable' AND active.returned_at IS NULL)`, ids),
+        db.execute('SELECT id, snapshot FROM return_agreements'),
+      ])
+      const conflictingIds = new Set(conflicts.map(({ id }) => id))
+      const owners = new Map()
+      for (const row of savedReturns) {
+        for (const id of processIdsIn(jsonValue(row.snapshot))) {
+          if (!conflictingIds.has(id)) continue
+          const agreements = owners.get(id) ?? []
+          agreements.push(row.id)
+          owners.set(id, agreements)
+        }
+      }
+      return rows.map((row) => {
+        const deleteBlocked = returns.get(row.id)?.some((id) => conflictingIds.has(id) &&
+          !owners.get(id)?.some((owner) => owner !== row.id))
+        return { ...agreementReportJson(row), ...(deleteBlocked ? { deleteBlocked: true } : {}) }
+      })
     },
     async remove(id, user, authorizeDelete) {
       const connection = await db.getConnection()
@@ -56,9 +86,7 @@ export function createAgreementReportRepository(db) {
         authorizeDelete?.(report.kind)
         if (!report.deleted_at) {
           const snapshot = jsonValue(report.snapshot)
-          const ids = new Set((snapshot?.items ?? []).map((item) => item.process?.id)
-            .filter(isProcessId).map((processId) => processId.toLowerCase()))
-          for (const processId of [...ids].sort()) {
+          for (const processId of processIdsIn(snapshot).sort()) {
             if (report.kind === 'rental') await deleteProcessInTransaction(connection, processId, false, user)
             else await restoreRentalStatus(connection, processId, id, snapshot.previousReturnStates?.[processId])
           }

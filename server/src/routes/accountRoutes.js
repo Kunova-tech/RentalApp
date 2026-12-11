@@ -1,7 +1,7 @@
 import { json, readJson } from '../utils/http.js'
 import { requirePermission } from '../middleware/permissions.js'
 
-export function createAccountRoutes(accounts) {
+export function createAccountRoutes(accounts, processDebug) {
   const attempts = new Map()
   const cookie = (req, value, maxAge) => `rental_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${req.socket?.encrypted ? '; Secure' : ''}`
   return async (req, res, path) => {
@@ -20,7 +20,7 @@ export function createAccountRoutes(accounts) {
       const { user, token, maxAge } = await accounts.login(body)
       attempts.delete(key)
       res.setHeader('Set-Cookie', cookie(req, token, maxAge))
-      json(res, 200, { data: user })
+      json(res, 200, { data: { ...user, processDebug } })
     } else if (req.method === 'POST' && path === '/api/auth/logout') {
       await readJson(req)
       await accounts.logout(req)
@@ -28,7 +28,7 @@ export function createAccountRoutes(accounts) {
       json(res, 200, { data: null })
     } else {
       const user = await accounts.authenticate(req)
-      if (path === '/api/auth/me' && req.method === 'GET') json(res, 200, { data: user })
+      if (path === '/api/auth/me' && req.method === 'GET') json(res, 200, { data: { ...user, processDebug } })
       else if (path === '/api/employees' || employeeItem) {
         requirePermission(user, 'employee', req.method === 'GET' && !employeeItem?.[2] ? 'view' : 'manage')
         if (employeeItem) {

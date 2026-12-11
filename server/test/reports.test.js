@@ -13,7 +13,7 @@ const customerId = '00000000-0000-4000-8000-000000000002'
 const deletingAccount = { id: '00000000-0000-4000-8000-000000000003', username: 'staff', name: 'Staff Member' }
 const input = { machineId: '1', customerId, rentalDate: '2026-11-19', endDate: '', price: '200.50', rentalTime: '09:00' }
 
-function fixture(t, authenticated = true) {
+function fixture(t, authenticated = true, processDebug = true) {
   let actor = deletingAccount
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
@@ -60,7 +60,7 @@ function fixture(t, authenticated = true) {
     async rollback() { db.exec('ROLLBACK') },
     release() {},
   }
-  const app = createApp({ execute, getConnection: async () => connection }, { authenticate: async () => {
+  const app = createApp({ execute, getConnection: async () => connection }, { processDebug, authenticate: async () => {
     if (!authenticated) throw Object.assign(new Error('Sign in required.'), { status: 401 })
     return { role: 'employee', permissions: DEFAULT_PERMISSIONS, ...actor }
   } })
@@ -74,6 +74,35 @@ function fixture(t, authenticated = true) {
     .run(processId, 'rental', JSON.stringify({ items: [{ process: { id: processId } }] }))
   return { db, request, saveRental, machines: createMachineRepository({ execute }), setActor(user) { actor = user } }
 }
+
+test('Process debug off blocks direct access for employees and Super Admin while agreements still update rentals', async (t) => {
+  const { request, setActor, machines } = fixture(t, true, false)
+  const id = '00000000-0000-4000-8000-000000000040'
+  const processId = '00000000-0000-4000-8000-000000000041'
+  for (const role of ['employee', 'super_admin']) {
+    setActor({ ...deletingAccount, role })
+    assert.equal((await request('/api/processes')).status, 403)
+    assert.equal((await request('/api/processes', 'POST', input)).status, 403)
+    assert.equal((await request(`/api/processes/${processId}`, 'PUT', input)).status, 403)
+    assert.equal((await request(`/api/processes/${processId}/return`, 'PATCH')).status, 403)
+    assert.equal((await request('/api/reports')).status, 403)
+    assert.equal((await request(`/api/reports/${processId}`, 'DELETE')).status, 403)
+  }
+  const snapshot = {
+    values: { no: 'RENTAL-040', hireFrom: '2026-11-19', hireTo: '2026-11-22' },
+    items: [{ id: processId, machineId: '1', rate: '10', per: 'day', qty: '1' }],
+    machines: [], header: {}, template: [],
+  }
+  const rental = await request(`/api/agreements/${id}`, 'PUT', { kind: 'rental', processCompanyId: customerId, snapshot })
+  assert.equal(rental.status, 200)
+  assert.equal((await machines.find(1)).availability, 'rented_out')
+  const returned = await request('/api/agreements/00000000-0000-4000-8000-000000000042', 'PUT', {
+    kind: 'return', verifyReturns: true, snapshot: { ...rental.body.data.snapshot, sourceRentalId: id,
+      values: { ...snapshot.values, no: 'RETURN-042' } },
+  })
+  assert.equal(returned.status, 200)
+  assert.equal((await machines.find(1)).availability, 'in_stock')
+})
 
 test('Checking and Scrap persist, block rental writes, and clearing them restores automatic availability', async (t) => {
   const { db, request, machines } = fixture(t)
@@ -190,6 +219,18 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal((await request(`/api/agreements/${id}`)).status, 403)
   assert.equal((await request(`/api/agreement-reports/${id}`, 'DELETE')).status, 403)
   assert.equal((await request(`/api/processes/${process.id}/agreements`)).body.data.some((row) => row.kind === 'return'), false)
+  const settledDetails = getProcessDetails()
+  const originalRental = (await request(`/api/agreements/${process.id}`)).body.data
+  const savedRental = await request(`/api/agreements/${process.id}`, 'PUT', { kind: 'rental', snapshot: {
+    ...originalRental.snapshot,
+    values: { ...originalRental.snapshot.values, hireFrom: '2026-11-19', hireTo: '2026-11-29', notes: 'Updated rental note' },
+    items: originalRental.snapshot.items.map((item) => ({ ...item, rate: '99', per: 'week' })),
+  } })
+  assert.equal(savedRental.status, 200)
+  assert.equal(savedRental.body.data.snapshot.values.notes, 'Updated rental note')
+  assert.equal(savedRental.body.data.snapshot.items[0].rate, '99')
+  assert.deepEqual(getProcessDetails(), settledDetails)
+  assert.equal(getReturnDate(), '2026-11-21 16:00:00')
 })
 
 test('the Return Agreement rental picker supports partial returns and rejects equipment from other rentals', async (t) => {
@@ -260,9 +301,15 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.equal((await save(reissuedId, [reopened.equipment[0].item])).status, 200)
   assert.equal((await options()).some(({ id }) => id === rentalId), false)
   assert.equal((await machines.find(1)).availability, 'in_stock')
-  assert.equal((await request('/api/processes', 'POST', input)).status, 201)
+  const reportRow = async () => (await request('/api/agreement-reports')).body.data.find(({ id }) => id === reissuedId)
+  assert.equal((await reportRow()).deleteBlocked, undefined)
+  const rentedAgain = await request('/api/processes', 'POST', input)
+  assert.equal(rentedAgain.status, 201)
+  assert.equal((await reportRow()).deleteBlocked, true)
   assert.equal((await request(`/api/agreement-reports/${reissuedId}`, 'DELETE')).status, 409)
   assert.ok((await request(`/api/agreements/${reissuedId}`)).body.data)
+  assert.equal((await request(`/api/reports/${rentedAgain.body.data.id}`, 'DELETE')).status, 200)
+  assert.equal((await reportRow()).deleteBlocked, undefined)
 })
 
 test('deleting a Rental Agreement from the report deletes its linked Processes and keeps both audit records', async (t) => {

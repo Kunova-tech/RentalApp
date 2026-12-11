@@ -28,11 +28,11 @@ import { createRoleService } from './services/roleService.js'
 import { createRoleRoutes } from './routes/roleRoutes.js'
 import { authorizeBusinessRequest } from './middleware/permissions.js'
 
-export function createApp(db, { authenticate } = {}) {
+export function createApp(db, { authenticate, processDebug = process.env.PROCESS_DEBUG === 'true' } = {}) {
   const accounts = createAccountService(db)
-  const accountRoutes = createAccountRoutes(accounts)
+  const accountRoutes = createAccountRoutes(accounts, processDebug)
   const requireUser = authenticate || ((req) => accounts.authenticate(req))
-  const roleRoutes = createRoleRoutes(createRoleService(db))
+  const roleRoutes = createRoleRoutes(createRoleService(db, processDebug))
   const health = createHealthController(createHealthRepository(db))
   const customerService = createCustomerService(createCustomerRepository(db))
   const machineService = createMachineService(createMachineRepository(db))
@@ -50,7 +50,7 @@ export function createApp(db, { authenticate } = {}) {
       const path = new URL(req.url, 'http://localhost').pathname
       if (req.method === 'GET' && path === '/api/health') return await health(req, res)
       if (await accountRoutes(req, res, path)) return
-      req.user = await requireUser(req)
+      req.user = { ...await requireUser(req), processDebug }
       if (await roleRoutes(req, res, path)) return
       authorizeBusinessRequest(req, path)
       if (await agreementReportRoutes(req, res, path)) return

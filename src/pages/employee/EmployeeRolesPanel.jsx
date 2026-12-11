@@ -5,7 +5,8 @@ import FormField from '../../components/FormField'
 import { CheckIcon, LockIcon, PlusIcon } from '../../components/icons'
 import SidePanel from '../../components/SidePanel'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, VIEW_ONLY_MODULES, isAgreementActionPaused, permissionActions } from '../../utils/permissions'
+import { useAuth } from '../../contexts/AuthContext'
+import { CRUD_ACTIONS, CRUD_MODULES, DEFAULT_PERMISSIONS, DEFAULT_ROLE_ID, PERMISSION_MODULES, PROCESS_DEBUG_MODULES, VIEW_ONLY_MODULES, isAgreementActionPaused, permissionActions } from '../../utils/permissions'
 
 const SUPER_ADMIN = { id: 'super_admin', permissions: { ...DEFAULT_PERMISSIONS, employee: 'view' } }
 const NEW_ROLE = { id: '', name: '', permissions: {} }
@@ -23,6 +24,8 @@ function storedPermission(module, actions) {
 
 export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }) {
   const { t } = useLanguage()
+  const { user } = useAuth()
+  const modules = Object.keys(PERMISSION_MODULES).filter((module) => user?.processDebug !== false || !PROCESS_DEBUG_MODULES.includes(module))
   const [draft, setDraft] = useState(() => roles.find((role) => role.id === DEFAULT_ROLE_ID) ?? NEW_ROLE)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -31,7 +34,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
   const saving = useRef(false)
   const superAdmin = draft.id === SUPER_ADMIN.id
   const original = superAdmin ? SUPER_ADMIN : roles.find((role) => role.id === draft.id) ?? NEW_ROLE
-  const dirty = draft.name?.trim() !== original.name || Object.keys(PERMISSION_MODULES)
+  const dirty = draft.name?.trim() !== original.name || modules
     .some((module) => CRUD_ACTIONS.some((action) =>
       permissionActions(draft.permissions, module).includes(action) !== permissionActions(original.permissions, module).includes(action)))
   const changeDraft = (next) => {
@@ -53,7 +56,7 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
     setError('')
     setConflict(false)
     try {
-      const permissions = Object.fromEntries(Object.keys(PERMISSION_MODULES).map((module) => [
+      const permissions = Object.fromEntries(modules.map((module) => [
         module, storedPermission(module, permissionActions(draft.permissions, module)),
       ]))
       const values = { name: draft.name, permissions }
@@ -98,7 +101,6 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
       },
     }))
   }
-  const modules = Object.keys(PERMISSION_MODULES)
   const allSelected = modules.every((module) => {
     const selected = permissionActions(draft.permissions, module)
     return editableActions[module].every((action) => selected.includes(action))
@@ -165,7 +167,8 @@ export default function EmployeeRolesPanel({ roles, onClose, onSaved, onReload }
             </tr>
           </thead>
           <tbody>
-            {Object.entries(PERMISSION_MODULES).map(([module, label]) => {
+            {modules.map((module) => {
+              const label = PERMISSION_MODULES[module]
               const permissions = permissionActions(draft.permissions, module)
               const labelId = `role-module-${module}`
               const hasCrud = CRUD_MODULES.includes(module)

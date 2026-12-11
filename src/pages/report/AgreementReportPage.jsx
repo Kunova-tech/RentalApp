@@ -109,12 +109,13 @@ export default function AgreementReportPage() {
         label: t('agreementReport.view'), icon: EyeIcon,
         onClick: () => openAgreement(),
       })
-      if (canAccess(user, module, 'edit')) actions.push({
-        label: t('agreementReport.edit'), icon: PencilIcon,
-        onClick: () => openAgreement(true),
-      })
+      // if (canAccess(user, module, 'edit')) actions.push({
+      //   label: t('agreementReport.edit'), icon: PencilIcon,
+      //   onClick: () => openAgreement(true),
+      // })
       if (canDeleteRow(row)) actions.push({
         label: t('row.delete'), icon: TrashIcon, danger: true,
+        disabled: row.deleteBlocked, disabledReason: t('agreementReport.deleteBlockedByRental'),
         onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } },
       })
       return actions.length ? <RowActions label={row.number} actions={actions} /> : null

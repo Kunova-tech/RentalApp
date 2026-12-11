@@ -293,7 +293,7 @@ function fixture({ missingMachine = false, missingProcess = false, missingCustom
       return [missingProcess || !row ? [] : [row]]
     },
   }
-  const app = createApp(db, { authenticate: async () => ({ role: 'employee', permissions: DEFAULT_PERMISSIONS }) })
+  const app = createApp(db, { processDebug: true, authenticate: async () => ({ role: 'employee', permissions: DEFAULT_PERMISSIONS }) })
   const request = (path = '', method = 'GET', body) => new Promise((resolve) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
     Object.assign(req, { url: `/api/processes${path}`, method, headers: body === undefined ? {} : { 'content-type': 'application/json' } })

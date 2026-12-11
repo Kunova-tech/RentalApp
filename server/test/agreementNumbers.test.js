@@ -644,7 +644,7 @@ test('agreement reports allow authorized deletion and keep the audit record', as
 test('process agreement endpoint validates IDs and requires authentication', async (t) => {
   const { db } = fixture(t)
   let loggedIn = true
-  const app = createApp(db, { authenticate: async () => {
+  const app = createApp(db, { processDebug: true, authenticate: async () => {
     if (!loggedIn) throw Object.assign(new Error('Please sign in.'), { status: 401 })
     return { id: 'employee-1', permissions: DEFAULT_PERMISSIONS }
   } })

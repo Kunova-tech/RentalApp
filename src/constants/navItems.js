@@ -7,9 +7,9 @@ export const NAV_ITEMS = [
   { path: '/machine', labelKey: 'nav.machine', Icon: BatteryIcon, module: 'machine' },
   { path: '/process', labelKey: 'nav.process', Icon: RefreshIcon, module: 'process' },
   { path: '/agreement', labelKey: 'nav.agreement', Icon: FileCheckIcon, module: 'agreement' },
-  { path: '/employee', labelKey: 'nav.employee', Icon: UsersIcon, module: 'employee' },
   { path: '/report/process', labelKey: 'nav.processReport', Icon: CopyIcon, module: 'processReport' },
   { path: '/report/agreement', labelKey: 'nav.agreementReport', Icon: ChartIcon, module: 'agreementReport' },
+  { path: '/employee', labelKey: 'nav.employee', Icon: UsersIcon, module: 'employee' },
 ]
 
 // Every page you can open from the menu (groups replaced by their pages, which share the group's icon)

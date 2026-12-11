@@ -89,13 +89,18 @@ export async function syncRentalProcesses(connection, snapshot, prepared, savedS
     .sort((a, b) => a.item.process.id.localeCompare(b.item.process.id))
   for (const { item, index } of linked) {
     const id = item.process.id
-    if (syncDates) {
+    const link = JSON.stringify([{ process: { id } }])
+    const [[current]] = await connection.execute(`SELECT EXISTS (
+      SELECT 1 FROM return_agreements WHERE JSON_CONTAINS(snapshot, ?, '$.items')
+    ) AS has_return_agreement FROM processes WHERE id = ? FOR UPDATE`, [link, id])
+    if (!current) continue
+    if (syncDates && !current.has_return_agreement) {
       await connection.execute(
         'UPDATE processes SET rental_date = ?, end_date = CASE WHEN returned_at IS NULL THEN ? ELSE end_date END, customer_id = COALESCE(?, customer_id) WHERE id = ?',
         [rentalDate, endDate, customerId ?? null, id],
       )
     }
-    if (pricing[index]) await updateRentalProcessPricing(connection, id, pricing[index])
+    if (pricing[index] && !current.has_return_agreement) await updateRentalProcessPricing(connection, id, pricing[index])
     const [rows] = await connection.execute(`${PROCESS_SELECT} WHERE p.id = ? FOR UPDATE`, [id])
     if (!rows[0]) continue
     const process = processJson(rows[0])
