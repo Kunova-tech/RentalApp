@@ -11,10 +11,6 @@ export default function AuroraBackground({ fixed = false, children }) {
       <span className="aurora__blob aurora__blob--4" />
       <span className="aurora__grid" />
       <span className="aurora__grain" />
-      <span className="aurora__spark" style={{ left: '12%', top: '22%' }} />
-      <span className="aurora__spark aurora__spark--faint" style={{ left: '46%', top: '12%' }} />
-      <span className="aurora__spark" style={{ left: '40%', top: '84%' }} />
-      <span className="aurora__spark aurora__spark--faint" style={{ right: '6%', top: '80%' }} />
       {children}
     </div>
   )
