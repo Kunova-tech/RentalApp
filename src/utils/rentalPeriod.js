@@ -66,7 +66,8 @@ export function rentalPeriodCalendar({ rentalDate, endDate, onChange, t }) {
   return {
     start: {
       min: minDate, max: maxDate,
-      period: { endDate, onChange, shortcuts: {
+      period: { endDate, onChange: ({ rentalDate, endDate: selectedEnd }) =>
+        onChange({ rentalDate, endDate: selectedEnd === rentalDate ? '' : selectedEnd }), shortcuts: {
         label: t('rentalPeriod.duration'),
         options: [{ value: '', label: t('rentalPeriod.manual') },
           ...Array.from({ length: 12 }, (_, index) => ({ value: index + 1,

@@ -941,6 +941,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
           </div>
           <div className="agr-return-source__content" id={`${scope}-return-source-content`} hidden={!returnSourceOpen}>
             <Dropdown id={`${scope}-return-source`} value={returnRental?.id ?? ''}
+              search={{ placeholder: t('agreement.searchRentalSource'), empty: t('agreement.noRentalSearchResults') }}
               disabled={equipmentLocked || !ready || saving || selectingReturn || customizing}
               placeholder={t(options && !options.sourceRentals?.length ? 'agreement.noOpenRentalAgreements' : 'agreement.selectRentalAgreement')}
               options={options?.sourceRentals?.length ? options.sourceRentals.map(({ id, number, customer, count, startsOn }) => ({ value: id,
