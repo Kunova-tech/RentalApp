@@ -12,6 +12,7 @@ export const NAV_ITEMS = [
   { path: '/employee', labelKey: 'nav.employee', Icon: UsersIcon, module: 'employee' },
 ]
 
+
 // Every page you can open from the menu (groups replaced by their pages, which share the group's icon)
 export const NAV_PAGES = NAV_ITEMS.flatMap((item) =>
   item.children ? item.children.map((child) => ({ ...child, Icon: item.Icon })) : [item])
