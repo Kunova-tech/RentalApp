@@ -85,7 +85,10 @@ export function createProcessService(repository) {
     prepareReturnAgreement(snapshot, editEquipment = false) {
       return async (connection, savedSnapshot, agreementId) => {
         if (agreementId && !snapshot.items.some((item) => item.process?.id) &&
-          !savedSnapshot?.items.some((item) => item.process?.id)) return snapshot
+          !savedSnapshot?.items.some((item) => item.process?.id)) {
+          const { sourceRentalNumbers: _sourceRentalNumbers, ...document } = snapshot
+          return document
+        }
         const ids = snapshot.items.map((item) => processId(item.process?.id))
         if (new Set(ids).size !== ids.length) {
           throw Object.assign(new Error('Each returned Process can only be added once.'), { status: 400 })
@@ -111,7 +114,7 @@ export function createProcessService(repository) {
         }
         const sourceRentalId = savedSnapshot ? savedSnapshot.sourceRentalId : snapshot.sourceRentalId?.toLowerCase()
         const pricing = rentalProcessPricing(snapshot, 'return')
-        const { processes, previousReturnStates } = await repository.confirmAgreementReturns(connection, {
+        const { processes, previousReturnStates, sourceRentalNumbers } = await repository.confirmAgreementReturns(connection, {
           entries: ids.map((id, index) => ({ id, pricing: pricing[index], retained: savedIds.has(id) })),
           hireFrom, hireTo, customerId, agreementId: savedSnapshot ? agreementId : undefined, sourceRentalId,
         })
@@ -119,7 +122,8 @@ export function createProcessService(repository) {
         const terms = formatRentalDays(snapshot.values.hireFrom, snapshot.values.hireTo)
         const values = terms ? { ...snapshot.values, terms } : snapshot.values
         const { rental, total } = agreementCharges(items, values, snapshot.version >= 2, 'return')
-        return { ...snapshot, sourceRentalId, customerId, items, values, totals: { rental, total },
+        return { ...snapshot, sourceRentalId, sourceRentalNumbers: savedSnapshot?.sourceRentalNumbers ?? sourceRentalNumbers,
+          customerId, items, values, totals: { rental, total },
           previousReturnStates: editEquipment ? Object.fromEntries(ids.map((id) => [id,
             savedIds.has(id) ? savedSnapshot.previousReturnStates?.[id] : previousReturnStates[id],
           ])) : savedSnapshot ? savedSnapshot.previousReturnStates : previousReturnStates }

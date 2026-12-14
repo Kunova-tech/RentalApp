@@ -158,6 +158,7 @@ export function createProcessRepository(db) {
       })
       const returnedAt = new Date(`${hireTo}T00:00:00+08:00`).toISOString().slice(0, 19).replace('T', ' ')
       const processes = new Map()
+      const sourceRentalNumbers = new Set()
       const previousReturnStates = {}
       const today = malaysiaDate()
       let originalCompanyId
@@ -165,11 +166,13 @@ export function createProcessRepository(db) {
         const item = JSON.stringify([{ process: { id } }])
         const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id, p.price, p.rate, p.rate_unit,
           DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date, DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
-          EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?) AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
+          (SELECT COALESCE(a.number, '') FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?)
+            AND JSON_CONTAINS(a.snapshot, ?, '$.items') LIMIT 1) AS rental_number,
           EXISTS (SELECT 1 FROM return_agreements a WHERE a.id <> ? AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
           FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
         const row = rows[0]
-        if (!row?.has_rental || row.has_return) throw invalid()
+        if (row?.rental_number == null || row.has_return) throw invalid()
+        if (row.rental_number) sourceRentalNumbers.add(row.rental_number)
         if (!row.returned_at && row.rental_date > today) {
           throw Object.assign(new Error('The rental has not started yet.'), {
             status: 409, fields: { returnedEquipment: true, returnStartsOn: row.rental_date },
@@ -194,7 +197,7 @@ export function createProcessRepository(db) {
         const [updated] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
         processes.set(id, processJson(updated[0]))
       }
-      return { processes, previousReturnStates }
+      return { processes, previousReturnStates, sourceRentalNumbers: [...sourceRentalNumbers] }
     },
     async nextNumber() {
       return formatProcessNumber(await nextProcessSequence(db))

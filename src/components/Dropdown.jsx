@@ -107,7 +107,10 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
       }}>
       {FilterIcon && <span className="filter-dropdown__icon" aria-hidden="true"><FilterIcon width={16} height={16} /></span>}
       <span className="dropdown__value">
-        {selected >= 0 ? choices[selected].triggerLabel ?? choices[selected].label : placeholder || '—'}
+        {choices[selected]?.description ? <>
+          <span className="dropdown__value-label">{choices[selected].triggerLabel ?? choices[selected].label}</span>
+          <small className="dropdown__description">{choices[selected].description}</small>
+        </> : selected >= 0 ? choices[selected].triggerLabel ?? choices[selected].label : placeholder || '—'}
       </span>
       <ChevronDownIcon width={chevronSize} height={chevronSize} />
     </button>
@@ -117,7 +120,8 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
         role="option" aria-selected={index === selected} aria-disabled={option.disabled || undefined}
         className={`dropdown__option${index === active ? ' dropdown__option--active' : ''}`}
         onPointerMove={() => { if (!option.disabled) setActive(index) }} onClick={() => choose(index)}>
-        <span>{option.label}</span>{index === selected && <CheckIcon width={17} height={17} />}
+        <span>{option.label}{option.description && <small className="dropdown__description">{option.description}</small>}</span>
+        {index === selected && <CheckIcon width={17} height={17} />}
       </div>)}
     </div></div>, document.body)}
   </div>

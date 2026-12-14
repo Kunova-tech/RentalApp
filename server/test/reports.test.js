@@ -180,6 +180,11 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   const getReturnDate = () => db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(process.id).returned_at
   const getProcessDetails = () => ({ ...db.prepare('SELECT rental_date, end_date, customer_id, price, rate, rate_unit FROM processes WHERE id = ?').get(process.id) })
   const previousDetails = getProcessDetails()
+  const futureReturn = await save(id, { ...document, values: { ...document.values, hireTo: '2099-01-01' } })
+  assert.equal(futureReturn.status, 400)
+  assert.equal(futureReturn.body.fields.hireTo, 'agreement.returnHireToFuture')
+  assert.equal(getReturnDate(), null)
+  assert.equal((await machines.find(1)).availability, 'rented_out')
   assert.equal((await save(id, { ...document, values: { ...document.values, hireTo: '' } })).status, 400)
   db.exec("CREATE TRIGGER fail_return_agreement BEFORE INSERT ON return_agreements BEGIN SELECT RAISE(ABORT, 'save failed'); END")
   assert.equal((await save(id, document)).status, 500)
@@ -300,6 +305,7 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.equal((await save(firstReturnId, [{ ...firstItem, process: { id: unrelated.id } }])).status, 409)
   const firstReturn = await save(firstReturnId, [firstItem])
   assert.equal(firstReturn.status, 200)
+  assert.deepEqual(firstReturn.body.data.snapshot.sourceRentalNumbers, ['R-001'])
   const token = firstReturn.body.data.equipmentEditToken
   const secondItem = source.equipment[1].item
   assert.equal((await save(firstReturnId, [firstItem, secondItem], token)).status, 200)
@@ -323,6 +329,7 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   const returnedAt = db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at
   assert.ok(returnedAt)
   const firstReturnReport = async () => (await request('/api/agreement-reports')).body.data.find(({ id }) => id === firstReturnId)
+  assert.deepEqual((await firstReturnReport()).sourceRentalNumbers, ['R-001'])
   for (const availability of ['checking', 'scrap']) {
     await machines.changeAvailability(1, availability)
     assert.equal((await firstReturnReport()).deleteBlocked, true)
@@ -334,6 +341,7 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   }
   await machines.changeAvailability(1, null)
   assert.equal((await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')).status, 200)
+  assert.deepEqual((await firstReturnReport()).sourceRentalNumbers, ['R-001'])
   assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, null)
   assert.equal((await machines.find(1)).availability, 'rented_out')
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)

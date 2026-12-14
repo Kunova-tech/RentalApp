@@ -20,7 +20,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZES, useTableState } from '../../hooks/useTab
 import { agreementReportApi } from '../../api/agreementReportApi'
 import '../../styles/ReportPage.css'
 
-const SEARCH_FIELDS = ['number', 'processIdsLabel', 'customer', 'unitsLabel', 'employeeLabel', 'deletedByLabel']
+const SEARCH_FIELDS = ['number', 'sourceRentalNumbers', 'processIdsLabel', 'customer', 'unitsLabel', 'employeeLabel', 'deletedByLabel']
 const REPORT_FILTERS = { kind: 'type', customer: 'company', units: 'machine', employeeLabel: 'createdBy', recordState: 'status' }
 const SORT_FIELDS = ['number', 'kind', 'unitsLabel', 'customer', 'hireFrom', 'hireTo', 'total',
   'employeeLabel', 'createdAt', 'deletedByLabel', 'deletedAt']
@@ -78,7 +78,9 @@ export default function AgreementReportPage() {
     setDeleteError('')
     try {
       const updated = await agreementReportApi.remove(deleting.id)
-      setAgreements((rows) => rows.map((row) => row.id === updated.id ? updated : row))
+      setAgreements((rows) => rows.map((row) => row.id === updated.id
+        ? { ...updated, sourceRentalNumbers: updated.sourceRentalNumbers?.length ? updated.sourceRentalNumbers : row.sourceRentalNumbers }
+        : row))
       setDeleting(null)
       setToast(t('agreementReport.deleted'))
     } catch (error) {
@@ -197,6 +199,7 @@ export default function AgreementReportPage() {
       }}>
       <DetailSection icon={FileCheckIcon} title={t('row.view')}>
         <DetailRow label={t('agreementReport.number')} value={viewing.number} />
+        {viewing.kind === 'return' && <DetailRow label={t('agreementReport.sourceRentalNumber')} value={(viewing.sourceRentalNumbers ?? []).join(', ')} />}
         <DetailRow label={t('customer.col.company')} value={viewing.customer} />
         <DetailRow label={t('machine.col.unitNo')} value={(viewing.units ?? []).join(', ')} />
         <DetailRow label={t('agreementReport.hireFrom')} value={dayText(viewing.hireFrom)} />

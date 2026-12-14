@@ -206,7 +206,13 @@ export function createAgreementRoutes(repository, processService, customerServic
         const module = agreementModule(body.kind)
         if (!canAccess(req.user, module, 'edit')) requirePermission(req.user, module, 'create')
         const isReturn = body.kind === 'return'
-        if (rentalAgreementDateError(snapshot.values, isReturn)) {
+        const dateError = rentalAgreementDateError(snapshot.values, isReturn, isReturn ? malaysiaDate() : undefined)
+        if (dateError === 'agreement.returnHireToFuture') {
+          throw Object.assign(new Error('Hire To cannot be later than today on a Return Agreement.'), {
+            status: 400, fields: { hireTo: dateError },
+          })
+        }
+        if (dateError) {
           const message = isReturn ? 'Enter valid Hire From and Hire To dates. Hire To must be on or after Hire From.'
             : 'Enter a valid hire start date and, if provided, a valid end date.'
           throw Object.assign(new Error(message), { status: 400 })

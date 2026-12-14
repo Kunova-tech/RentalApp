@@ -8,6 +8,19 @@ const timestamp = (value) => value instanceof Date ? value.toISOString() : value
 const processIdsIn = (snapshot) => [...new Set((snapshot?.items ?? []).map((item) => item.process?.id)
   .filter(isProcessId).map((id) => id.toLowerCase()))]
 
+export async function withSourceRentalNumbers(db, snapshot) {
+  if (!snapshot || snapshot.sourceRentalNumbers?.length) return snapshot
+  const ids = processIdsIn(snapshot)
+  if (!snapshot.sourceRentalId && !ids.length) return snapshot
+  const conditions = snapshot.sourceRentalId ? 'id = ?'
+    : ids.map(() => "JSON_CONTAINS(snapshot, ?, '$.items')").join(' OR ')
+  const params = snapshot.sourceRentalId ? [snapshot.sourceRentalId]
+    : ids.map((id) => JSON.stringify([{ process: { id } }]))
+  const [rows] = await db.execute(`SELECT number FROM agreement_reports WHERE kind = 'rental' AND (${conditions})`, params)
+  const sourceRentalNumbers = [...new Set(rows.map(({ number }) => number).filter(Boolean))]
+  return sourceRentalNumbers.length ? { ...snapshot, sourceRentalNumbers } : snapshot
+}
+
 export async function restoreRentalStatus(connection, id, agreementId, previousState, sourceRentalId = null) {
   if (previousState?.wasReturned) return
   const [rows] = await connection.execute('SELECT machine_id FROM processes WHERE id = ?', [id])
@@ -54,12 +67,15 @@ export async function restoreRentalStatus(connection, id, agreementId, previousS
   }
 }
 
-export function agreementReportJson(row) {
+export function agreementReportJson(row, fallbackRentalNumbers) {
   const snapshot = jsonValue(row.snapshot) || {}
   const values = snapshot.values || {}
   const total = snapshot.totals?.total
   return {
     id: row.id, kind: row.kind, number: row.number,
+    ...(row.kind === 'return' ? {
+      sourceRentalNumbers: snapshot.sourceRentalNumbers?.length ? snapshot.sourceRentalNumbers : fallbackRentalNumbers ?? [],
+    } : {}),
     processIds: jsonValue(row.process_ids) ?? [...new Set((snapshot.items || []).map((item) => item.process?.processNumber).filter(Boolean))],
     customer: values.customer || '',
     units: [...new Set((snapshot.items || []).map((item) => item.unit).filter(Boolean))],
@@ -77,10 +93,19 @@ export function createAgreementReportRepository(db) {
       if (!row) return null
       const snapshot = { ...jsonValue(row.snapshot) }
       delete snapshot.equipmentEditHash
-      return { id: row.id, kind: row.kind, number: row.number, snapshot, deletedAt: timestamp(row.deleted_at) }
+      return { id: row.id, kind: row.kind, number: row.number,
+        snapshot: row.kind === 'return' ? await withSourceRentalNumbers(db, snapshot) : snapshot,
+        deletedAt: timestamp(row.deleted_at) }
     },
     async list() {
       const [rows] = await db.execute('SELECT * FROM agreement_reports ORDER BY created_at DESC, id DESC')
+      const rentalNumbersById = new Map()
+      const rentalNumbersByProcess = new Map()
+      for (const row of rows) {
+        if (row.kind !== 'rental') continue
+        rentalNumbersById.set(row.id, row.number)
+        for (const id of processIdsIn(jsonValue(row.snapshot))) rentalNumbersByProcess.set(id, row.number)
+      }
       const returns = new Map(rows.filter((row) => row.kind === 'return' && !row.deleted_at).map((row) => {
         const snapshot = jsonValue(row.snapshot)
         return [row.id, processIdsIn(snapshot).filter((id) => !snapshot.previousReturnStates?.[id]?.wasReturned)]
@@ -115,7 +140,11 @@ export function createAgreementReportRepository(db) {
           !owners.get(id)?.some((owner) => owner !== row.id))
         const hasUnavailableMachine = returns.get(row.id)?.some((id) => unavailableIds.has(id) &&
           !owners.get(id)?.some((owner) => owner !== row.id))
-        return { ...agreementReportJson(row), ...(hasReturnAgreement || hasActiveRental ? { deleteBlocked: true } : {}),
+        const snapshot = row.kind === 'return' ? jsonValue(row.snapshot) : null
+        const sourceNumber = rentalNumbersById.get(snapshot?.sourceRentalId)
+        const fallback = sourceNumber ? [sourceNumber]
+          : [...new Set(processIdsIn(snapshot).map((id) => rentalNumbersByProcess.get(id)).filter(Boolean))]
+        return { ...agreementReportJson(row, fallback), ...(hasReturnAgreement || hasActiveRental ? { deleteBlocked: true } : {}),
           ...(hasUnavailableMachine ? { machineUnavailable: true } : {}) }
       })
     },

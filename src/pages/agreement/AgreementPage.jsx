@@ -209,6 +209,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const [optionsRetry, setOptionsRetry] = useState(0)
   const [selectingReturn, setSelectingReturn] = useState(false)
   const [returnRental, setReturnRental] = useState(null)
+  const [savedRentalNumbers, setSavedRentalNumbers] = useState(() => savedAgreement?.snapshot.sourceRentalNumbers ?? [])
+  const sourceRentalNumbers = savedRentalNumbers.length ? savedRentalNumbers : [returnRental?.summary?.number].filter(Boolean)
   const [confirmedReturnIds, setConfirmedReturnIds] = useState([])
   const [returnSourceOpen, setReturnSourceOpen] = useState(true)
   const directRental = kind === 'rental' && !draft && !savedAgreement
@@ -623,7 +625,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
       return
     }
     const documentValues = { ...values, no: values.no.trim() }
-    const dateError = rentalAgreementDateError(documentValues, kind === 'return')
+    const dateError = rentalAgreementDateError(documentValues, kind === 'return', kind === 'return' ? malaysiaDate() : undefined)
     if (dateError) {
       setSaveError(t(dateError))
       return
@@ -670,6 +672,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
         setEquipmentEditToken(saved.equipmentEditToken)
       }
       setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
+      if (saved.snapshot?.sourceRentalNumbers?.length) setSavedRentalNumbers(saved.snapshot.sourceRentalNumbers)
       setItems(saved.snapshot?.items ?? described)
       if (kind === 'return') setConfirmedReturnIds((saved.snapshot?.items ?? described).map((item) => item.id))
       if (saved.snapshot) {
@@ -689,6 +692,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
       setToast(t(canBuildProcesses ? 'agreement.rentalAndProcessesSaved' : 'agreement.saved', { no: saved.number }))
     } catch (error) {
       setSaveError(error.fields?.agreementNumber ? t(error.fields.agreementNumber)
+        : error.fields?.hireTo ? t(error.fields.hireTo)
         : error.fields?.equipmentLocked ? t('agreement.equipmentEditingClosed')
         : error.fields?.equipmentRemoval ? t('agreement.equipmentRemovalBlocked')
         : error.fields?.rentalEquipment ? t('agreement.rentalEquipmentError')
@@ -829,7 +833,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   })
   const hireDates = kind === 'return' ? {
     hireFrom: { required: true, onChange: (event) => setValues((current) => withHireDates(current, event.target.value, current.hireTo)) },
-    hireTo: { required: true,
+    hireTo: { required: true, max: malaysiaDate(),
       onChange: (event) => setValues((current) => withHireDates(current, current.hireFrom, event.target.value)) },
   } : {
     hireFrom: { ...start, required: true, anchorSelector: '.fixed-date-input' },
@@ -847,12 +851,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const processControls = canPickEquipment && !customizing ? {
     company: (id) => <div className="agr-hirer-company">
       <Dropdown id={id} compact value={companyId} aria-label={t('process.selectCustomer')}
-        disabled={!options || saving || selectingReturn || (directReturn && !options.companies.length)}
+        disabled={!options || saving || selectingReturn || (directReturn && (!returnRental || !options.companies.length))}
         placeholder={t(directReturn && options && !options.companies.length ? 'agreement.noReturnedMachines' : 'process.selectCustomer')} onChange={selectCompany}
         options={options?.companies.map((row) => ({ value: row.id, label: displayNameOf(row) })) ?? []} />
       <button type="button" className="agr-tool agr-hirer-company__edit"
         aria-label={t('customerView.edit')} data-tooltip={t('customerView.edit')}
-        disabled={!canEditCompany || saving || selectingReturn}
+        disabled={!canEditCompany || saving || selectingReturn || (directReturn && !returnRental)}
         onClick={() => setEditingCompany(selectedCompany)}>
         <PencilIcon width={14} height={14} />
       </button>
@@ -956,7 +960,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
               disabled={equipmentLocked || !ready || saving || selectingReturn || customizing}
               placeholder={t(options && !options.sourceRentals?.length ? 'agreement.noOpenRentalAgreements' : 'agreement.selectRentalAgreement')}
               options={options?.sourceRentals?.length ? options.sourceRentals.map(({ id, number, customer, count, startsOn }) => ({ value: id,
-                label: [number, customer, !count && startsOn && t('agreement.rentalStartsOn', { date: formatDate(startsOn) })].filter(Boolean).join(' · '),
+                label: [number, customer].filter(Boolean).join(' · '),
+                description: !count && startsOn ? t('agreement.rentalStartsOn', { date: formatDate(startsOn) }) : undefined,
               })) : [{ value: '', label: t('agreement.noOpenRentalAgreements'), disabled: true }]}
               onChange={selectReturnRental} />
             {returnRental?.summary && <RentalSourceSummary summary={{ ...returnRental.summary,
@@ -997,6 +1002,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
             hireDates={hireDates}
             machines={machines}
             kind={kind}
+            sourceRentalNumbers={sourceRentalNumbers}
             paperRef={paperRef}
             printPlan={customizing ? null : printing ? pagePlans?.print : pagePlans?.screen}
             printLayout={printing}
@@ -1029,10 +1035,12 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
           </div>
           {active && ready && !customizing && <div className="agr-measure" aria-hidden="true" inert>
             <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
+              sourceRentalNumbers={sourceRentalNumbers}
               machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout
               header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
               customizing={false} on={{}} />
             <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
+              sourceRentalNumbers={sourceRentalNumbers}
               equipmentLocked processControls={processControls}
               hireDates={hireDates}
               machines={machines} kind={kind} paperRef={editMeasureRef}

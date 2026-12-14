@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { agreementDefaults } from '../models/agreementDefaults.js'
-import { restoreRentalStatus } from './agreementReportRepository.js'
+import { restoreRentalStatus, withSourceRentalNumbers } from './agreementReportRepository.js'
 import { agreementProcessIds, cancelRemovedRentalProcesses, checkRentalProcessLinks, syncRentalProcesses } from '../utils/agreementProcesses.js'
 
 const SAVED_AGREEMENTS = '(SELECT * FROM agreements UNION ALL SELECT * FROM return_agreements) AS saved_agreements'
@@ -75,8 +75,9 @@ export function createAgreementRepository(db) {
       const [rows] = await db.execute(`SELECT id, kind, number, snapshot, created_at, updated_at FROM ${SAVED_AGREEMENTS} WHERE id = ?`, [id])
       if (!rows[0]) return null
       const row = rows[0]
+      const snapshot = publicSnapshot(row.snapshot)
       return { id: row.id, kind: row.kind, number: row.number,
-        snapshot: publicSnapshot(row.snapshot),
+        snapshot: row.kind === 'return' ? await withSourceRentalNumbers(db, snapshot) : snapshot,
         createdAt: row.created_at, updatedAt: row.updated_at }
     },
     async closeEquipmentEdit(id, token, userId) {

@@ -595,6 +595,23 @@
   gap: 0;
 }
 
+.agr-doc__source {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.agr-doc__source .agr-field__label {
+  font-size: inherit;
+}
+
 .agr-group--doc .agr-field {
   display: flex;
   flex-direction: column;

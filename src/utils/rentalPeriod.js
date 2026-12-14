@@ -2,11 +2,12 @@ import { validRentalDate } from './processes.js'
 
 const DAY_MS = 86400000
 
-export function rentalAgreementDateError({ hireFrom, hireTo }, requireHireTo = false) {
+export function rentalAgreementDateError({ hireFrom, hireTo }, requireHireTo = false, latestHireTo) {
   if (!validRentalDate(hireFrom)) return 'process.error.rentalDate'
   if (hireTo == null || hireTo === '') return requireHireTo ? 'agreement.returnHireToRequired' : ''
   if (!validRentalDate(hireTo)) return 'process.error.endDate'
-  return hireTo < hireFrom ? 'process.error.dateOrder' : ''
+  if (hireTo < hireFrom) return 'process.error.dateOrder'
+  return latestHireTo && hireTo > latestHireTo ? 'agreement.returnHireToFuture' : ''
 }
 
 export function formatRentalDays(start, end) {

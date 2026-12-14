@@ -508,6 +508,7 @@ export default function AgreementPaper({
   equipmentLocked = false,
   machines = DEMO_MACHINES,
   kind = 'rental',
+  sourceRentalNumbers = [],
   paperRef,
   printPlan,
   header,
@@ -616,6 +617,12 @@ export default function AgreementPaper({
         )}
         {customizing && <p className="agr-edit-title">{sections('doc')[0]?.title}</p>}
         {sections('doc').map((s) => group(s, 'agr-group--doc'))}
+        {kind === 'return' && sourceRentalNumbers.length > 0 && (
+          <div className="agr-doc__source">
+            <span className="agr-field__label">{t('agreement.sourceRentalNumber')}</span>
+            <strong>{sourceRentalNumbers.join(', ')}</strong>
+          </div>
+        )}
       </div>
     </header>
   )
