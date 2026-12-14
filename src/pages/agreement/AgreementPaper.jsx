@@ -533,7 +533,8 @@ export default function AgreementPaper({
 }) {
   const { t } = useLanguage()
   const pre = `${scope}-${kind}`
-  const rowCount = items.length + Number(showEmptyEquipmentRow)
+  const showPickerRow = showEmptyEquipmentRow && !printLayout
+  const rowCount = items.length + Number(showPickerRow)
   const sections = (place) => template.filter((s) => s.place === place)
   const group = (section, className) => (
     <FieldGroup
@@ -654,7 +655,7 @@ export default function AgreementPaper({
       </thead>
       <tbody>
         {rows.map((i) => i === items.length ? (
-          <tr key="add-equipment">
+          <tr key="add-equipment" className="agr-equipment-picker-row">
             <td className="agr-items__no" />
             <td>
               <div className={`agr-unit${processControls?.removeEmptyEquipment ? ' agr-unit--removable' : ''}`}>
@@ -693,14 +694,14 @@ export default function AgreementPaper({
     </table>
   )
 
-  const addEquipment = !readOnly && !printLayout && onAddEquipment && (<>
+  const addEquipment = !readOnly && !printLayout && onAddEquipment && (<div className="agr-equipment-controls">
     <button type="button" className="agr-add agr-add-equipment"
       disabled={addEquipmentDisabled} onClick={onAddEquipment}>
       <PlusIcon width={14} height={14} aria-hidden="true" />
       {t('agreement.addEquipment')}
     </button>
     {addEquipmentHint && <p className="agr-add-equipment-hint" role="status">{addEquipmentHint}</p>}
-  </>)
+  </div>)
 
   // Faint ruled lines filling the printed page: room for more items
   const rules = <div className="agr-rules" aria-hidden="true" />
@@ -777,8 +778,32 @@ export default function AgreementPaper({
 
   // The item list can change one render before the measured page plan catches up.
   const paged = Array.isArray(printPlan) &&
-    printPlan.reduce((count, rows) => count + rows.length, 0) === rowCount
+    printPlan.reduce((count, rows) => count + rows.length, 0) === items.length
   const lastEquipmentPage = paged ? Math.max(0, printPlan.findLastIndex((rows) => rows.length > 0)) : 0
+  const equipmentSheetRef = useRef(null)
+  const showAddEquipment = Boolean(addEquipment)
+  useLayoutEffect(() => {
+    const sheet = equipmentSheetRef.current
+    if (!sheet || (!showPickerRow && !showAddEquipment)) return
+    const controls = sheet.querySelectorAll('.agr-equipment-picker-row, .agr-equipment-controls')
+    const measure = () => {
+      const zoom = sheet.getBoundingClientRect().width / parseFloat(getComputedStyle(sheet).width)
+      if (!zoom) return
+      const extraHeight = Array.from(controls).reduce((height, control) => {
+        const style = getComputedStyle(control)
+        return height + control.getBoundingClientRect().height / zoom +
+          (parseFloat(style.marginBlockStart) || 0) + (parseFloat(style.marginBlockEnd) || 0)
+      }, 0)
+      sheet.style.setProperty('--agr-editing-extra-height', `${extraHeight}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    controls.forEach((control) => observer.observe(control, { box: 'border-box' }))
+    return () => {
+      observer.disconnect()
+      sheet.style.removeProperty('--agr-editing-extra-height')
+    }
+  }, [paged, lastEquipmentPage, showPickerRow, showAddEquipment, addEquipmentHint])
 
   return (
     <IdPrefix.Provider value={pre}>
@@ -795,12 +820,14 @@ export default function AgreementPaper({
           printPlan.map((rows, p) => {
             const last = p === printPlan.length - 1
             return (
-              <div key={p} className="agr-sheet">
+              <div key={p} className="agr-sheet" ref={p === lastEquipmentPage ? equipmentSheetRef : undefined}>
                 <IdPrefix.Provider value={`${pre}-page-${p}`}>{headPart}</IdPrefix.Provider>
                 {p === 0 && cardsPart}
                 {(p === 0 || rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
-                    {(p === 0 || rows.length > 0) && itemTable(rows)}
+                    {(p === 0 || rows.length > 0) && itemTable(
+                      p === lastEquipmentPage && showPickerRow ? [...rows, items.length] : rows,
+                    )}
                     {p === lastEquipmentPage && addEquipment}
                     {last && rules}
                   </div>

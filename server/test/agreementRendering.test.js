@@ -37,6 +37,22 @@ test('measurement and paged agreements render without editing handlers or duplic
     const ids = [...paged.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1])
     assert.equal(new Set(ids).size, ids.length)
 
+    const equipmentControls = {
+      readOnly: false, printPlan: [[0], []], showEmptyEquipmentRow: true,
+      processControls: { equipment: 'Draft equipment picker' }, onAddEquipment() {},
+      addEquipmentDisabled: true,
+      addEquipmentHint: 'No more in-stock machines or eligible Processes for this rental.',
+    }
+    const editingPages = render(equipmentControls)
+    const printedPages = render({ ...equipmentControls, readOnly: true, printLayout: true })
+    for (const markup of [editingPages, printedPages]) {
+      assert.equal((markup.match(/class="agr-sheet"/g) || []).length, 2)
+    }
+    assert.match(editingPages, /Draft equipment picker/)
+    assert.match(editingPages, /agreement\.addEquipment/)
+    assert.match(editingPages, /class="agr-add-equipment-hint" role="status">No more in-stock machines or eligible Processes for this rental\./)
+    assert.doesNotMatch(printedPages, /Draft equipment picker|agreement\.addEquipment|No more in-stock machines/)
+
     const { start, end } = rentalPeriodCalendar({
       rentalDate: '2026-12-02', endDate: '2027-01-01', onChange() {}, t: (key) => key,
     })
@@ -110,7 +126,7 @@ test('measurement and paged agreements render without editing handlers or duplic
       onAddEquipment() {},
     })
     const [, equipmentSheet, footerSheet] = editable.split('class="agr-sheet"')
-    assert.match(equipmentSheet, /<\/table><button[^>]*agr-add-equipment/)
+    assert.match(equipmentSheet, /<\/table><div class="agr-equipment-controls"><button[^>]*agr-add-equipment/)
     assert.doesNotMatch(footerSheet, /agr-add-equipment/)
     assert.doesNotMatch(render({ readOnly: false, printLayout: true, printPlan: [[0], []], onAddEquipment() {} }), /agr-add-equipment/)
     assert.match(editable, /<label[^>]*for="agr-rental-customer">Name<\/label><button id="agr-rental-customer">Select company/)
@@ -158,9 +174,10 @@ test('measurement and paged agreements render without editing handlers or duplic
     assert.match(selected, /UNIT-001/)
     assert.doesNotMatch(selected, /agr-equipment-empty-picker/)
 
-    const addingEquipment = render({ readOnly: false, printPlan: [[0], [1]], processControls, showEmptyEquipmentRow: true })
+    const addingEquipment = render({ readOnly: false, printPlan: [[0]], processControls, showEmptyEquipmentRow: true })
     assert.equal((addingEquipment.match(/Add In Stock machine/g) || []).length, 1)
-    assert.match(addingEquipment, /<tbody><tr><td class="agr-items__no"><\/td><td><div class="agr-unit agr-unit--removable">/)
+    assert.equal((addingEquipment.match(/class="agr-sheet"/g) || []).length, 1)
+    assert.match(addingEquipment, /<\/tr><tr class="agr-equipment-picker-row"><td class="agr-items__no"><\/td><td><div class="agr-unit agr-unit--removable">/)
 
     const remaining = render({ printPlan: [[0], [1]] })
     assert.equal((remaining.match(/<tbody><tr>/g) || []).length, 1)

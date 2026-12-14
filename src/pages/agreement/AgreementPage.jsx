@@ -238,7 +238,6 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const [zoom, setZoom] = useState(100)
   const [previewHeight, setPreviewHeight] = useState(0)
   const measureRef = useRef(null)
-  const editMeasureRef = useRef(null)
   const [printing, setPrinting] = useState(false)
   const [pagePlans, setPagePlans] = useState(null)
   const canPrint = active && ready && !loading && !saving && !selectingReturn &&
@@ -347,42 +346,27 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
     const paper = measureRef.current
     if (!paper) return
     const measure = () => {
-      const flows = [paper, editMeasureRef.current].filter(Boolean)
       // Print media hides the measurement flows. Keep the existing plan then.
-      if (flows.some((flow) => !flow.getBoundingClientRect().width)) return
-      const measurements = flows.map((flow) => {
-        const box = (selector) => flow.querySelector(selector).getBoundingClientRect()
-        // Derive the scale from a known width, including any inherited CSS zoom.
-        const mm = (px) => px * 190 / flow.getBoundingClientRect().width
-        const head = box('.agr-head')
-        const tableHead = box('.agr-items thead')
-        const headGap = mm(box('.agr-cards').top - head.top)
-        return {
-          rows: [...flow.querySelectorAll('.agr-items tbody tr')].map((row) => mm(row.getBoundingClientRect().height)),
-          firstRoom: PAGE_MM - 1 - mm(tableHead.bottom - head.top),
-          laterRoom: PAGE_MM - 1 - headGap - mm(tableHead.height) - 3,
-          // The filler is display:none while editing, so its rectangle is zero.
-          // Measure from the real table instead, including the gap before the footer.
-          footerHeight: mm(box('.agr-foot').bottom - box('.agr-items').bottom),
-        }
+      const width = paper.getBoundingClientRect().width
+      if (!width) return
+      const box = (selector) => paper.querySelector(selector).getBoundingClientRect()
+      const mm = (px) => px * 190 / width
+      const head = box('.agr-head')
+      const tableHead = box('.agr-items thead')
+      const headGap = mm(box('.agr-cards').top - head.top)
+      const next = paginateAgreement({
+        rows: [...paper.querySelectorAll('.agr-items tbody tr')].map((row) => mm(row.getBoundingClientRect().height)),
+        firstRoom: PAGE_MM - 1 - mm(tableHead.bottom - head.top),
+        laterRoom: PAGE_MM - 1 - headGap - mm(tableHead.height) - 3,
+        footerHeight: mm(box('.agr-foot').bottom - box('.agr-items').bottom),
       })
-      const rows = measurements[0].rows.map((_, index) => Math.max(...measurements.map((flow) => flow.rows[index])))
-      const room = {
-        firstRoom: Math.min(...measurements.map((flow) => flow.firstRoom)),
-        laterRoom: Math.min(...measurements.map((flow) => flow.laterRoom)),
-        footerHeight: Math.max(...measurements.map((flow) => flow.footerHeight)),
-      }
-      const screen = paginateAgreement({ ...room, rows })
-      const print = showEmptyEquipmentRow ? paginateAgreement({ ...room, rows: rows.slice(0, -1) }) : screen
-      const next = { screen, print }
       setPagePlans((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(paper)
-    if (editMeasureRef.current) observer.observe(editMeasureRef.current)
     return () => observer.disconnect()
-  }, [active, ready, customizing, editing, values, items, header, template, machines, showEmptyEquipmentRow])
+  }, [active, ready, customizing, values, items, header, template, machines])
 
   useEffect(() => {
     if (!canPrint) return
@@ -1004,7 +988,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
             kind={kind}
             sourceRentalNumbers={sourceRentalNumbers}
             paperRef={paperRef}
-            printPlan={customizing ? null : printing ? pagePlans?.print : pagePlans?.screen}
+            printPlan={customizing ? null : pagePlans}
             printLayout={printing}
             header={header}
             onHeaderChange={setHeader}
@@ -1037,14 +1021,7 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
             <AgreementPaper scope={`${scope}-measure`} readOnly equipmentLocked
               sourceRentalNumbers={sourceRentalNumbers}
               machines={machines} kind={kind} paperRef={measureRef} printPlan="measure" printLayout
-              header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
-              customizing={false} on={{}} />
-            <AgreementPaper scope={`${scope}-measure-edit`} readOnly={!editing}
-              sourceRentalNumbers={sourceRentalNumbers}
-              equipmentLocked processControls={processControls}
-              hireDates={hireDates}
-              machines={machines} kind={kind} paperRef={editMeasureRef}
-              header={header} template={template} values={values} items={items} prorate={prorate} showEmptyEquipmentRow={showEmptyEquipmentRow}
+              header={header} template={template} values={values} items={items} prorate={prorate}
               customizing={false} on={{}} />
           </div>}
         </div>

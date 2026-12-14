@@ -1400,6 +1400,11 @@
   background: var(--soft, #f2f6ff);
 }
 
+.agr-equipment-controls {
+  display: flex;
+  flex-direction: column;
+}
+
 .agr-add.agr-add-equipment {
   display: flex;
   width: fit-content;
@@ -1431,7 +1436,7 @@
 }
 
 @media print {
-  .agr-add.agr-add-equipment {
+  .agr-equipment-controls {
     display: none;
   }
 }
@@ -2053,6 +2058,12 @@
 
 .agr-paged-layout .agr-sheet + .agr-sheet {
   margin-top: 24px;
+}
+
+@media screen {
+  .agr-paged-layout:not(.agr-print-layout) .agr-sheet {
+    min-height: calc(297mm + var(--agr-editing-extra-height, 0px));
+  }
 }
 
 .agr-paged-layout .agr-items-wrap {
