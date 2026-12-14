@@ -23,6 +23,7 @@ import { agreementCharges, validAgreementRate } from '../../utils/agreementCharg
 import { customerApi } from '../../api/customerApi'
 import { paginateAgreement } from '../../utils/agreementPagination'
 import { displayNameOf, placeOf } from '../../utils/customers'
+import { formatDate } from '../../utils/dates'
 import { machineTypeLabel } from '../../utils/machineOptions'
 import { processErrors } from '../../utils/processes'
 import { malaysiaDate } from '../../utils/processAgreements'
@@ -691,6 +692,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
         : error.fields?.equipmentLocked ? t('agreement.equipmentEditingClosed')
         : error.fields?.equipmentRemoval ? t('agreement.equipmentRemovalBlocked')
         : error.fields?.rentalEquipment ? t('agreement.rentalEquipmentError')
+        : error.fields?.returnStartsOn ? t('agreement.returnStartsOn', { date: formatDate(error.fields.returnStartsOn) })
+        : error.fields?.returnedEquipment ? t('agreement.returnedEquipmentError')
         : error.fields?.machineId ? t('agreement.stockChanged') : error.message || t('agreement.saveError'))
       if (error.fields?.machineId || error.fields?.returnedEquipment || error.fields?.rentalEquipment) setOptionsRetry((count) => count + 1)
     } finally {
@@ -950,11 +953,11 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
           </div>
           <div className="agr-return-source__content" id={`${scope}-return-source-content`} hidden={!returnSourceOpen}>
             <Dropdown id={`${scope}-return-source`} value={returnRental?.id ?? ''}
-              disabled={equipmentLocked || !ready || saving || selectingReturn || customizing || !options?.sourceRentals?.length}
+              disabled={equipmentLocked || !ready || saving || selectingReturn || customizing}
               placeholder={t(options && !options.sourceRentals?.length ? 'agreement.noOpenRentalAgreements' : 'agreement.selectRentalAgreement')}
-              options={options?.sourceRentals?.map(({ id, number, customer }) => ({ value: id,
-                label: [number, customer].filter(Boolean).join(' · '),
-              })) ?? []}
+              options={options?.sourceRentals?.length ? options.sourceRentals.map(({ id, number, customer, count, startsOn }) => ({ value: id,
+                label: [number, customer, !count && startsOn && t('agreement.rentalStartsOn', { date: formatDate(startsOn) })].filter(Boolean).join(' · '),
+              })) : [{ value: '', label: t('agreement.noOpenRentalAgreements'), disabled: true }]}
               onChange={selectReturnRental} />
             {returnRental?.summary && <RentalSourceSummary summary={{ ...returnRental.summary,
               equipment: returnRental.summary.equipment.map((line) => confirmedReturnIds.includes(line.item.id)

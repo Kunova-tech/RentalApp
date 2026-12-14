@@ -18,6 +18,7 @@ import { machineTypeLabel } from '../../utils/machineOptions'
 // the editing controls follow the app language.
 
 const PERIODS = ['day', 'week', 'month', 'rental']
+const hasInvalidRateFormat = ({ rate }) => Boolean(String(rate ?? '').trim()) && !validAgreementRate(rate)
 
 // Both contracts (rental and return) are on the page at once, one hidden, so every
 // element id starts with the contract's own prefix (e.g. "agr-return-no")
@@ -407,6 +408,8 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
   const pre = useContext(IdPrefix)
   const readOnly = useContext(ReadOnly) || item.readOnly
   const missId = `${pre}-unit-miss-${item.id}`
+  const rateErrorId = `${pre}-rate-error-${item.id}`
+  const invalidRate = !readOnly && hasInvalidRateFormat(item)
 
   return (
     <tr>
@@ -452,6 +455,8 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
           placeholder={machinePicker && item.machineId ? undefined : '0.00'}
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
           aria-required={!readOnly || undefined}
+          aria-invalid={invalidRate || undefined}
+          aria-describedby={invalidRate ? rateErrorId : undefined}
           data-rate-index={index}
           readOnly={readOnly}
           value={item.rate ?? ''}
@@ -462,6 +467,7 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
             }
           }}
         />
+        {invalidRate && <p className="agr-unit__miss" id={rateErrorId}>{t('agreement.rateFormat')}</p>}
         <select
           className="agr-per"
           aria-label={t('agreement.perLabel', { n: index + 1 })}
@@ -490,7 +496,7 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
         />
         <PrintValue value={item.qty} />
       </td>
-      <td className="agr-num agr-items__amount">{item.rate !== '' ? formatMoney(amount) : ''}</td>
+      <td className="agr-num agr-items__amount">{invalidRate ? '—' : item.rate !== '' ? formatMoney(amount) : ''}</td>
     </tr>
   )
 }
@@ -546,6 +552,7 @@ export default function AgreementPaper({
   )
 
   const { amounts, rental, total } = agreementCharges(items, values, prorate, kind)
+  const invalidRates = !readOnly && items.some(hasInvalidRateFormat)
   const charge = (id, label) => (
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
@@ -702,12 +709,12 @@ export default function AgreementPaper({
         <div className="agr-sum">
           <div className="agr-sum__row">
             <span>Rental</span>
-            <span className="agr-sum__value">{formatMoney(rental)}</span>
+            <span className="agr-sum__value">{invalidRates ? '—' : formatMoney(rental)}</span>
           </div>
           {charge('mobDemob', 'Mob & Demob')}
           <div className="agr-sum__row agr-sum__total">
             <span>Total (RM)</span>
-            <span>{formatMoney(total)}</span>
+            <span>{invalidRates ? '—' : formatMoney(total)}</span>
           </div>
         </div>
       </div>

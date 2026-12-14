@@ -233,6 +233,11 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal(savedRental.body.data.snapshot.items[0].rate, '99')
   assert.deepEqual(getProcessDetails(), settledDetails)
   assert.equal(getReturnDate(), '2026-11-21 16:00:00')
+  setActor(deletingAccount)
+  assert.equal((await request(`/api/agreement-reports/${id}`, 'DELETE')).status, 200)
+  assert.equal(getReturnDate(), null)
+  assert.deepEqual(getProcessDetails(), { rental_date: '2026-11-19', end_date: '2026-11-29', customer_id: customerId,
+    price: 155.57, rate: 99, rate_unit: 'week' })
 })
 
 test('the Return Agreement rental picker supports partial returns and rejects equipment from other rentals', async (t) => {
@@ -273,6 +278,19 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.deepEqual(source.summary.equipment.map(({ amount, status }) => [amount, status]), [[10, 'pending'], [10, 'pending']])
   assert.deepEqual(source.equipment.map(({ item }) => item.id), [first.id, second.id])
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 2)
+  const setRentalDate = db.prepare('UPDATE processes SET rental_date = ? WHERE id = ?')
+  setRentalDate.run('2099-01-01', second.id)
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
+  const partiallyStarted = (await request(sourcePath)).body.data
+  assert.deepEqual(partiallyStarted.equipment.map(({ item }) => item.id), [first.id])
+  assert.equal(partiallyStarted.summary.equipment[1].status, 'unavailable')
+  assert.equal(partiallyStarted.summary.equipment[1].startsOn, '2099-01-01')
+  assert.equal((await options()).find(({ id }) => id === rentalId).startsOn, '2099-01-01')
+  setRentalDate.run('2099-01-01', first.id)
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 0)
+  assert.deepEqual((await request(sourcePath)).body.data.equipment, [])
+  setRentalDate.run(input.rentalDate, first.id)
+  setRentalDate.run(input.rentalDate, second.id)
 
   const save = (id, items, equipmentEditToken) => request(`/api/agreements/${id}`, 'PUT', { kind: 'return', verifyReturns: true, equipmentEditToken,
     snapshot: { sourceRentalId: rentalId, values: { ...source.values, no: id }, items,
@@ -288,7 +306,7 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.equal((await machines.find(2)).availability, 'in_stock')
   assert.equal((await save(firstReturnId, [firstItem], token)).status, 200)
   assert.equal((await machines.find(2)).availability, 'rented_out')
-  assert.equal(db.prepare('SELECT price FROM processes WHERE id = ?').get(second.id).price, 200.5)
+  assert.equal(db.prepare('SELECT price FROM processes WHERE id = ?').get(second.id).price, 10)
   assert.equal((await request(`/api/agreements/${firstReturnId}/lock-equipment`, 'POST', { token })).status, 200)
   const locked = await save(firstReturnId, [firstItem, secondItem], token)
   assert.equal(locked.status, 409)

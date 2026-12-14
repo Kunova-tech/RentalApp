@@ -2,6 +2,7 @@ import { PROCESS_SELECT as SELECT, processJson } from '../models/processModel.js
 import { deleteProcessWithReport } from './reportRepository.js'
 import { formatProcessNumber } from '../utils/processNumbers.js'
 import { updateRentalProcessPricing } from '../utils/agreementProcesses.js'
+import { malaysiaDate } from '../../../src/utils/processAgreements.js'
 
 async function confirmProcessReturn(connection, id) {
   const [result] = await connection.execute(`UPDATE processes SET
@@ -158,6 +159,7 @@ export function createProcessRepository(db) {
       const returnedAt = new Date(`${hireTo}T00:00:00+08:00`).toISOString().slice(0, 19).replace('T', ' ')
       const processes = new Map()
       const previousReturnStates = {}
+      const today = malaysiaDate()
       let originalCompanyId
       for (const { id, pricing, retained } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
         const item = JSON.stringify([{ process: { id } }])
@@ -168,6 +170,11 @@ export function createProcessRepository(db) {
           FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
         const row = rows[0]
         if (!row?.has_rental || row.has_return) throw invalid()
+        if (!row.returned_at && row.rental_date > today) {
+          throw Object.assign(new Error('The rental has not started yet.'), {
+            status: 409, fields: { returnedEquipment: true, returnStartsOn: row.rental_date },
+          })
+        }
         if (!retained && sourceRentalId && row.returned_at) {
           const [deletedReturns] = await connection.execute(`SELECT id FROM agreement_reports
             WHERE kind = 'return' AND deleted_at IS NOT NULL AND JSON_CONTAINS(snapshot, ?, '$.items')

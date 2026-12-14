@@ -1,12 +1,14 @@
 import { isProcessId } from '../validators/processValidator.js'
 import { deleteProcessInTransaction } from './reportRepository.js'
+import { rentalProcessPricing, updateRentalProcessPricing } from '../utils/agreementProcesses.js'
+import { rentalAgreementDateError } from '../../../src/utils/rentalPeriod.js'
 
 const jsonValue = (value) => typeof value === 'string' ? JSON.parse(value) : value
 const timestamp = (value) => value instanceof Date ? value.toISOString() : value ?? null
 const processIdsIn = (snapshot) => [...new Set((snapshot?.items ?? []).map((item) => item.process?.id)
   .filter(isProcessId).map((id) => id.toLowerCase()))]
 
-export async function restoreRentalStatus(connection, id, agreementId, previousState, restoreDetails = false) {
+export async function restoreRentalStatus(connection, id, agreementId, previousState, sourceRentalId = null) {
   if (previousState?.wasReturned) return
   const [rows] = await connection.execute('SELECT machine_id FROM processes WHERE id = ?', [id])
   if (!rows.length) return
@@ -28,11 +30,27 @@ export async function restoreRentalStatus(connection, id, agreementId, previousS
       status: 409, fields: { machineUnavailable: true },
     })
   }
-  await connection.execute(`UPDATE processes SET returned_at = NULL, ${previousState ? 'end_date = ?,' : ''}
-    updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, previousState ? [previousState.endDate, id] : [id])
-  if (restoreDetails && previousState?.rentalDate) {
-    await connection.execute('UPDATE processes SET rental_date = ?, customer_id = ?, price = ?, rate = ?, rate_unit = ? WHERE id = ?',
-      [previousState.rentalDate, previousState.customerId, previousState.price, previousState.rate, previousState.rateUnit, id])
+  const [[rental]] = await connection.execute(`SELECT snapshot FROM agreements
+    WHERE kind = 'rental' AND (? IS NULL OR id = ?) AND JSON_CONTAINS(snapshot, ?, '$.items')
+    LIMIT 1 FOR UPDATE`, [sourceRentalId, sourceRentalId, item])
+  const snapshot = jsonValue(rental?.snapshot)
+  const latestDates = snapshot?.values && !rentalAgreementDateError(snapshot.values)
+  const index = snapshot?.items?.findIndex((line) => line.process?.id === id) ?? -1
+  const latestPricing = index >= 0 && snapshot.values ? rentalProcessPricing(snapshot)[index] : undefined
+  const endDate = latestDates ? snapshot.values.hireTo || null : previousState?.endDate
+  const customerId = snapshot?.customerId ?? previousState?.customerId
+  await connection.execute(`UPDATE processes SET returned_at = NULL, rental_date = COALESCE(?, rental_date),
+    ${endDate !== undefined ? 'end_date = ?,' : ''} ${customerId !== undefined ? 'customer_id = ?,' : ''}
+    updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, [
+    latestDates ? snapshot.values.hireFrom : previousState?.rentalDate ?? null,
+    ...(endDate !== undefined ? [endDate] : []),
+    ...(customerId !== undefined ? [customerId] : []), id,
+  ])
+  if (latestPricing) await updateRentalProcessPricing(connection, id, latestPricing)
+  else if (previousState?.rentalDate) {
+    await updateRentalProcessPricing(connection, id, {
+      price: previousState.price ?? null, rate: previousState.rate ?? null, rateUnit: previousState.rateUnit ?? null,
+    })
   }
 }
 
@@ -126,7 +144,7 @@ export function createAgreementReportRepository(db) {
           }
           for (const processId of processIds) {
             if (report.kind === 'rental') await deleteProcessInTransaction(connection, processId, false, user)
-            else await restoreRentalStatus(connection, processId, id, snapshot.previousReturnStates?.[processId])
+            else await restoreRentalStatus(connection, processId, id, snapshot.previousReturnStates?.[processId], snapshot.sourceRentalId)
           }
         }
         const table = report.kind === 'return' ? 'return_agreements' : 'agreements'

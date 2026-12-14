@@ -161,7 +161,9 @@ export function createAgreementRepository(db) {
         if (editEquipment && kind === 'return') {
           const retainedIds = new Set(prepared.items.map((item) => item.process?.id))
           for (const processId of Object.keys(savedSnapshot.previousReturnStates ?? {}).sort()) {
-            if (!retainedIds.has(processId)) await restoreRentalStatus(connection, processId, id, savedSnapshot.previousReturnStates[processId], true)
+            if (!retainedIds.has(processId)) {
+              await restoreRentalStatus(connection, processId, id, savedSnapshot.previousReturnStates[processId], savedSnapshot.sourceRentalId)
+            }
           }
         }
         const document = kind === 'rental' ? await syncRentalProcesses(connection, prepared, Boolean(prepareSnapshot), savedSnapshot, editRentalEquipment) : prepared
