@@ -29,7 +29,7 @@ function fixture(t, authenticated = true, processDebug = true) {
     CREATE TABLE return_agreements (id TEXT PRIMARY KEY, kind TEXT, number TEXT UNIQUE, snapshot TEXT,
       created_by TEXT, updated_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT);
     CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT, number TEXT, snapshot TEXT,
-      process_ids TEXT, created_by TEXT, created_at TEXT, deleted_at TEXT, deleted_by TEXT);
+      process_ids TEXT, created_by TEXT, created_at TEXT, updated_at TEXT, updated_by TEXT, deleted_at TEXT, deleted_by TEXT);
     CREATE TABLE machines (id INTEGER PRIMARY KEY, tes_no TEXT, unit_no TEXT, brand TEXT, model TEXT, purchase_date DATE, availability_override TEXT DEFAULT NULL, deleted_at TEXT);
     CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, company TEXT, created_at TEXT, status TEXT DEFAULT 'enable', deleted_at TEXT);
     CREATE TABLE processes (id TEXT PRIMARY KEY, process_label TEXT, machine_id INTEGER, customer_id TEXT, price NUMERIC, rate NUMERIC, rate_unit TEXT,
@@ -180,6 +180,11 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   const getReturnDate = () => db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(process.id).returned_at
   const getProcessDetails = () => ({ ...db.prepare('SELECT rental_date, end_date, customer_id, price, rate, rate_unit FROM processes WHERE id = ?').get(process.id) })
   const previousDetails = getProcessDetails()
+  const futureReturn = await save(id, { ...document, values: { ...document.values, hireTo: '2099-01-01' } })
+  assert.equal(futureReturn.status, 400)
+  assert.equal(futureReturn.body.fields.hireTo, 'agreement.returnHireToFuture')
+  assert.equal(getReturnDate(), null)
+  assert.equal((await machines.find(1)).availability, 'rented_out')
   assert.equal((await save(id, { ...document, values: { ...document.values, hireTo: '' } })).status, 400)
   db.exec("CREATE TRIGGER fail_return_agreement BEFORE INSERT ON return_agreements BEGIN SELECT RAISE(ABORT, 'save failed'); END")
   assert.equal((await save(id, document)).status, 500)
@@ -193,7 +198,9 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal(returnedAt, '2026-11-20 16:00:00')
   assert.equal(created.body.data.snapshot.items[0].process.endDate, '2026-11-21')
   assert.equal((await machines.find(1)).availability, 'in_stock')
-  assert.deepEqual((await save(id, document)).body, created.body)
+  const { equipmentEditToken, ...createdWithoutToken } = created.body.data
+  assert.ok(equipmentEditToken)
+  assert.deepEqual((await save(id, document)).body.data, createdWithoutToken)
   assert.equal(getReturnDate(), returnedAt)
   assert.deepEqual((await request(optionsPath)).body.data.returns, [])
   assert.equal((await request(sourcePath)).status, 409)
@@ -231,6 +238,11 @@ test('saving a Return Agreement confirms the return without requiring Process Ed
   assert.equal(savedRental.body.data.snapshot.items[0].rate, '99')
   assert.deepEqual(getProcessDetails(), settledDetails)
   assert.equal(getReturnDate(), '2026-11-21 16:00:00')
+  setActor(deletingAccount)
+  assert.equal((await request(`/api/agreement-reports/${id}`, 'DELETE')).status, 200)
+  assert.equal(getReturnDate(), null)
+  assert.deepEqual(getProcessDetails(), { rental_date: '2026-11-19', end_date: '2026-11-29', customer_id: customerId,
+    price: 155.57, rate: 99, rate_unit: 'week' })
 })
 
 test('the Return Agreement rental picker supports partial returns and rejects equipment from other rentals', async (t) => {
@@ -255,7 +267,7 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   }))
   seed(rentalId, 'R-001', [first, second])
   seed(otherRentalId, 'R-002', [unrelated])
-  setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'create'] } })
+  setActor({ ...deletingAccount, permissions: { returnAgreement: ['view', 'create', 'edit'] } })
   const options = async () => (await request('/api/agreements/return-options')).body.data.sourceRentals
   const sourcePath = `/api/agreements/return-rental/${rentalId}`
   const source = (await request(sourcePath)).body.data
@@ -271,14 +283,40 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   assert.deepEqual(source.summary.equipment.map(({ amount, status }) => [amount, status]), [[10, 'pending'], [10, 'pending']])
   assert.deepEqual(source.equipment.map(({ item }) => item.id), [first.id, second.id])
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 2)
+  const setRentalDate = db.prepare('UPDATE processes SET rental_date = ? WHERE id = ?')
+  setRentalDate.run('2099-01-01', second.id)
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
+  const partiallyStarted = (await request(sourcePath)).body.data
+  assert.deepEqual(partiallyStarted.equipment.map(({ item }) => item.id), [first.id])
+  assert.equal(partiallyStarted.summary.equipment[1].status, 'unavailable')
+  assert.equal(partiallyStarted.summary.equipment[1].startsOn, '2099-01-01')
+  assert.equal((await options()).find(({ id }) => id === rentalId).startsOn, '2099-01-01')
+  setRentalDate.run('2099-01-01', first.id)
+  assert.equal((await options()).find(({ id }) => id === rentalId).count, 0)
+  assert.deepEqual((await request(sourcePath)).body.data.equipment, [])
+  setRentalDate.run(input.rentalDate, first.id)
+  setRentalDate.run(input.rentalDate, second.id)
 
-  const save = (id, items) => request(`/api/agreements/${id}`, 'PUT', { kind: 'return', verifyReturns: true,
+  const save = (id, items, equipmentEditToken) => request(`/api/agreements/${id}`, 'PUT', { kind: 'return', verifyReturns: true, equipmentEditToken,
     snapshot: { sourceRentalId: rentalId, values: { ...source.values, no: id }, items,
       machines: source.equipment.map(({ machine }) => machine), header: {}, template: [] },
   })
   const firstItem = source.equipment[0].item
   assert.equal((await save(firstReturnId, [{ ...firstItem, process: { id: unrelated.id } }])).status, 409)
-  assert.equal((await save(firstReturnId, [firstItem])).status, 200)
+  const firstReturn = await save(firstReturnId, [firstItem])
+  assert.equal(firstReturn.status, 200)
+  assert.deepEqual(firstReturn.body.data.snapshot.sourceRentalNumbers, ['R-001'])
+  const token = firstReturn.body.data.equipmentEditToken
+  const secondItem = source.equipment[1].item
+  assert.equal((await save(firstReturnId, [firstItem, secondItem], token)).status, 200)
+  assert.equal((await machines.find(2)).availability, 'in_stock')
+  assert.equal((await save(firstReturnId, [firstItem], token)).status, 200)
+  assert.equal((await machines.find(2)).availability, 'rented_out')
+  assert.equal(db.prepare('SELECT price FROM processes WHERE id = ?').get(second.id).price, 10)
+  assert.equal((await request(`/api/agreements/${firstReturnId}/lock-equipment`, 'POST', { token })).status, 200)
+  const locked = await save(firstReturnId, [firstItem, secondItem], token)
+  assert.equal(locked.status, 409)
+  assert.equal(locked.body.fields.equipmentLocked, true)
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
   const partial = (await request(sourcePath)).body.data
   assert.deepEqual(partial.summary.equipment.map(({ status }) => status), ['returned', 'pending'])
@@ -290,7 +328,20 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   setActor(deletingAccount)
   const returnedAt = db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at
   assert.ok(returnedAt)
+  const firstReturnReport = async () => (await request('/api/agreement-reports')).body.data.find(({ id }) => id === firstReturnId)
+  assert.deepEqual((await firstReturnReport()).sourceRentalNumbers, ['R-001'])
+  for (const availability of ['checking', 'scrap']) {
+    await machines.changeAvailability(1, availability)
+    assert.equal((await firstReturnReport()).deleteBlocked, true)
+    assert.equal((await firstReturnReport()).machineUnavailable, true)
+    const blocked = await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')
+    assert.equal(blocked.status, 409)
+    assert.equal(blocked.body.fields.machineUnavailable, true)
+    assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, returnedAt)
+  }
+  await machines.changeAvailability(1, null)
   assert.equal((await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')).status, 200)
+  assert.deepEqual((await firstReturnReport()).sourceRentalNumbers, ['R-001'])
   assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, null)
   assert.equal((await machines.find(1)).availability, 'rented_out')
   assert.equal((await options()).find(({ id }) => id === rentalId).count, 1)
@@ -324,6 +375,20 @@ test('deleting a Rental Agreement from the report deletes its linked Processes a
     items: [{ id: first.id, unit: first.machine.unitNo, process: first, rate: '10', per: 'day', qty: '1' }],
   } })
   assert.equal(created.status, 200)
+  const activeRental = (await request(`/api/agreements/${id}`)).body.data.snapshot
+  const returnId = '00000000-0000-4000-8000-000000000036'
+  assert.equal((await request(`/api/agreements/${returnId}`, 'PUT', { kind: 'return', verifyReturns: true, snapshot: {
+    ...activeRental, values: { ...activeRental.values, no: 'RETURN-036', hireTo: '2026-11-23' },
+  } })).status, 200)
+  const getRentalReport = async () => (await request('/api/agreement-reports')).body.data.find((row) => row.id === id)
+  assert.equal((await getRentalReport()).deleteBlocked, true)
+  const rejected = await request(path, 'DELETE')
+  assert.equal(rejected.status, 409)
+  assert.equal(rejected.body.fields.linkedReturnAgreement, true)
+  assert.equal((await request(`/api/processes/${first.id}`)).status, 200)
+  assert.equal((await request(`/api/agreements/${returnId}`)).body.data.id, returnId)
+  assert.equal((await request(`/api/agreement-reports/${returnId}`, 'DELETE')).status, 200)
+  assert.equal((await getRentalReport()).deleteBlocked, undefined)
   db.exec("CREATE TRIGGER fail_agreement_deletion BEFORE DELETE ON agreements BEGIN SELECT RAISE(ABORT, 'delete failed'); END")
   assert.equal((await request(path, 'DELETE')).status, 500)
   assert.equal((await request(`/api/processes/${first.id}`)).status, 200)
@@ -504,7 +569,11 @@ test('a Rental Agreement can link another company’s Process and create a Proce
   assert.equal(saved.body.data.snapshot.items[1].process.machineId, '2')
   assert.equal(saved.body.data.snapshot.items[1].process.customerId, agreementCompanyId)
   assert.equal(saved.body.data.snapshot.items[1].process.rateUnit, 'month')
-  assert.deepEqual((await request(path, 'PUT', body)).body, saved.body)
+  const initialEditToken = saved.body.data.equipmentEditToken
+  assert.ok(initialEditToken)
+  const { equipmentEditToken: _createToken, ...savedWithoutToken } = saved.body.data
+  assert.deepEqual((await request(path, 'PUT', body)).body.data, savedWithoutToken)
+  assert.equal((await request(path)).body.data.snapshot.equipmentEditHash, undefined)
   assert.deepEqual((await options()).rentals, [])
   assert.equal((await request(anotherPath, 'PUT', body)).status, 409)
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 2)
@@ -528,7 +597,7 @@ test('a Rental Agreement can link another company’s Process and create a Proce
   setActor({ ...deletingAccount, permissions: { rentalAgreement: ['view', 'edit'] } })
   assert.deepEqual((await options()).machines.map(({ id }) => id), ['3'])
   const replacement = {
-    kind: 'rental', processCompanyId: agreementCompanyId, editRentalEquipment: true,
+    kind: 'rental', processCompanyId: agreementCompanyId, equipmentEditToken: initialEditToken,
     snapshot: { ...latest, items: [latest.items[0], {
       id: '00000000-0000-4000-8000-000000000013', machineId: '3', rate: '25', per: 'rental', qty: '1',
     }] },
@@ -539,7 +608,22 @@ test('a Rental Agreement can link another company’s Process and create a Proce
     ['1', agreementCompanyId], ['3', agreementCompanyId],
   ])
   assert.deepEqual((await request(path, 'PUT', replacement)).body.data.snapshot, replaced.body.data.snapshot)
-  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 3)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM processes').get().count, 2)
+  const cancelled = saved.body.data.snapshot.items[1].process.id
+  assert.equal(db.prepare('SELECT id FROM processes WHERE id = ?').get(cancelled), undefined)
+  assert.ok(db.prepare('SELECT deleted_at FROM process_reports WHERE id = ?').get(cancelled).deleted_at)
+  assert.deepEqual((await options()).machines.map(({ id }) => id), ['2'])
+  assert.equal((await request(`${path}/lock-equipment`, 'POST', { token: initialEditToken })).status, 200)
+  const locked = await request(path, 'PUT', replacement)
+  assert.equal(locked.status, 409)
+  assert.equal(locked.body.fields.equipmentLocked, true)
+  const lockedSnapshot = (await request(path)).body.data.snapshot
+  assert.equal((await request(path, 'PUT', { kind: 'rental', snapshot: { ...lockedSnapshot, items: [lockedSnapshot.items[0]] } })).status, 409)
+  const finalized = await request(path, 'PUT', { kind: 'rental', snapshot: {
+    ...lockedSnapshot, values: { ...lockedSnapshot.values, notes: 'Updated after leaving' },
+  } })
+  assert.equal(finalized.status, 200)
+  assert.equal(finalized.body.data.snapshot.values.notes, 'Updated after leaving')
 })
 
 test('saving a Rental Agreement updates dates and pricing on linked Processes', async (t) => {
@@ -629,7 +713,8 @@ test('Rental Agreement Create generates Processes atomically without granting ma
   assert.deepEqual(JSON.parse(db.prepare('SELECT process_ids FROM agreement_reports WHERE id = ?').get(id).process_ids), ['P-00001', 'P-00002'])
 
   const replay = await save({ ...snapshot, values: { ...snapshot.values, customer: 'Changed after saving' } })
-  assert.deepEqual(replay.body, result.body)
+  assert.deepEqual(replay.body.data.snapshot, result.body.data.snapshot)
+  assert.equal(replay.body.data.equipmentEditToken, undefined)
   const processes = (await request('/api/processes')).body.data
   assert.equal(processes.length, 2)
   assert.equal(processes.find((row) => row.id === processId).price, 773.33)

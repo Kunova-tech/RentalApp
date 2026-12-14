@@ -180,6 +180,10 @@
   margin-bottom: 12px;
 }
 
+.machine-service-history .machine-service-form {
+  margin-bottom: 14px;
+}
+
 .machine-service-history > p,
 .machine-service-history > div > p {
   font-size: 14px;

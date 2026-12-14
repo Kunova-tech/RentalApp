@@ -4,6 +4,14 @@ export function createMachineController(service) {
   return {
     async listServiceHistory(req, res, id) { json(res, 200, { data: await service.listServiceHistory(id) }) },
     async addServiceRecord(req, res, id) { json(res, 201, { data: await service.addServiceRecord(id, await readJson(req)) }) },
+    async updateServiceRecord(req, res, id, recordId) {
+      json(res, 200, { data: await service.updateServiceRecord(id, recordId, await readJson(req)) })
+    },
+    async removeServiceRecord(req, res, id, recordId) {
+      await service.removeServiceRecord(id, recordId)
+      res.writeHead(204)
+      res.end()
+    },
     async changeAvailability(req, res, id) { json(res, 200, { data: await service.changeAvailability(id, await readJson(req)) }) },
     async list(req, res) { json(res, 200, { data: await service.list() }) },
     async get(req, res, id) { json(res, 200, { data: await service.get(id) }) },

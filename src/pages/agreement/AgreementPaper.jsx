@@ -18,6 +18,7 @@ import { machineTypeLabel } from '../../utils/machineOptions'
 // the editing controls follow the app language.
 
 const PERIODS = ['day', 'week', 'month', 'rental']
+const hasInvalidRateFormat = ({ rate }) => Boolean(String(rate ?? '').trim()) && !validAgreementRate(rate)
 
 // Both contracts (rental and return) are on the page at once, one hidden, so every
 // element id starts with the contract's own prefix (e.g. "agr-return-no")
@@ -407,6 +408,8 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
   const pre = useContext(IdPrefix)
   const readOnly = useContext(ReadOnly) || item.readOnly
   const missId = `${pre}-unit-miss-${item.id}`
+  const rateErrorId = `${pre}-rate-error-${item.id}`
+  const invalidRate = !readOnly && hasInvalidRateFormat(item)
 
   return (
     <tr>
@@ -452,6 +455,8 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
           placeholder={machinePicker && item.machineId ? undefined : '0.00'}
           aria-label={t('agreement.rateLabel', { n: index + 1 })}
           aria-required={!readOnly || undefined}
+          aria-invalid={invalidRate || undefined}
+          aria-describedby={invalidRate ? rateErrorId : undefined}
           data-rate-index={index}
           readOnly={readOnly}
           value={item.rate ?? ''}
@@ -462,6 +467,7 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
             }
           }}
         />
+        {invalidRate && <p className="agr-unit__miss" id={rateErrorId}>{t('agreement.rateFormat')}</p>}
         <select
           className="agr-per"
           aria-label={t('agreement.perLabel', { n: index + 1 })}
@@ -490,7 +496,7 @@ function ItemRow({ item, index, amount, equipmentLocked, onItem, removeMachine, 
         />
         <PrintValue value={item.qty} />
       </td>
-      <td className="agr-num agr-items__amount">{item.rate !== '' ? formatMoney(amount) : ''}</td>
+      <td className="agr-num agr-items__amount">{invalidRate ? '—' : item.rate !== '' ? formatMoney(amount) : ''}</td>
     </tr>
   )
 }
@@ -502,6 +508,7 @@ export default function AgreementPaper({
   equipmentLocked = false,
   machines = DEMO_MACHINES,
   kind = 'rental',
+  sourceRentalNumbers = [],
   paperRef,
   printPlan,
   header,
@@ -526,7 +533,8 @@ export default function AgreementPaper({
 }) {
   const { t } = useLanguage()
   const pre = `${scope}-${kind}`
-  const rowCount = items.length + Number(showEmptyEquipmentRow)
+  const showPickerRow = showEmptyEquipmentRow && !printLayout
+  const rowCount = items.length + Number(showPickerRow)
   const sections = (place) => template.filter((s) => s.place === place)
   const group = (section, className) => (
     <FieldGroup
@@ -546,6 +554,7 @@ export default function AgreementPaper({
   )
 
   const { amounts, rental, total } = agreementCharges(items, values, prorate, kind)
+  const invalidRates = !readOnly && items.some(hasInvalidRateFormat)
   const charge = (id, label) => (
     <div className="agr-sum__row">
       <label htmlFor={`${pre}-${id}`}>{label}</label>
@@ -609,6 +618,12 @@ export default function AgreementPaper({
         )}
         {customizing && <p className="agr-edit-title">{sections('doc')[0]?.title}</p>}
         {sections('doc').map((s) => group(s, 'agr-group--doc'))}
+        {kind === 'return' && sourceRentalNumbers.length > 0 && (
+          <div className="agr-doc__source">
+            <span className="agr-field__label">{t('agreement.sourceRentalNumber')}</span>
+            <strong>{sourceRentalNumbers.join(', ')}</strong>
+          </div>
+        )}
       </div>
     </header>
   )
@@ -640,7 +655,7 @@ export default function AgreementPaper({
       </thead>
       <tbody>
         {rows.map((i) => i === items.length ? (
-          <tr key="add-equipment">
+          <tr key="add-equipment" className="agr-equipment-picker-row">
             <td className="agr-items__no" />
             <td>
               <div className={`agr-unit${processControls?.removeEmptyEquipment ? ' agr-unit--removable' : ''}`}>
@@ -671,22 +686,22 @@ export default function AgreementPaper({
             index={i}
             equipmentLocked={equipmentLocked}
             onItem={onItem}
-            removeMachine={processControls?.removeMachine}
-            machinePicker={processControls?.machinePicker}
+            removeMachine={kind === 'rental' && items[i].process?.returnedAt ? undefined : processControls?.removeMachine}
+            machinePicker={kind === 'rental' && items[i].process?.returnedAt ? undefined : processControls?.machinePicker}
           />
         ))}
       </tbody>
     </table>
   )
 
-  const addEquipment = !readOnly && !printLayout && onAddEquipment && (<>
+  const addEquipment = !readOnly && !printLayout && onAddEquipment && (<div className="agr-equipment-controls">
     <button type="button" className="agr-add agr-add-equipment"
       disabled={addEquipmentDisabled} onClick={onAddEquipment}>
       <PlusIcon width={14} height={14} aria-hidden="true" />
       {t('agreement.addEquipment')}
     </button>
     {addEquipmentHint && <p className="agr-add-equipment-hint" role="status">{addEquipmentHint}</p>}
-  </>)
+  </div>)
 
   // Faint ruled lines filling the printed page: room for more items
   const rules = <div className="agr-rules" aria-hidden="true" />
@@ -702,12 +717,12 @@ export default function AgreementPaper({
         <div className="agr-sum">
           <div className="agr-sum__row">
             <span>Rental</span>
-            <span className="agr-sum__value">{formatMoney(rental)}</span>
+            <span className="agr-sum__value">{invalidRates ? '—' : formatMoney(rental)}</span>
           </div>
           {charge('mobDemob', 'Mob & Demob')}
           <div className="agr-sum__row agr-sum__total">
             <span>Total (RM)</span>
-            <span>{formatMoney(total)}</span>
+            <span>{invalidRates ? '—' : formatMoney(total)}</span>
           </div>
         </div>
       </div>
@@ -763,8 +778,32 @@ export default function AgreementPaper({
 
   // The item list can change one render before the measured page plan catches up.
   const paged = Array.isArray(printPlan) &&
-    printPlan.reduce((count, rows) => count + rows.length, 0) === rowCount
+    printPlan.reduce((count, rows) => count + rows.length, 0) === items.length
   const lastEquipmentPage = paged ? Math.max(0, printPlan.findLastIndex((rows) => rows.length > 0)) : 0
+  const equipmentSheetRef = useRef(null)
+  const showAddEquipment = Boolean(addEquipment)
+  useLayoutEffect(() => {
+    const sheet = equipmentSheetRef.current
+    if (!sheet || (!showPickerRow && !showAddEquipment)) return
+    const controls = sheet.querySelectorAll('.agr-equipment-picker-row, .agr-equipment-controls')
+    const measure = () => {
+      const zoom = sheet.getBoundingClientRect().width / parseFloat(getComputedStyle(sheet).width)
+      if (!zoom) return
+      const extraHeight = Array.from(controls).reduce((height, control) => {
+        const style = getComputedStyle(control)
+        return height + control.getBoundingClientRect().height / zoom +
+          (parseFloat(style.marginBlockStart) || 0) + (parseFloat(style.marginBlockEnd) || 0)
+      }, 0)
+      sheet.style.setProperty('--agr-editing-extra-height', `${extraHeight}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    controls.forEach((control) => observer.observe(control, { box: 'border-box' }))
+    return () => {
+      observer.disconnect()
+      sheet.style.removeProperty('--agr-editing-extra-height')
+    }
+  }, [paged, lastEquipmentPage, showPickerRow, showAddEquipment, addEquipmentHint])
 
   return (
     <IdPrefix.Provider value={pre}>
@@ -781,12 +820,14 @@ export default function AgreementPaper({
           printPlan.map((rows, p) => {
             const last = p === printPlan.length - 1
             return (
-              <div key={p} className="agr-sheet">
+              <div key={p} className="agr-sheet" ref={p === lastEquipmentPage ? equipmentSheetRef : undefined}>
                 <IdPrefix.Provider value={`${pre}-page-${p}`}>{headPart}</IdPrefix.Provider>
                 {p === 0 && cardsPart}
                 {(p === 0 || rows.length > 0 || last) && (
                   <div className="agr-items-wrap">
-                    {(p === 0 || rows.length > 0) && itemTable(rows)}
+                    {(p === 0 || rows.length > 0) && itemTable(
+                      p === lastEquipmentPage && showPickerRow ? [...rows, items.length] : rows,
+                    )}
                     {p === lastEquipmentPage && addEquipment}
                     {last && rules}
                   </div>

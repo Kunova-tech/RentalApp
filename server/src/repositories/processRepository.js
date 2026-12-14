@@ -2,6 +2,7 @@ import { PROCESS_SELECT as SELECT, processJson } from '../models/processModel.js
 import { deleteProcessWithReport } from './reportRepository.js'
 import { formatProcessNumber } from '../utils/processNumbers.js'
 import { updateRentalProcessPricing } from '../utils/agreementProcesses.js'
+import { malaysiaDate } from '../../../src/utils/processAgreements.js'
 
 async function confirmProcessReturn(connection, id) {
   const [result] = await connection.execute(`UPDATE processes SET
@@ -157,17 +158,27 @@ export function createProcessRepository(db) {
       })
       const returnedAt = new Date(`${hireTo}T00:00:00+08:00`).toISOString().slice(0, 19).replace('T', ' ')
       const processes = new Map()
+      const sourceRentalNumbers = new Set()
       const previousReturnStates = {}
+      const today = malaysiaDate()
       let originalCompanyId
-      for (const { id, pricing } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
+      for (const { id, pricing, retained } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
         const item = JSON.stringify([{ process: { id } }])
-        const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id, DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
-          EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?) AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
+        const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id, p.price, p.rate, p.rate_unit,
+          DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date, DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
+          (SELECT COALESCE(a.number, '') FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?)
+            AND JSON_CONTAINS(a.snapshot, ?, '$.items') LIMIT 1) AS rental_number,
           EXISTS (SELECT 1 FROM return_agreements a WHERE a.id <> ? AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
           FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
         const row = rows[0]
-        if (!row?.has_rental || row.has_return) throw invalid()
-        if (!agreementId && sourceRentalId && row.returned_at) {
+        if (row?.rental_number == null || row.has_return) throw invalid()
+        if (row.rental_number) sourceRentalNumbers.add(row.rental_number)
+        if (!row.returned_at && row.rental_date > today) {
+          throw Object.assign(new Error('The rental has not started yet.'), {
+            status: 409, fields: { returnedEquipment: true, returnStartsOn: row.rental_date },
+          })
+        }
+        if (!retained && sourceRentalId && row.returned_at) {
           const [deletedReturns] = await connection.execute(`SELECT id FROM agreement_reports
             WHERE kind = 'return' AND deleted_at IS NOT NULL AND JSON_CONTAINS(snapshot, ?, '$.items')
             AND (JSON_UNQUOTE(JSON_EXTRACT(snapshot, '$.sourceRentalId')) = ?
@@ -176,7 +187,8 @@ export function createProcessRepository(db) {
         }
         if (!agreementId && !sourceRentalId && (!row.customer_id || (originalCompanyId && originalCompanyId !== row.customer_id))) throw invalid()
         originalCompanyId = row.customer_id
-        previousReturnStates[id] = { wasReturned: Boolean(row.returned_at), endDate: row.end_date }
+        previousReturnStates[id] = { wasReturned: Boolean(row.returned_at), endDate: row.end_date,
+          rentalDate: row.rental_date, customerId: row.customer_id, price: row.price, rate: row.rate, rateUnit: row.rate_unit }
         if (!row.returned_at && !await confirmProcessReturn(connection, id)) throw invalid()
         await connection.execute(`UPDATE processes SET rental_date = COALESCE(?, rental_date), end_date = ?, returned_at = ?,
           customer_id = COALESCE(?, customer_id), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,
@@ -185,7 +197,7 @@ export function createProcessRepository(db) {
         const [updated] = await connection.execute(`${SELECT} WHERE p.id = ?`, [id])
         processes.set(id, processJson(updated[0]))
       }
-      return { processes, previousReturnStates }
+      return { processes, previousReturnStates, sourceRentalNumbers: [...sourceRentalNumbers] }
     },
     async nextNumber() {
       return formatProcessNumber(await nextProcessSequence(db))

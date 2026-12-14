@@ -3,9 +3,29 @@ import { PROCESS_RATE_UNITS, processErrors } from '../../../src/utils/processes.
 import { rentalAgreementDateError } from '../../../src/utils/rentalPeriod.js'
 import { PROCESS_SELECT, processJson } from '../models/processModel.js'
 import { isProcessId } from '../validators/processValidator.js'
+import { deleteProcessInTransaction } from '../repositories/reportRepository.js'
 
 const linkedIds = (snapshot) => snapshot.items
   .map((item) => item.process?.id).filter(isProcessId).map((id) => id.toLowerCase()).sort()
+
+export async function cancelRemovedRentalProcesses(connection, agreementId, previous, current, user) {
+  const retained = new Set(linkedIds(current))
+  for (const id of new Set(linkedIds(previous))) {
+    if (retained.has(id)) continue
+    const link = JSON.stringify([{ process: { id } }])
+    const [[process]] = await connection.execute(`SELECT p.returned_at,
+      EXISTS (SELECT 1 FROM return_agreements WHERE JSON_CONTAINS(snapshot, ?, '$.items')) AS has_return,
+      EXISTS (SELECT 1 FROM agreements WHERE id <> ? AND JSON_CONTAINS(snapshot, ?, '$.items')) AS shared_rental
+      FROM processes p WHERE p.id = ? FOR UPDATE`, [link, agreementId, link, id])
+    if (!process) continue
+    if (process.returned_at || process.has_return || process.shared_rental) {
+      throw Object.assign(new Error('This equipment already has a return or belongs to another rental.'), {
+        status: 409, fields: { equipmentRemoval: true },
+      })
+    }
+    await deleteProcessInTransaction(connection, id, false, user)
+  }
+}
 
 export async function checkRentalProcessLinks(connection, snapshot, savedSnapshot, editRentalEquipment) {
   const ids = linkedIds(snapshot)

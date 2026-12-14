@@ -1,12 +1,12 @@
 import { MACHINE_COLUMNS } from '../models/machineModel.js'
 
-const NO_ACTIVE_RENTAL = ` AND NOT EXISTS (SELECT 1 FROM processes p
+const ACTIVE_RENTAL = `EXISTS (SELECT 1 FROM processes p
   WHERE p.machine_id = machines.id AND p.status = 'enable' AND p.returned_at IS NULL)`
+const NO_ACTIVE_RENTAL = ` AND NOT ${ACTIVE_RENTAL}`
 
-const SELECT = `SELECT machines.*, CASE
+const SELECT = `SELECT machines.*, ${ACTIVE_RENTAL} AS has_active_rental, CASE
   WHEN machines.availability_override IS NOT NULL THEN machines.availability_override
-  WHEN EXISTS (SELECT 1 FROM processes p WHERE p.machine_id = machines.id
-    AND p.status = 'enable' AND p.returned_at IS NULL) THEN 'rented_out'
+  WHEN ${ACTIVE_RENTAL} THEN 'rented_out'
   ELSE 'in_stock' END AS availability,
   COALESCE((SELECT SUM(p.price) FROM processes p WHERE p.machine_id = machines.id), 0) AS rental_revenue
   FROM machines`
@@ -25,6 +25,19 @@ export function createMachineRepository(db) {
       const [result] = await db.execute(`INSERT INTO machine_service_history (machine_id, service_date, remark)
         SELECT id, ?, ? FROM machines WHERE id = ? AND deleted_at IS NULL`, [date, remark, id])
       return result.affectedRows ? { id: result.insertId, date, remark } : null
+    },
+    async updateServiceRecord(id, recordId, date, remark) {
+      const [result] = await db.execute(`UPDATE machine_service_history AS history
+        JOIN machines ON machines.id = history.machine_id
+        SET history.service_date = ?, history.remark = ?
+        WHERE history.machine_id = ? AND history.id = ? AND machines.deleted_at IS NULL`, [date, remark, id, recordId])
+      return result.affectedRows ? { id: recordId, date, remark } : null
+    },
+    async removeServiceRecord(id, recordId) {
+      const [result] = await db.execute(`DELETE history FROM machine_service_history AS history
+        JOIN machines ON machines.id = history.machine_id
+        WHERE history.machine_id = ? AND history.id = ? AND machines.deleted_at IS NULL`, [id, recordId])
+      return result.affectedRows
     },
     async changeAvailability(id, availability) {
       const [result] = await db.execute(`UPDATE machines SET availability_override = ? WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [availability, id])
@@ -64,7 +77,7 @@ export function createMachineRepository(db) {
       return result.affectedRows
     },
     async remove(id) {
-      const [result] = await db.execute('UPDATE machines SET deleted_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND deleted_at IS NULL', [id])
+      const [result] = await db.execute(`UPDATE machines SET deleted_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND deleted_at IS NULL${NO_ACTIVE_RENTAL}`, [id])
       return result.affectedRows
     },
     async restore(id) {

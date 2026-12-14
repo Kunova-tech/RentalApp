@@ -47,11 +47,11 @@ export default function RentalSourceSummary({ summary }) {
     </section>
     <h3>{t('agreement.rentalEquipment')}</h3>
     <ul className="agr-rental-summary__equipment">
-      {equipment.map(({ item, machine, amount, status }, index) => <li key={item.id ?? index}>
+      {equipment.map(({ item, machine, amount, status, startsOn }, index) => <li key={item.id ?? index}>
         <div className="agr-rental-summary__equipment-heading">
           <strong>{item.unit || '—'}</strong>
           <span className={`badge ${status === 'returned' ? 'badge--green' : 'badge--grey'}`}>
-            {t(RETURN_STATUS_LABELS[status])}
+            {status === 'unavailable' && startsOn ? t('agreement.rentalStartsOn', { date: date(startsOn) }) : t(RETURN_STATUS_LABELS[status])}
           </span>
         </div>
         <SummaryRows rows={[

@@ -14,6 +14,15 @@ export function createMachineRoutes(controller) {
       else json(res, 405, { error: 'Method not allowed.' })
       return true
     }
+    const record = path.match(/^\/api\/machines\/([^/]+)\/service-history\/([^/]+)$/)
+    if (record) {
+      const id = machineId(record[1])
+      const recordId = machineId(record[2])
+      if (req.method === 'PUT') await controller.updateServiceRecord(req, res, id, recordId)
+      else if (req.method === 'DELETE') await controller.removeServiceRecord(req, res, id, recordId)
+      else json(res, 405, { error: 'Method not allowed.' })
+      return true
+    }
     const match = path.match(/^\/api\/machines\/([^/]+)(?:\/(restore|condition|availability|service-history))?$/)
     if (!match) { json(res, 404, { error: 'API endpoint not found.' }); return true }
     const id = machineId(match[1])

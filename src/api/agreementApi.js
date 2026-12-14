@@ -60,14 +60,19 @@ export const agreementApi = {
     if (!response.ok) throw new Error(result.error || 'Unable to load agreement.')
     return result.data
   },
-  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false, processCompanyId, verifyReturns, editRentalEquipment) {
+  async save(id, kind, snapshot, autoNumber = false, saveDefaults = false, processCompanyId, verifyReturns, equipmentEditToken) {
     const response = await fetch(`/api/agreements/${id}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults, processCompanyId, verifyReturns, editRentalEquipment }),
+      body: JSON.stringify({ kind, snapshot, autoNumber, saveDefaults, processCompanyId, verifyReturns, equipmentEditToken }),
     })
     const result = await response.json()
     if (!response.ok) throw Object.assign(new Error(result.error || 'Unable to save agreement.'), { fields: result.fields })
     return result.data
+  },
+  closeEquipmentEdit(id, token) {
+    return fetch(`/api/agreements/${encodeURIComponent(id)}/lock-equipment`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }), keepalive: true,
+    })
   },
   async reserveNumber(requestId, kind, signal) {
     const response = await fetch('/api/agreements/number', {
