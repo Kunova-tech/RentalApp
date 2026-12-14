@@ -48,6 +48,7 @@ test('availability stays rented after the expected date until return confirmatio
     assert.equal(await processes.confirmReturn(999), 0)
     db.exec("UPDATE machines SET availability_override = 'checking' WHERE id = 1")
     assert.equal((await repository.find(1)).availability, 'checking')
+    await assert.rejects(createMachineService(repository).remove(1), { status: 409, fields: { activeRental: true } })
     await processes.confirmReturn(1)
     assert.equal(db.prepare('SELECT end_date FROM processes WHERE id = 1').get().end_date, '2026-11-20')
     db.exec("UPDATE processes SET end_date = '2026-11-19' WHERE id = 1")
@@ -63,6 +64,8 @@ test('availability stays rented after the expected date until return confirmatio
     await processes.confirmReturn(7)
     assert.equal(db.prepare('SELECT end_date FROM processes WHERE id = 7').get().end_date, '2026-11-20')
     assert.equal((await repository.find(6)).availability, 'in_stock')
+    await createMachineService(repository).remove(6)
+    assert.equal(await repository.find(6), undefined)
   } finally { db.close() }
 })
 

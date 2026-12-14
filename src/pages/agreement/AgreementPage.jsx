@@ -1102,8 +1102,12 @@ function SavedAgreementPage({ id, archived }) {
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const onBack = () => {
-    if (archived || state?.fromAgreementReport) {
-      navigate('/report/agreement', { state: { viewingAgreementId: state?.viewingAgreementId ?? id } })
+    if (state?.fromAgreementReport) {
+      navigate(-1)
+      return
+    }
+    if (archived) {
+      navigate(`/report/agreement?view=${encodeURIComponent(id)}`)
       return
     }
     const processState = state?.agreementMode ? { agreementMode: state.agreementMode }

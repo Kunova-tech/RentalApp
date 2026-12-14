@@ -304,6 +304,17 @@ test('the Return Agreement rental picker supports partial returns and rejects eq
   setActor(deletingAccount)
   const returnedAt = db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at
   assert.ok(returnedAt)
+  const firstReturnReport = async () => (await request('/api/agreement-reports')).body.data.find(({ id }) => id === firstReturnId)
+  for (const availability of ['checking', 'scrap']) {
+    await machines.changeAvailability(1, availability)
+    assert.equal((await firstReturnReport()).deleteBlocked, true)
+    assert.equal((await firstReturnReport()).machineUnavailable, true)
+    const blocked = await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')
+    assert.equal(blocked.status, 409)
+    assert.equal(blocked.body.fields.machineUnavailable, true)
+    assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, returnedAt)
+  }
+  await machines.changeAvailability(1, null)
   assert.equal((await request(`/api/agreement-reports/${firstReturnId}`, 'DELETE')).status, 200)
   assert.equal(db.prepare('SELECT returned_at FROM processes WHERE id = ?').get(first.id).returned_at, null)
   assert.equal((await machines.find(1)).availability, 'rented_out')

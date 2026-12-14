@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import TableCard from '../../components/TableCard'
 import DataTable from '../../components/DataTable'
 import { Clip } from '../../components/TableCells'
@@ -16,23 +16,29 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { agreementModule, canAccess, canDeleteAgreementReport } from '../../utils/permissions'
 import { formatDate, formatHoverTime } from '../../utils/dates'
-import { useTableState } from '../../hooks/useTableState'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, useTableState } from '../../hooks/useTableState'
 import { agreementReportApi } from '../../api/agreementReportApi'
 import '../../styles/ReportPage.css'
 
 const SEARCH_FIELDS = ['number', 'processIdsLabel', 'customer', 'unitsLabel', 'employeeLabel', 'deletedByLabel']
+const REPORT_FILTERS = { kind: 'type', customer: 'company', units: 'machine', employeeLabel: 'createdBy', recordState: 'status' }
+const SORT_FIELDS = ['number', 'kind', 'unitsLabel', 'customer', 'hireFrom', 'hireTo', 'total',
+  'employeeLabel', 'createdAt', 'deletedByLabel', 'deletedAt']
+const PERIOD_PRESETS = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', 'lastYear']
+const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') &&
+  new Date(`${day}T12:00:00Z`).toJSON()?.slice(0, 10) === day
 
 // A log for the boss of the agreements submitted from processes: when, by whom,
 // for which customer and machines, and the total. Laid out like Process Report.
 export default function AgreementReportPage() {
   const { t } = useLanguage()
   const { user } = useAuth()
-  const { state } = useLocation()
+  const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const canDeleteRow = (row) => canDeleteAgreementReport(user, row.kind)
   const showActions = canAccess(user, 'agreement') || ['rental', 'return'].some((kind) => canDeleteAgreementReport(user, kind))
   const [agreements, setAgreements] = useState([])
-  const [viewingId, setViewingId] = useState(state?.viewingAgreementId ?? null)
+  const viewingId = params.get('view')
   const viewing = agreements.find((row) => row.id === viewingId && canAccess(user, agreementModule(row.kind)))
   const [deleting, setDeleting] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -42,7 +48,18 @@ export default function AgreementReportPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const [period, setPeriod] = useState(() => ({ ...presetRange('today'), preset: 'today' }))
+  const [today] = useState(() => dayKey(new Date()))
+  const updateParams = (changes) => {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      next.delete(key)
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (item != null && item !== '') next.append(key, item)
+      }
+    }
+    setParams(next, { replace: true })
+  }
+  const setViewingId = (id) => updateParams({ view: id })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,12 +83,18 @@ export default function AgreementReportPage() {
       setToast(t('agreementReport.deleted'))
     } catch (error) {
       setDeleteError(error.fields?.linkedReturnAgreement ? t('agreementReport.deleteBlockedByReturn')
+        : error.fields?.machineUnavailable ? t('agreementReport.deleteBlockedByMachineStatus')
         : error.status === 409 ? error.message : t('agreementReport.deleteError'))
     }
     finally { saving.current = false; setBusy(false) }
   }
 
-  const today = dayKey(new Date())
+  const start = params.get('from')
+  const end = params.get('to')
+  const preset = params.get('period')
+  const period = validDay(start) && validDay(end) && start <= end && end <= today
+    ? { from: start, to: end, preset: PERIOD_PRESETS.includes(preset) ? preset : undefined }
+    : { ...presetRange('today', today), preset: 'today' }
   const { from, to } = period
 
   const rows = agreements.map((row) => ({ ...row,
@@ -85,8 +108,26 @@ export default function AgreementReportPage() {
   const employees = [...new Set(rows.map((row) => row.employeeLabel).filter(Boolean))].sort()
   const companies = [...new Set(rows.map((row) => row.customer).filter(Boolean))].sort()
   const machines = [...new Set(rows.flatMap((row) => row.units ?? []).filter(Boolean))].sort()
-  const table = useTableState({ rows, searchFields: SEARCH_FIELDS,
-    filterKeys: ['kind', 'customer', 'units', 'employeeLabel', 'recordState'], initialSort: { key: 'createdAt', dir: -1 } })
+  const sortKey = params.get('sort')
+  const page = Number(params.get('page'))
+  const pageSize = Number(params.get('pageSize'))
+  const table = useTableState({
+    rows, searchFields: SEARCH_FIELDS,
+    state: {
+      query: params.get('q') ?? '',
+      filters: Object.fromEntries(Object.entries(REPORT_FILTERS).map(([field, key]) => [field, params.getAll(key)])),
+      sort: SORT_FIELDS.includes(sortKey) ? { key: sortKey, dir: params.get('dir') === 'desc' ? -1 : 1 } : { key: 'createdAt', dir: -1 },
+      page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+      pageSize: PAGE_SIZES.includes(pageSize) ? pageSize : DEFAULT_PAGE_SIZE,
+    },
+    onStateChange: ({ query, filters, sort, page, pageSize }) => updateParams({
+      ...(query !== undefined ? { q: query } : {}),
+      ...(filters ? Object.fromEntries(Object.entries(REPORT_FILTERS).map(([field, key]) => [key, filters[field]])) : {}),
+      ...(sort ? { sort: sort.key, dir: sort.dir === -1 ? 'desc' : 'asc' } : {}),
+      ...(page !== undefined ? { page: page === 1 ? null : page } : {}),
+      ...(pageSize !== undefined ? { pageSize: pageSize === DEFAULT_PAGE_SIZE ? null : pageSize } : {}),
+    }),
+  })
 
   const dayText = formatDate
   const money = (value) => value.toLocaleString('en-MY', { style: 'currency', currency: 'MYR' })
@@ -114,12 +155,13 @@ export default function AgreementReportPage() {
       const module = agreementModule(row.kind)
       if (canAccess(user, module)) actions.push({
         label: t('row.view'), icon: EyeIcon,
-        onClick: () => setViewingId(row.id),
+        onClick: () => updateParams({ view: row.id, from, to, period: period.preset }),
       })
       if (!row.deletedAt && canDeleteRow(row)) actions.push({
         label: t('row.delete'), icon: TrashIcon, danger: true,
         disabled: row.deleteBlocked,
-        disabledReason: t(row.kind === 'rental' ? 'agreementReport.deleteBlockedByReturn' : 'agreementReport.deleteBlockedByRental'),
+        disabledReason: t(row.kind === 'rental' ? 'agreementReport.deleteBlockedByReturn'
+          : row.machineUnavailable ? 'agreementReport.deleteBlockedByMachineStatus' : 'agreementReport.deleteBlockedByRental'),
         onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } },
       })
       return actions.length ? <RowActions label={row.number} actions={actions} /> : null
@@ -134,7 +176,7 @@ export default function AgreementReportPage() {
       search={{ placeholder: t('agreementReport.search'), label: t('agreementReport.search') }} count={(count) => t('report.count', { count })}
       filters={<>
         <DateRangePicker value={period} max={today}
-          onChange={(next) => { setPeriod(next); table.setPage(1) }} />
+          onChange={(next) => updateParams({ from: next.from, to: next.to, period: next.preset, page: null })} />
         <FilterPill icon={FileCheckIcon} label={t('agreementReport.type')} {...table.filter('kind', ['rental', 'return'], kindText)} />
         <FilterPill icon={BuildingIcon} label={t('customer.col.company')} {...table.filter('customer', companies)} />
         <FilterPill icon={BoxIcon} label={t('nav.machine')} {...table.filter('units', machines)} />
@@ -149,7 +191,7 @@ export default function AgreementReportPage() {
         onCancel: () => setViewingId(null), cancelLabel: t('form.close'),
         primary: { label: t('agreementReport.viewFull'), icon: FileCheckIcon,
           onClick: () => navigate(`/agreement?id=${encodeURIComponent(viewing.id)}${viewing.deletedAt ? '&archive=1' : ''}`, {
-            state: { fromAgreementReport: true, viewingAgreementId: viewing.id },
+            state: { fromAgreementReport: true },
           }),
         },
       }}>

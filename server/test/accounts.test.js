@@ -486,6 +486,7 @@ test('Company and Machine permissions independently authorize create, edit, dele
     if (sql.includes('FROM employee_sessions')) {
       return [[{ ...employee, role_id: roleId, role_name: 'Operator', role_permissions: JSON.stringify(permissions) }]]
     }
+    if (sql.endsWith('FROM machines WHERE id = ? AND deleted_at IS NULL')) return [[]]
     assert.match(sql, /^UPDATE (?:customers|machines) SET deleted_at/)
     return [{ affectedRows: 0 }]
   } })

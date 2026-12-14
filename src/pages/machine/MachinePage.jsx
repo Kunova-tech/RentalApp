@@ -137,9 +137,13 @@ export default function MachinePage() {
       setToast(t('deleteMachine.done', { unit: deleting.unitNo }))
       if (viewing?.id === deleting.id) setViewing(null)
       setDeleting(null)
-    } catch {
+    } catch (error) {
       setUndo(null)
-      setToast(t('machine.error.delete'))
+      if (error.fields?.activeRental) {
+        setMachines((list) => list.map((machine) => machine.id === deleting.id ? { ...machine, hasActiveRental: true } : machine))
+        setDeleting(null)
+      }
+      setToast(t(error.fields?.activeRental ? 'deleteMachine.activeRental' : 'machine.error.delete'))
     } finally {
       mutation.current = false
       setBusyId('')
@@ -187,7 +191,8 @@ export default function MachinePage() {
         canEdit && { label: t('row.edit'), icon: PencilIcon, onClick: () => {
           if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() })
         } },
-        canDelete && { label: t('row.delete'), icon: TrashIcon, danger: true, onClick: () => {
+        canDelete && { label: t('row.delete'), icon: TrashIcon, danger: true,
+          disabled: m.hasActiveRental || m.availability === 'rented_out', disabledReason: t('deleteMachine.activeRental'), onClick: () => {
           if (!mutation.current) setDeleting(m)
         } },
       ].filter(Boolean)} />

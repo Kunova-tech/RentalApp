@@ -75,7 +75,14 @@ export function createMachineService(repository) {
       return get(id)
     },
     async remove(id) {
-      if (!await repository.remove(id)) throw notFound()
+      if (await repository.remove(id)) return
+      const machine = await get(id)
+      if (machine.hasActiveRental) {
+        throw Object.assign(new Error('Return this machine before deleting it.'), {
+          status: 409, fields: { activeRental: true },
+        })
+      }
+      throw notFound()
     },
     async restore(id) {
       if (!await repository.restore(id)) throw notFound()

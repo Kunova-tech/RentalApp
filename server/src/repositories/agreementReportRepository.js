@@ -11,7 +11,7 @@ export async function restoreRentalStatus(connection, id, agreementId, previousS
   const [rows] = await connection.execute('SELECT machine_id FROM processes WHERE id = ?', [id])
   if (!rows.length) return
   const machineId = rows[0].machine_id
-  await connection.execute('SELECT id FROM machines WHERE id = ? FOR UPDATE', [machineId])
+  const [[machine]] = await connection.execute('SELECT id, availability_override, deleted_at FROM machines WHERE id = ? FOR UPDATE', [machineId])
   const [processes] = await connection.execute('SELECT status, returned_at FROM processes WHERE id = ? FOR UPDATE', [id])
   if (!processes[0]?.returned_at) return
   const item = JSON.stringify([{ process: { id } }])
@@ -22,6 +22,11 @@ export async function restoreRentalStatus(connection, id, agreementId, previousS
     WHERE machine_id = ? AND id <> ? AND status = 'enable' AND returned_at IS NULL LIMIT 1 FOR UPDATE`, [machineId, id])
   if (processes[0].status === 'enable' && active.length) {
     throw Object.assign(new Error('This machine has an active rental. Resolve it before deleting this Return Agreement.'), { status: 409 })
+  }
+  if (processes[0].status === 'enable' && (machine?.availability_override || machine?.deleted_at)) {
+    throw Object.assign(new Error('Restore the machine to In Stock before undoing its return.'), {
+      status: 409, fields: { machineUnavailable: true },
+    })
   }
   await connection.execute(`UPDATE processes SET returned_at = NULL, ${previousState ? 'end_date = ?,' : ''}
     updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, previousState ? [previousState.endDate, id] : [id])
@@ -64,13 +69,16 @@ export function createAgreementReportRepository(db) {
       }))
       const ids = [...new Set([...returns.values()].flat())]
       const [[conflicts], [savedReturns]] = await Promise.all([
-        ids.length ? db.execute(`SELECT p.id FROM processes p
+        ids.length ? db.execute(`SELECT p.id, (m.availability_override IS NOT NULL OR m.deleted_at IS NOT NULL) AS unavailable FROM processes p
+          JOIN machines m ON m.id = p.machine_id
           WHERE p.id IN (${ids.map(() => '?').join(', ')}) AND p.status = 'enable' AND p.returned_at IS NOT NULL
-          AND EXISTS (SELECT 1 FROM processes active WHERE active.machine_id = p.machine_id
-            AND active.status = 'enable' AND active.returned_at IS NULL)`, ids) : [[]],
+          AND (m.availability_override IS NOT NULL OR m.deleted_at IS NOT NULL OR EXISTS
+            (SELECT 1 FROM processes active WHERE active.machine_id = p.machine_id
+              AND active.status = 'enable' AND active.returned_at IS NULL))`, ids) : [[]],
         db.execute('SELECT id, snapshot FROM return_agreements'),
       ])
       const conflictingIds = new Set(conflicts.map(({ id }) => id))
+      const unavailableIds = new Set(conflicts.filter(({ unavailable }) => unavailable).map(({ id }) => id))
       const owners = new Map()
       const sourceRentals = new Set()
       for (const row of savedReturns) {
@@ -87,7 +95,10 @@ export function createAgreementReportRepository(db) {
           processIdsIn(jsonValue(row.snapshot)).some((id) => owners.has(id)))
         const hasActiveRental = returns.get(row.id)?.some((id) => conflictingIds.has(id) &&
           !owners.get(id)?.some((owner) => owner !== row.id))
-        return { ...agreementReportJson(row), ...(hasReturnAgreement || hasActiveRental ? { deleteBlocked: true } : {}) }
+        const hasUnavailableMachine = returns.get(row.id)?.some((id) => unavailableIds.has(id) &&
+          !owners.get(id)?.some((owner) => owner !== row.id))
+        return { ...agreementReportJson(row), ...(hasReturnAgreement || hasActiveRental ? { deleteBlocked: true } : {}),
+          ...(hasUnavailableMachine ? { machineUnavailable: true } : {}) }
       })
     },
     async remove(id, user, authorizeDelete) {

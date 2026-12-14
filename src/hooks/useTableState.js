@@ -41,12 +41,16 @@ const matchesFilter = (value, selected) => Array.isArray(value)
 // initialFilters: selected filters when the table opens
 // initialSort:  e.g. { key: 'name', dir: 1 }
 // Pass the result straight to <TableCard table={...}>.
-export function useTableState({ rows, searchFields, filterKeys = [], initialFilters, initialSort }) {
-  const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState(() => ({ ...emptyFilters(filterKeys), ...initialFilters }))
-  const [sort, setSort] = useState(initialSort)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+export function useTableState({ rows, searchFields, filterKeys = [], initialFilters, initialSort, state, onStateChange }) {
+  const [localState, setLocalState] = useState(() => ({
+    query: '', filters: { ...emptyFilters(filterKeys), ...initialFilters },
+    sort: initialSort, page: 1, pageSize: DEFAULT_PAGE_SIZE,
+  }))
+  const { query, filters, sort, page, pageSize } = state ?? localState
+  const update = (changes) => {
+    if (onStateChange) onStateChange(changes)
+    else setLocalState((current) => ({ ...current, ...changes }))
+  }
 
   // Does a row pass the search and the filters? `skip` leaves one filter out,
   // so each filter option can show how many rows it would give.
@@ -79,30 +83,17 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialFilt
   )
   const filtering = Object.values(filters).some((values) => values.length > 0)
 
-  const search = (value) => {
-    setQuery(value)
-    setPage(1)
-  }
-
-  const clearFilters = () => {
-    setFilters(emptyFilters(Object.keys(filters)))
-    setPage(1)
-  }
-
-  const resetFilters = () => {
-    setFilters({ ...emptyFilters(Object.keys(filters)), ...initialFilters })
-    setPage(1)
-  }
+  const defaultFilters = () => ({ ...emptyFilters(Object.keys(filters)), ...initialFilters })
 
   return {
     total: rows.length,
     list,
     query,
-    search,
+    search: (value) => update({ query: value, page: 1 }),
     filters,
     filtering,
-    clearFilters,
-    resetFilters,
+    clearFilters: () => update({ filters: emptyFilters(Object.keys(filters)), page: 1 }),
+    resetFilters: () => update({ filters: defaultFilters(), page: 1 }),
     // Props for one <FilterPill>: its options (with counts), the choice and the change handler
     filter: (key, values, labelOf = (v) => v) => ({
       options: values.map((value) => ({
@@ -111,20 +102,14 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialFilt
         count: rows.filter((r) => passes(r, key) && matchesFilter(r[key], [value])).length,
       })),
       selected: filters[key],
-      onChange: (selected) => {
-        setFilters((f) => ({ ...f, [key]: selected }))
-        setPage(1)
-      },
+      onChange: (selected) => update({ filters: { ...filters, [key]: selected }, page: 1 }),
     }),
     sort,
-    sortBy: (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 })),
+    sortBy: (key) => update({ sort: { key, dir: sort.key === key ? -sort.dir : 1 } }),
     ...paginate(list, page, pageSize),
-    setPage,
+    setPage: (page) => update({ page }),
     pageSize,
-    changePageSize: (size) => {
-      setPageSize(size)
-      setPage(1)
-    },
+    changePageSize: (pageSize) => update({ pageSize, page: 1 }),
     // After adding a row: restore default filters and go to the page where it lands.
     // nextRows is the full list including the new row.
     showRow: (id, nextRows) => {
@@ -132,9 +117,7 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialFilt
         ([key, values]) => !values.length || matchesFilter(row[key], values),
       ))
       const index = sortRows(visible, sort).findIndex((r) => r.id === id)
-      setQuery('')
-      resetFilters()
-      setPage(Math.floor(Math.max(index, 0) / pageSize) + 1)
+      update({ query: '', filters: defaultFilters(), page: Math.floor(Math.max(index, 0) / pageSize) + 1 })
     },
   }
 }

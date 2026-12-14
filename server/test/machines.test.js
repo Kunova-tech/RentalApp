@@ -157,7 +157,7 @@ test('machine API creates, lists, reads, updates, patches condition, deletes and
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(edited)] },
     { sql: /^UPDATE machines SET machine_condition = \? WHERE id = \? AND deleted_at IS NULL$/, params: ['used', 1], result: { affectedRows: 1 } },
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
-    { sql: /^UPDATE machines SET deleted_at = CURRENT_TIMESTAMP\(3\) WHERE id = \? AND deleted_at IS NULL$/, params: [1], result: { affectedRows: 1 } },
+    { sql: /^UPDATE machines SET deleted_at = CURRENT_TIMESTAMP\(3\) WHERE id = \? AND deleted_at IS NULL AND NOT EXISTS/, params: [1], result: { affectedRows: 1 } },
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [] },
     { sql: /^UPDATE machines SET deleted_at = NULL WHERE id = \? AND deleted_at IS NOT NULL$/, params: [1], result: { affectedRows: 1 } },
     { sql: /SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL/, params: [1], result: [row(used)] },
@@ -229,6 +229,7 @@ test('missing and deleted machines cannot be updated, toggled, deleted or restor
     { sql: /^UPDATE machines SET supplier/, result: { affectedRows: 0 } },
     { sql: /^UPDATE machines SET machine_condition/, result: { affectedRows: 0 } },
     { sql: /^UPDATE machines SET deleted_at = CURRENT_TIMESTAMP/, result: { affectedRows: 0 } },
+    { sql: /^SELECT [\s\S]+ FROM machines WHERE id = \? AND deleted_at IS NULL$/, result: [] },
     { sql: /^UPDATE machines SET deleted_at = NULL/, result: { affectedRows: 0 } },
   ])
   assert.equal((await request('/1', 'PUT', machine)).status, 404)
