@@ -89,7 +89,7 @@ export default function DateRangePicker({ value, onChange, min, max, today = max
 
   // A quick choice applies straight away
   const pickPreset = (preset) => {
-    onChange({ ...presetRange(preset, max), preset })
+    onChange({ ...presetRange(preset, today), preset })
     close()
   }
 

@@ -71,6 +71,12 @@ export default function AgreementReportPage() {
     return () => { clearTimeout(timer); controller.abort() }
   }, [retry])
 
+  const reload = () => {
+    setError('')
+    setLoading(true)
+    setRetry((count) => count + 1)
+  }
+
   const remove = async () => {
     if (!deleting || saving.current) return
     saving.current = true
@@ -83,6 +89,7 @@ export default function AgreementReportPage() {
         : row))
       setDeleting(null)
       setToast(t('agreementReport.deleted'))
+      reload()
     } catch (error) {
       setDeleteError(error.fields?.linkedReturnAgreement ? t('agreementReport.deleteBlockedByReturn')
         : error.fields?.machineUnavailable ? t('agreementReport.deleteBlockedByMachineStatus')
@@ -174,7 +181,7 @@ export default function AgreementReportPage() {
 
   return <div className="report-page">
     <TableCard table={table} label={t('nav.agreementReport')} loading={loading} loadingText={t('report.loading')} loadError={error}
-      onRetry={() => { setError(''); setLoading(true); setRetry((n) => n + 1) }}
+      onRetry={reload}
       search={{ placeholder: t('agreementReport.search'), label: t('agreementReport.search') }} count={(count) => t('report.count', { count })}
       filters={<>
         <DateRangePicker value={period} max={today}

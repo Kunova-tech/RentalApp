@@ -119,7 +119,7 @@ export default function MachinePastServices({ machineId }) {
 
   return <div className="side-panel__body machine-service-history">
     <div className="machine-service-history__toolbar">
-      <DateRangePicker value={period} onChange={setPeriod} max={malaysiaDate()} allowAll
+      <DateRangePicker value={period} onChange={setPeriod} today={malaysiaDate()} allowAll
         label={t('machine.service.date')} disabled={loading || loadError} />
     </div>
     {editing && canEdit && <ServiceForm key={editing.id} record={editing} busy={busy} error={deleting ? '' : mutationError}
