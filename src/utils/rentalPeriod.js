@@ -69,11 +69,10 @@ export function rentalPeriodCalendar({ rentalDate, endDate, onChange, t }) {
       period: { endDate, onChange: ({ rentalDate, endDate: selectedEnd }) =>
         onChange({ rentalDate, endDate: selectedEnd === rentalDate ? '' : selectedEnd }), shortcuts: {
         label: t('rentalPeriod.duration'),
-        options: [{ value: '', label: t('rentalPeriod.manual') },
-          ...Array.from({ length: 12 }, (_, index) => ({ value: index + 1,
-            label: t(index === 0 ? 'rentalPeriod.oneMonth' : 'rentalPeriod.months', { count: index + 1 }) }))],
-        isDisabled: (start, count) => !validRentalDate(start) || Boolean(count && !rentalMonthEnd(start, count)),
-        onSelect: (start, count) => onChange({ rentalDate: start, endDate: count ? rentalMonthEnd(start, count) : '' }),
+        options: Array.from({ length: 12 }, (_, index) => ({ value: index + 1,
+          label: t(index === 0 ? 'rentalPeriod.oneMonth' : 'rentalPeriod.months', { count: index + 1 }) })),
+        isDisabled: (start, count) => !rentalMonthEnd(start, count),
+        onSelect: (start, count) => onChange({ rentalDate: start, endDate: rentalMonthEnd(start, count) }),
       } },
       onChange: ({ target: { value } }) => {
         onChange({ rentalDate: value, endDate: months ? rentalMonthEnd(value, months) : endDate })

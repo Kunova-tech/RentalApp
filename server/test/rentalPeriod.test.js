@@ -55,17 +55,15 @@ test('the shared rental calendar offers month shortcuts and keeps the end date o
   })
   assert.equal(end.min, '2026-12-02')
   assert.deepEqual(start.period.shortcuts.options.map(({ value }) => value),
-    ['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
   assert.equal(start.period.shortcuts.isDisabled('', 2), true)
   start.period.shortcuts.onSelect('2026-12-02', 3)
-  start.period.shortcuts.onSelect('2026-12-02', '')
   start.onChange({ target: { value: '2026-12-10' } })
   end.onChange({ target: { value: '' } })
   start.period.onChange({ rentalDate: '2026-12-14', endDate: '2026-12-14' })
   start.period.onChange({ rentalDate: '2026-12-14', endDate: '2026-12-20' })
   assert.deepEqual(changes, [
     { rentalDate: '2026-12-02', endDate: '2027-03-01' },
-    { rentalDate: '2026-12-02', endDate: '' },
     { rentalDate: '2026-12-10', endDate: '2027-02-09' },
     { rentalDate: '2026-12-02', endDate: '' },
     { rentalDate: '2026-12-14', endDate: '' },
