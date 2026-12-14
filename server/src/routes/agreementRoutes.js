@@ -153,6 +153,18 @@ export function createAgreementRoutes(repository, processService, customerServic
       }
       return true
     }
+    const equipmentLock = path.match(/^\/api\/agreements\/([^/]+)\/lock-equipment$/)
+    if (equipmentLock) {
+      requirePermission(req.user, 'agreement')
+      if (req.method !== 'POST') { json(res, 405, { error: 'Method not allowed.' }); return true }
+      const body = await readJson(req)
+      if (!validId(equipmentLock[1]) || !validId(body?.token)) {
+        throw Object.assign(new Error('Invalid equipment editing session.'), { status: 400 })
+      }
+      await repository.closeEquipmentEdit(equipmentLock[1].toLowerCase(), body.token, req.user.id)
+      json(res, 200, { data: null })
+      return true
+    }
     const match = path.match(/^\/api\/agreements\/([^/]+)$/)
     if (match && match[1] !== 'number') {
       if (!validId(match[1])) throw Object.assign(new Error('Invalid agreement ID.'), { status: 400 })
@@ -166,7 +178,9 @@ export function createAgreementRoutes(repository, processService, customerServic
         const snapshot = body?.snapshot
         if ((body?.saveDefaults !== undefined && typeof body.saveDefaults !== 'boolean') || (body?.autoNumber !== undefined && typeof body.autoNumber !== 'boolean') || !['rental', 'return'].includes(body?.kind) || !object(snapshot) || !object(snapshot.values)
           || (body.processCompanyId !== undefined && (body.kind !== 'rental' || typeof body.processCompanyId !== 'string'))
-          || (body.editRentalEquipment !== undefined && (body.editRentalEquipment !== true || !body.processCompanyId || body.kind !== 'rental'))
+          || (body.equipmentEditToken !== undefined && (!validId(body.equipmentEditToken) ||
+            (body.kind === 'rental' ? !body.processCompanyId : body.verifyReturns !== true)))
+          || body.editRentalEquipment !== undefined
           || (body.verifyReturns !== undefined && (body.kind !== 'return' || body.verifyReturns !== true))
           || (snapshot?.sourceRentalId !== undefined && (body.kind !== 'return' || !validId(snapshot.sourceRentalId)))
           || typeof snapshot.values.no !== 'string' || !snapshot.values.no.trim() || snapshot.values.no.length > 120
@@ -188,11 +202,11 @@ export function createAgreementRoutes(repository, processService, customerServic
           throw Object.assign(new Error(message), { status: 400 })
         }
         snapshot.values.no = snapshot.values.no.trim()
-        const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot)
-          : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user, body.editRentalEquipment)
+        const prepareSnapshot = body.verifyReturns ? processService.prepareReturnAgreement(snapshot, Boolean(body.equipmentEditToken))
+          : body.processCompanyId === undefined ? undefined : processService.prepareRentalAgreement(snapshot, body.processCompanyId, req.user, Boolean(body.equipmentEditToken))
         const saveDefaults = body.saveDefaults && canSaveAgreementDefaults(req.user, body.kind)
         const saved = await repository.save(id, body.kind, snapshot, req.user.id, body.autoNumber, saveDefaults, req.user, prepareSnapshot,
-          (action) => requirePermission(req.user, module, action), body.editRentalEquipment,
+          (action) => requirePermission(req.user, module, action), body.equipmentEditToken,
           body.kind === 'return' && !body.verifyReturns ? processService.prepareReturnAgreement(snapshot) : undefined)
         json(res, 200, { data: saved })
       } else json(res, 405, { error: 'Method not allowed.' })

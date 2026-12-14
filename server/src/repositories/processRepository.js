@@ -159,15 +159,16 @@ export function createProcessRepository(db) {
       const processes = new Map()
       const previousReturnStates = {}
       let originalCompanyId
-      for (const { id, pricing } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
+      for (const { id, pricing, retained } of entries.toSorted((a, b) => a.id.localeCompare(b.id))) {
         const item = JSON.stringify([{ process: { id } }])
-        const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id, DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
+        const [rows] = await connection.execute(`SELECT p.returned_at, p.customer_id, p.price, p.rate, p.rate_unit,
+          DATE_FORMAT(p.rental_date, '%Y-%m-%d') AS rental_date, DATE_FORMAT(p.end_date, '%Y-%m-%d') AS end_date,
           EXISTS (SELECT 1 FROM agreements a WHERE a.kind = 'rental' AND (? IS NULL OR a.id = ?) AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_rental,
           EXISTS (SELECT 1 FROM return_agreements a WHERE a.id <> ? AND JSON_CONTAINS(a.snapshot, ?, '$.items')) AS has_return
           FROM processes p WHERE p.id = ? FOR UPDATE`, [sourceRentalId, sourceRentalId, item, agreementId, item, id])
         const row = rows[0]
         if (!row?.has_rental || row.has_return) throw invalid()
-        if (!agreementId && sourceRentalId && row.returned_at) {
+        if (!retained && sourceRentalId && row.returned_at) {
           const [deletedReturns] = await connection.execute(`SELECT id FROM agreement_reports
             WHERE kind = 'return' AND deleted_at IS NOT NULL AND JSON_CONTAINS(snapshot, ?, '$.items')
             AND (JSON_UNQUOTE(JSON_EXTRACT(snapshot, '$.sourceRentalId')) = ?
@@ -176,7 +177,8 @@ export function createProcessRepository(db) {
         }
         if (!agreementId && !sourceRentalId && (!row.customer_id || (originalCompanyId && originalCompanyId !== row.customer_id))) throw invalid()
         originalCompanyId = row.customer_id
-        previousReturnStates[id] = { wasReturned: Boolean(row.returned_at), endDate: row.end_date }
+        previousReturnStates[id] = { wasReturned: Boolean(row.returned_at), endDate: row.end_date,
+          rentalDate: row.rental_date, customerId: row.customer_id, price: row.price, rate: row.rate, rateUnit: row.rate_unit }
         if (!row.returned_at && !await confirmProcessReturn(connection, id)) throw invalid()
         await connection.execute(`UPDATE processes SET rental_date = COALESCE(?, rental_date), end_date = ?, returned_at = ?,
           customer_id = COALESCE(?, customer_id), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`,

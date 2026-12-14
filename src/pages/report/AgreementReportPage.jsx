@@ -59,7 +59,10 @@ export default function AgreementReportPage() {
       setAgreements((rows) => rows.map((row) => row.id === updated.id ? updated : row))
       setDeleting(null)
       setToast(t('agreementReport.deleted'))
-    } catch (error) { setDeleteError(error.status === 409 ? error.message : t('agreementReport.deleteError')) }
+    } catch (error) {
+      setDeleteError(error.fields?.linkedReturnAgreement ? t('agreementReport.deleteBlockedByReturn')
+        : error.status === 409 ? error.message : t('agreementReport.deleteError'))
+    }
     finally { saving.current = false; setBusy(false) }
   }
 
@@ -115,7 +118,8 @@ export default function AgreementReportPage() {
       // })
       if (canDeleteRow(row)) actions.push({
         label: t('row.delete'), icon: TrashIcon, danger: true,
-        disabled: row.deleteBlocked, disabledReason: t('agreementReport.deleteBlockedByRental'),
+        disabled: row.deleteBlocked,
+        disabledReason: t(row.kind === 'rental' ? 'agreementReport.deleteBlockedByReturn' : 'agreementReport.deleteBlockedByRental'),
         onClick: () => { if (!saving.current) { setDeleteError(''); setDeleting(row) } },
       })
       return actions.length ? <RowActions label={row.number} actions={actions} /> : null

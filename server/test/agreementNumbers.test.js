@@ -18,6 +18,7 @@ function fixture(t) {
     const processId = JSON.parse(candidate)[0].process.id
     return Number(JSON.parse(source).items.some((item) => item.process?.id === processId))
   })
+  sqlite.function('JSON_UNQUOTE', (value) => value)
   t.after(() => sqlite.close())
   sqlite.exec(`CREATE TABLE agreements (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL, snapshot TEXT NOT NULL,
       created_by TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP,

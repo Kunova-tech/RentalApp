@@ -6,7 +6,7 @@ const timestamp = (value) => value instanceof Date ? value.toISOString() : value
 const processIdsIn = (snapshot) => [...new Set((snapshot?.items ?? []).map((item) => item.process?.id)
   .filter(isProcessId).map((id) => id.toLowerCase()))]
 
-async function restoreRentalStatus(connection, id, agreementId, previousState) {
+export async function restoreRentalStatus(connection, id, agreementId, previousState, restoreDetails = false) {
   if (previousState?.wasReturned) return
   const [rows] = await connection.execute('SELECT machine_id FROM processes WHERE id = ?', [id])
   if (!rows.length) return
@@ -25,6 +25,10 @@ async function restoreRentalStatus(connection, id, agreementId, previousState) {
   }
   await connection.execute(`UPDATE processes SET returned_at = NULL, ${previousState ? 'end_date = ?,' : ''}
     updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, previousState ? [previousState.endDate, id] : [id])
+  if (restoreDetails && previousState?.rentalDate) {
+    await connection.execute('UPDATE processes SET rental_date = ?, customer_id = ?, price = ?, rate = ?, rate_unit = ? WHERE id = ?',
+      [previousState.rentalDate, previousState.customerId, previousState.price, previousState.rate, previousState.rateUnit, id])
+  }
 }
 
 export function agreementReportJson(row) {
@@ -51,29 +55,31 @@ export function createAgreementReportRepository(db) {
         return [row.id, processIdsIn(snapshot).filter((id) => !snapshot.previousReturnStates?.[id]?.wasReturned)]
       }))
       const ids = [...new Set([...returns.values()].flat())]
-      if (!ids.length) return rows.map(agreementReportJson)
-
       const [[conflicts], [savedReturns]] = await Promise.all([
-        db.execute(`SELECT p.id FROM processes p
+        ids.length ? db.execute(`SELECT p.id FROM processes p
           WHERE p.id IN (${ids.map(() => '?').join(', ')}) AND p.status = 'enable' AND p.returned_at IS NOT NULL
           AND EXISTS (SELECT 1 FROM processes active WHERE active.machine_id = p.machine_id
-            AND active.status = 'enable' AND active.returned_at IS NULL)`, ids),
+            AND active.status = 'enable' AND active.returned_at IS NULL)`, ids) : [[]],
         db.execute('SELECT id, snapshot FROM return_agreements'),
       ])
       const conflictingIds = new Set(conflicts.map(({ id }) => id))
       const owners = new Map()
+      const sourceRentals = new Set()
       for (const row of savedReturns) {
-        for (const id of processIdsIn(jsonValue(row.snapshot))) {
-          if (!conflictingIds.has(id)) continue
+        const snapshot = jsonValue(row.snapshot)
+        if (snapshot?.sourceRentalId) sourceRentals.add(snapshot.sourceRentalId)
+        for (const id of processIdsIn(snapshot)) {
           const agreements = owners.get(id) ?? []
           agreements.push(row.id)
           owners.set(id, agreements)
         }
       }
       return rows.map((row) => {
-        const deleteBlocked = returns.get(row.id)?.some((id) => conflictingIds.has(id) &&
+        const hasReturnAgreement = row.kind === 'rental' && !row.deleted_at && (sourceRentals.has(row.id) ||
+          processIdsIn(jsonValue(row.snapshot)).some((id) => owners.has(id)))
+        const hasActiveRental = returns.get(row.id)?.some((id) => conflictingIds.has(id) &&
           !owners.get(id)?.some((owner) => owner !== row.id))
-        return { ...agreementReportJson(row), ...(deleteBlocked ? { deleteBlocked: true } : {}) }
+        return { ...agreementReportJson(row), ...(hasReturnAgreement || hasActiveRental ? { deleteBlocked: true } : {}) }
       })
     },
     async remove(id, user, authorizeDelete) {
@@ -86,7 +92,20 @@ export function createAgreementReportRepository(db) {
         authorizeDelete?.(report.kind)
         if (!report.deleted_at) {
           const snapshot = jsonValue(report.snapshot)
-          for (const processId of processIdsIn(snapshot).sort()) {
+          const processIds = processIdsIn(snapshot).sort()
+          if (report.kind === 'rental') {
+            if (processIds.length) {
+              await connection.execute(`SELECT id FROM processes WHERE id IN (${processIds.map(() => '?').join(', ')}) ORDER BY id FOR UPDATE`, processIds)
+            }
+            const linkedItems = processIds.map((processId) => JSON.stringify([{ process: { id: processId } }]))
+            const conditions = ["JSON_UNQUOTE(JSON_EXTRACT(snapshot, '$.sourceRentalId')) = ?",
+              ...linkedItems.map(() => "JSON_CONTAINS(snapshot, ?, '$.items')")]
+            const [returns] = await connection.execute(`SELECT id FROM return_agreements WHERE ${conditions.join(' OR ')} LIMIT 1 FOR UPDATE`, [id, ...linkedItems])
+            if (returns.length) throw Object.assign(new Error('This Rental Agreement has a saved Return Agreement. Delete the Return Agreement first.'), {
+              status: 409, fields: { linkedReturnAgreement: true },
+            })
+          }
+          for (const processId of processIds) {
             if (report.kind === 'rental') await deleteProcessInTransaction(connection, processId, false, user)
             else await restoreRentalStatus(connection, processId, id, snapshot.previousReturnStates?.[processId])
           }

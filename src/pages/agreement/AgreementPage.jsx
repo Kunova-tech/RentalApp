@@ -160,6 +160,27 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const [saving, setSaving] = useState(false)
   const [editingRequested, setEditing] = useState(!savedAgreement || startInEditMode)
   const [equipmentLocked, setEquipmentLocked] = useState(Boolean(savedAgreement))
+  const [equipmentEditToken, setEquipmentEditToken] = useState(null)
+  const equipmentTokenRef = useRef(null)
+  const pageOpen = useRef(false)
+  useEffect(() => {
+    pageOpen.current = true
+    const close = () => {
+      pageOpen.current = false
+      const token = equipmentTokenRef.current
+      equipmentTokenRef.current = null
+      if (token) void agreementApi.closeEquipmentEdit(requestId, token).catch(() => {})
+    }
+    const hide = () => { close(); setEquipmentEditToken(null) }
+    const show = () => { pageOpen.current = true }
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', show)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', show)
+      close()
+    }
+  }, [requestId])
   const customizeSnapshot = useRef(null)
   const [saveError, setSaveError] = useState('')
   const [items, setItems] = useState(() => {
@@ -186,12 +207,14 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   const [optionsRetry, setOptionsRetry] = useState(0)
   const [selectingReturn, setSelectingReturn] = useState(false)
   const [returnRental, setReturnRental] = useState(null)
+  const [confirmedReturnIds, setConfirmedReturnIds] = useState([])
   const [returnSourceOpen, setReturnSourceOpen] = useState(true)
   const directRental = kind === 'rental' && !draft && !savedAgreement
   const directReturn = kind === 'return' && !draft && !savedAgreement
   const processesSaved = directRental && items.some((item) => item.process)
-  const canBuildProcesses = editing && ((directRental && !equipmentLocked && !processesSaved) || (kind === 'rental' && equipmentLocked))
-  const canSelectReturns = editing && directReturn && !equipmentLocked
+  const canBuildProcesses = editing && ((directRental && !equipmentLocked && !processesSaved) ||
+    (kind === 'rental' && equipmentLocked && Boolean(equipmentEditToken)))
+  const canSelectReturns = editing && directReturn && (!equipmentLocked || Boolean(equipmentEditToken && returnRental))
   const canPickEquipment = canBuildProcesses || canSelectReturns
   const canSaveAgreement = Boolean(draft || savedAgreement || processesSaved || (directReturn && items.length))
   const canSubmitAgreement = canPickEquipment
@@ -541,12 +564,13 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
 
   const selectReturnRental = async (event) => {
     const id = event.target.value
-    if (!id || id === returnRental?.id || selectingReturn || savingRef.current) return
+    if (!id || id === returnRental?.id || equipmentLocked || selectingReturn || savingRef.current) return
     setSelectingReturn(true)
     setSaveError('')
     try {
       const rental = await agreementApi.returnRental(id)
       setReturnRental({ ...rental, id })
+      setConfirmedReturnIds([])
       setCompanyId(rental.customerId ?? '')
       setValues((current) => ({ ...rental.values, no: current.no, date: malaysiaDate() }))
       setItems(rental.equipment.map(({ item }) => item))
@@ -566,6 +590,10 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   }
 
   const removeMachine = (id) => {
+    if (kind === 'rental' && equipmentLocked && items.some((item) => item.id === id && item.process?.returnedAt)) {
+      setSaveError(t('agreement.equipmentRemovalBlocked'))
+      return
+    }
     const remaining = items.filter((item) => item.id !== id)
     setItems(remaining)
     if (items.some((item) => item.id === id && item.existingProcess)) updateLinkedDates(remaining)
@@ -629,9 +657,19 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
         ...(canSelectReturns && companyId ? { customerId: companyId } : {}),
         totals: { rental, total },
       }, !numberEdited.current, false, canBuildProcesses ? companyId : undefined,
-      kind === 'return' && !equipmentLocked ? true : undefined, canBuildProcesses && equipmentLocked ? true : undefined)
+      kind === 'return' && (!equipmentLocked || canSelectReturns) ? true : undefined,
+      canPickEquipment && equipmentLocked ? equipmentEditToken : undefined)
+      if (saved.equipmentEditToken) {
+        if (!pageOpen.current) {
+          void agreementApi.closeEquipmentEdit(requestId, saved.equipmentEditToken).catch(() => {})
+          return
+        }
+        equipmentTokenRef.current = saved.equipmentEditToken
+        setEquipmentEditToken(saved.equipmentEditToken)
+      }
       setValues(saved.snapshot?.values ?? { ...documentValues, no: saved.number })
       setItems(saved.snapshot?.items ?? described)
+      if (kind === 'return') setConfirmedReturnIds((saved.snapshot?.items ?? described).map((item) => item.id))
       if (saved.snapshot) {
         if (saved.snapshot.customerId) setCompanyId(saved.snapshot.customerId)
         setSnapshotVersion(saved.snapshot.version ?? 1)
@@ -649,6 +687,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
       setToast(t(canBuildProcesses ? 'agreement.rentalAndProcessesSaved' : 'agreement.saved', { no: saved.number }))
     } catch (error) {
       setSaveError(error.fields?.agreementNumber ? t(error.fields.agreementNumber)
+        : error.fields?.equipmentLocked ? t('agreement.equipmentEditingClosed')
+        : error.fields?.equipmentRemoval ? t('agreement.equipmentRemovalBlocked')
         : error.fields?.rentalEquipment ? t('agreement.rentalEquipmentError')
         : error.fields?.machineId ? t('agreement.stockChanged') : error.message || t('agreement.saveError'))
       if (error.fields?.machineId || error.fields?.returnedEquipment || error.fields?.rentalEquipment) setOptionsRetry((count) => count + 1)
@@ -909,13 +949,16 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
           </div>
           <div className="agr-return-source__content" id={`${scope}-return-source-content`} hidden={!returnSourceOpen}>
             <Dropdown id={`${scope}-return-source`} value={returnRental?.id ?? ''}
-              disabled={!ready || saving || selectingReturn || customizing || !options?.sourceRentals?.length}
+              disabled={equipmentLocked || !ready || saving || selectingReturn || customizing || !options?.sourceRentals?.length}
               placeholder={t(options && !options.sourceRentals?.length ? 'agreement.noOpenRentalAgreements' : 'agreement.selectRentalAgreement')}
               options={options?.sourceRentals?.map(({ id, number, customer }) => ({ value: id,
                 label: [number, customer].filter(Boolean).join(' · '),
               })) ?? []}
               onChange={selectReturnRental} />
-            {returnRental?.summary && <RentalSourceSummary summary={returnRental.summary} />}
+            {returnRental?.summary && <RentalSourceSummary summary={{ ...returnRental.summary,
+              equipment: returnRental.summary.equipment.map((line) => confirmedReturnIds.includes(line.item.id)
+                ? { ...line, status: 'returned' } : line),
+            }} />}
           </div>
         </aside>}
         <div className="agr-document-pane">

@@ -671,8 +671,8 @@ export default function AgreementPaper({
             index={i}
             equipmentLocked={equipmentLocked}
             onItem={onItem}
-            removeMachine={processControls?.removeMachine}
-            machinePicker={processControls?.machinePicker}
+            removeMachine={kind === 'rental' && items[i].process?.returnedAt ? undefined : processControls?.removeMachine}
+            machinePicker={kind === 'rental' && items[i].process?.returnedAt ? undefined : processControls?.machinePicker}
           />
         ))}
       </tbody>
