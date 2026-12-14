@@ -31,6 +31,8 @@ export function paginate(list, page, pageSize) {
 }
 
 const emptyFilters = (keys) => Object.fromEntries(keys.map((k) => [k, []]))
+const matchesFilter = (value, selected) => Array.isArray(value)
+  ? value.some((entry) => selected.includes(entry)) : selected.includes(value)
 
 // Everything a list page needs to drive its table: search, filters, sort and pages.
 // rows:         the full list (with any worked-out fields already added)
@@ -61,7 +63,7 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialFilt
       )
         return false
       return Object.entries(filters).every(
-        ([key, values]) => key === skip || !values.length || values.includes(row[key]),
+        ([key, values]) => key === skip || !values.length || matchesFilter(row[key], values),
       )
     },
     [query, filters, searchFields],
@@ -106,7 +108,7 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialFilt
       options: values.map((value) => ({
         value,
         label: labelOf(value),
-        count: rows.filter((r) => passes(r, key) && r[key] === value).length,
+        count: rows.filter((r) => passes(r, key) && matchesFilter(r[key], [value])).length,
       })),
       selected: filters[key],
       onChange: (selected) => {
@@ -127,7 +129,7 @@ export function useTableState({ rows, searchFields, filterKeys = [], initialFilt
     // nextRows is the full list including the new row.
     showRow: (id, nextRows) => {
       const visible = nextRows.filter((row) => Object.entries(initialFilters ?? {}).every(
-        ([key, values]) => !values.length || values.includes(row[key]),
+        ([key, values]) => !values.length || matchesFilter(row[key], values),
       ))
       const index = sortRows(visible, sort).findIndex((r) => r.id === id)
       setQuery('')

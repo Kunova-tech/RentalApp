@@ -18,6 +18,7 @@ import AgreementPaper from './AgreementPaper'
 import RentalSourceSummary from './RentalSourceSummary'
 import CustomerDetailsPanel from '../customer/CustomerDetailsPanel'
 import { agreementApi } from '../../api/agreementApi'
+import { agreementReportApi } from '../../api/agreementReportApi'
 import { agreementCharges, validAgreementRate } from '../../utils/agreementCharges'
 import { customerApi } from '../../api/customerApi'
 import { paginateAgreement } from '../../utils/agreementPagination'
@@ -117,7 +118,7 @@ function AgreementTabs({ kind, onSwitch, scope = 'agr' }) {
 // loaded from the database for each kind. "Customize Fields" lets the user add, delete and
 // move fields; that layout is remembered for new agreements. Typing a Unit No in an item
 // fills in the machine's model, serial no and full replacement value.
-function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, savedAgreement, startInEditMode = false, allowEditing = true, scope = 'agr' }) {
+function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, savedAgreement, startInEditMode = false, allowEditing = true, archived = false, scope = 'agr' }) {
   const { t } = useLanguage()
   const { user } = useAuth()
   const location = useLocation()
@@ -194,8 +195,8 @@ function AgreementDocument({ kind, active, onSwitch, onBack, onNew, draft, saved
   } : null)
   const canEditCompanies = canAccess(user, 'company', 'edit')
   const canSaveDefaults = canSaveAgreementDefaults(user, kind)
-  const canEditDocument = canAccess(user, agreementModule(kind), equipmentLocked ? 'edit' : 'create') &&
-    (equipmentLocked || allowEditing)
+  const canEditDocument = !archived && (equipmentLocked || allowEditing) &&
+    canAccess(user, agreementModule(kind), equipmentLocked ? 'edit' : 'create')
   const editing = editingRequested && canEditDocument
   const [selectedCompanyId, setCompanyId] = useState(() => savedAgreement?.snapshot.customerId ?? '')
   const [editingCompany, setEditingCompany] = useState(null)
@@ -1092,7 +1093,7 @@ function NewAgreementPage({ canCreateRental, canCreateReturn, canViewProcess, vi
   })
 }
 
-function SavedAgreementPage({ id }) {
+function SavedAgreementPage({ id, archived }) {
   const { state } = useLocation()
   const navigate = useNavigate()
   const { t } = useLanguage()
@@ -1101,8 +1102,8 @@ function SavedAgreementPage({ id }) {
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const onBack = () => {
-    if (state?.fromAgreementReport) {
-      navigate('/report/agreement')
+    if (archived || state?.fromAgreementReport) {
+      navigate('/report/agreement', { state: { viewingAgreementId: state?.viewingAgreementId ?? id } })
       return
     }
     const processState = state?.agreementMode ? { agreementMode: state.agreementMode }
@@ -1112,7 +1113,8 @@ function SavedAgreementPage({ id }) {
   useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      agreementApi.get(id, controller.signal)
+      const load = archived ? agreementReportApi.archived : agreementApi.get
+      load(id, controller.signal)
         .then((row) => {
           if (controller.signal.aborted) return
           if (row) setAgreement(row)
@@ -1121,14 +1123,14 @@ function SavedAgreementPage({ id }) {
         .catch(() => { if (!controller.signal.aborted) setError(t('agreement.loadError')) })
     }, 0)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [id, retry, t])
+  }, [id, archived, retry, t])
   if (!agreement) return <section className="agr-card">
     <div className="agr-toolbar"><button type="button" className="btn" onClick={onBack}>{t('agreement.back')}</button></div>
     {error ? <div className="form-summary" role="alert">{error} <button type="button" className="btn" onClick={() => { setError(''); setRetry((n) => n + 1) }}>{t('customer.retry')}</button></div> : <p role="status">{t('process.loading')}</p>}
   </section>
   const startInEditMode = state?.editAgreement === true && canAccess(user, agreementModule(agreement.kind), 'edit')
   return <AgreementDocument key={agreement.id} kind={agreement.kind} active savedAgreement={agreement}
-    startInEditMode={startInEditMode} onBack={onBack} />
+    startInEditMode={startInEditMode && !archived} archived={archived} onBack={onBack} />
 }
 
 export default function AgreementPage() {
@@ -1138,7 +1140,7 @@ export default function AgreementPage() {
   const params = new URLSearchParams(search)
   const id = params.get('id')
   if (!canAccess(user, 'agreement')) return <p role="alert">{t('roles.noAccess')}</p>
-  if (id) return <SavedAgreementPage key={id} id={id} />
+  if (id) return <SavedAgreementPage key={`${id}-${params.has('archive')}`} id={id} archived={params.has('archive')} />
   const canViewProcess = canAccess(user, 'process')
   const visibleKinds = KINDS.filter((kind) => canAccess(user, agreementModule(kind)))
   const canCreateRental = canAccess(user, 'rentalAgreement', 'create')

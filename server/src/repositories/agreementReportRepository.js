@@ -43,11 +43,19 @@ export function agreementReportJson(row) {
     hireFrom: values.hireFrom || '', hireTo: values.hireTo || '',
     total: total == null || total === '' || !Number.isFinite(Number(total)) ? null : Number(total),
     createdAt: timestamp(row.created_at), createdBy: jsonValue(row.created_by) ?? null,
+    updatedAt: timestamp(row.updated_at), updatedBy: jsonValue(row.updated_by) ?? null,
     deletedAt: timestamp(row.deleted_at), deletedBy: jsonValue(row.deleted_by) ?? null,
   }
 }
 export function createAgreementReportRepository(db) {
   return {
+    async getArchived(id) {
+      const [[row]] = await db.execute('SELECT id, kind, number, snapshot, deleted_at FROM agreement_reports WHERE id = ? AND deleted_at IS NOT NULL', [id])
+      if (!row) return null
+      const snapshot = { ...jsonValue(row.snapshot) }
+      delete snapshot.equipmentEditHash
+      return { id: row.id, kind: row.kind, number: row.number, snapshot, deletedAt: timestamp(row.deleted_at) }
+    },
     async list() {
       const [rows] = await db.execute('SELECT * FROM agreement_reports ORDER BY created_at DESC, id DESC')
       const returns = new Map(rows.filter((row) => row.kind === 'return' && !row.deleted_at).map((row) => {

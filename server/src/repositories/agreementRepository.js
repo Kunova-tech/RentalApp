@@ -89,7 +89,7 @@ export function createAgreementRepository(db) {
         const [[row]] = await connection.execute(`SELECT snapshot FROM ${table} WHERE id = ? AND created_by = ?`, [id, userId])
         const stored = typeof row?.snapshot === 'string' ? JSON.parse(row.snapshot) : row?.snapshot
         if (stored?.equipmentEditHash === tokenHash(token)) {
-          await connection.execute(`UPDATE ${table} SET snapshot = ? WHERE id = ?`, [JSON.stringify(publicSnapshot(stored)), id])
+          await connection.execute(`UPDATE ${table} SET snapshot = ?, updated_at = updated_at WHERE id = ?`, [JSON.stringify(publicSnapshot(stored)), id])
         }
         await connection.commit()
       } catch (error) {
@@ -180,8 +180,9 @@ export function createAgreementRepository(db) {
         stage = 'save-report'
         const processIds = JSON.stringify(await agreementProcessIds(connection, savedDocument))
         if (existing[0]) {
-          await connection.execute('UPDATE agreement_reports SET number = ?, snapshot = ?, process_ids = ? WHERE id = ? AND deleted_at IS NULL',
-            [number, JSON.stringify(savedDocument), processIds, id])
+          await connection.execute(`UPDATE agreement_reports SET number = ?, snapshot = ?, process_ids = ?,
+            updated_at = CURRENT_TIMESTAMP(3), updated_by = ? WHERE id = ? AND deleted_at IS NULL`,
+            [number, JSON.stringify(savedDocument), processIds, JSON.stringify({ id: userId, name: user?.name || '' }), id])
         } else {
           await connection.execute(`INSERT INTO agreement_reports (id, kind, number, snapshot, process_ids, created_by, created_at)
             SELECT id, kind, number, ?, ?, ?, created_at FROM ${table} WHERE id = ?`,

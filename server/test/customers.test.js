@@ -174,7 +174,7 @@ test('schema upgrade preserves existing columns and becomes a no-op on subsequen
     if (sql === 'SHOW COLUMNS FROM customers') return [columns.map((Field) => ({ Field }))]
     if (sql === 'SHOW COLUMNS FROM machines') return [['status', 'price_per_month', 'availability_override', 'purchase_date', 'tes_no_prefix'].map((Field) => ({ Field }))]
     if (sql === 'SHOW COLUMNS FROM process_reports') return [[{ Field: 'deleted_by' }, { Field: 'process_number' }, { Field: 'process_label' }]]
-    if (sql === 'SHOW COLUMNS FROM agreement_reports') return [[{ Field: 'process_ids' }]]
+    if (sql === 'SHOW COLUMNS FROM agreement_reports') return [['process_ids', 'updated_at', 'updated_by'].map((Field) => ({ Field }))]
     if (sql === "SHOW TABLES LIKE 'machine_options'") return [[{ table: 'machine_options' }]]
     if (sql === 'SHOW COLUMNS FROM machine_options') return [[{ Field: 'kind' }, { Field: 'name' }, { Field: 'option_value' }]]
     if (sql === "SHOW COLUMNS FROM employees LIKE 'status'") return [[{ Field: 'status' }]]

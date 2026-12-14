@@ -7,5 +7,6 @@ async function request(path = '', options = {}) {
 
 export const agreementReportApi = {
   list: (signal) => request('', { signal }),
+  archived: (id, signal) => request(`/${encodeURIComponent(id)}`, { signal }),
   remove: (id) => request(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

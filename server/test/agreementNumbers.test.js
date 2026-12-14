@@ -29,7 +29,7 @@ function fixture(t) {
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(kind, number))`)
   sqlite.exec(`CREATE TABLE agreement_reports (id TEXT PRIMARY KEY, kind TEXT NOT NULL, number TEXT NOT NULL,
     snapshot TEXT NOT NULL, process_ids TEXT, created_by TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TEXT, deleted_by TEXT)`)
+    updated_at TEXT, updated_by TEXT, deleted_at TEXT, deleted_by TEXT)`)
   sqlite.exec('CREATE TABLE process_reports (id TEXT PRIMARY KEY, process_label TEXT)')
   const defaultsUpsert = (sql) => sql.replace(
     'ON DUPLICATE KEY UPDATE configuration = VALUES(configuration), updated_by = VALUES(updated_by)',
@@ -513,6 +513,8 @@ test('agreement reports persist both kinds, real totals and units, and the origi
   assert.equal(rows.length, 2)
   const rental = rows.find((row) => row.id === rentalId)
   assert.deepEqual(rental.createdBy, { id: 'employee-1', name: 'Creator' })
+  assert.deepEqual(rental.updatedBy, { id: 'employee-2', name: 'Editor' })
+  assert.ok(rental.updatedAt)
   assert.equal(rental.customer, 'Updated Company')
   assert.equal(rental.hireFrom, '2026-11-20')
   assert.equal(rental.hireTo, '2026-12-19')
@@ -628,6 +630,7 @@ test('agreement reports allow authorized deletion and keep the audit record', as
   })
   const path = `/api/agreement-reports/${id}`
   assert.equal((await request('/api/agreement-reports')).body.data.length, 1)
+  assert.equal((await request(path)).body.data, null)
   assert.equal((await request('/api/agreement-reports', 'POST')).status, 405)
   assert.equal((await request(path, 'PUT')).status, 405)
   assert.equal((await request(path, 'DELETE')).status, 403)
@@ -637,6 +640,7 @@ test('agreement reports allow authorized deletion and keep the audit record', as
   const [deleted] = (await request('/api/agreement-reports')).body.data
   assert.ok(deleted.deletedAt)
   assert.equal(deleted.deletedBy.id, 'real-user')
+  assert.deepEqual((await request(path)).body.data.snapshot, autoSnapshot)
   authenticated = false
   assert.equal((await request('/api/agreement-reports')).status, 401)
   assert.equal((await request(path, 'DELETE')).status, 401)
