@@ -1,6 +1,6 @@
 import { Children, Fragment, forwardRef, isValidElement, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckIcon, ChevronDownIcon } from './icons'
+import { CheckIcon, ChevronDownIcon, SearchIcon } from './icons'
 import { useAnchoredPopup } from '../hooks/useAnchoredPopup'
 import '../styles/Dropdown.css'
 import '../styles/Filter.css'
@@ -14,7 +14,7 @@ function readOptions(children) {
 }
 
 const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', options, children, placeholder,
-  onChange, onBlur, disabled, required, name, compact = false, filterIcon: FilterIcon, className = '', ...props }, ref) {
+  onChange, onBlur, disabled, required, name, compact = false, filterIcon: FilterIcon, className = '', search, ...props }, ref) {
   const generatedId = useId()
   const controlId = id || generatedId
   const listId = `${controlId}-options`
@@ -25,6 +25,10 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
   const chevronSize = compact ? 11 : FilterIcon ? 16 : 17
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const [query, setQuery] = useState('')
+  const searchRef = useRef(null)
+  const matches = (option, term) => !term || (typeof option.label === 'string' && option.label.toLowerCase().includes(term))
+  const term = query.trim().toLowerCase()
   const buttonRef = useRef(null)
   const rootRef = useRef(null)
   const menuRef = useRef(null)
@@ -33,6 +37,10 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
   })
   const typeahead = useRef({ text: '', time: 0 })
   useImperativeHandle(ref, () => buttonRef.current)
+
+  useEffect(() => {
+    if (open && !disabled) searchRef.current?.focus({ preventScroll: true })
+  }, [open, disabled])
 
   useEffect(() => {
     if (!open) return
@@ -57,6 +65,7 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
 
   const show = () => {
     if (disabled) return
+    setQuery('')
     setActive(selected >= 0 && !choices[selected].disabled ? selected : choices.findIndex((option) => !option.disabled))
     setOpen(true)
   }
@@ -73,7 +82,7 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
     let next = active
     for (let count = 0; count < choices.length; count++) {
       next = (next + direction + choices.length) % choices.length
-      if (!choices[next].disabled) { setActive(next); break }
+      if (!choices[next].disabled && matches(choices[next], term)) { setActive(next); break }
     }
   }
   return <div ref={rootRef} className={`dropdown${open && !disabled ? ' dropdown--open' : ''}${FilterIcon ? ' filter-dropdown' : ''}`}>
@@ -83,7 +92,11 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
       aria-required={required || undefined} aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
       className={`dropdown__trigger${compact ? ' dropdown__trigger--compact' : ''}${!currentValue ? ' dropdown__trigger--placeholder' : ''} ${className}`}
       onClick={() => open ? setOpen(false) : show()}
-      onBlur={(event) => { setOpen(false); onBlur?.(event) }}
+      onBlur={(event) => {
+        if (search && menuRef.current?.contains(event.relatedTarget)) return
+        setOpen(false)
+        onBlur?.(event)
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false) }
         else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -114,15 +127,48 @@ const Dropdown = forwardRef(function Dropdown({ id, value, defaultValue = '', op
       </span>
       <ChevronDownIcon width={chevronSize} height={chevronSize} />
     </button>
-    {open && !disabled && createPortal(<div ref={originRef} className="anchored-popup"><div ref={menuRef} id={listId} role="listbox" aria-labelledby={controlId}
-      className={compact ? 'dropdown__menu dropdown__menu--compact' : 'dropdown__menu'} style={position} onMouseDown={(event) => event.preventDefault()}>
-      {choices.map((option, index) => <div key={option.value} id={`${listId}-${index}`} data-index={index}
+    {open && !disabled && createPortal(<div ref={originRef} className="anchored-popup"><div ref={menuRef}
+      className={compact ? 'dropdown__menu dropdown__menu--compact' : 'dropdown__menu'} style={position}
+      onMouseDown={(event) => { if (event.target !== searchRef.current) event.preventDefault() }}>
+      {search && <div className="dropdown__search-field">
+        <SearchIcon width={16} height={16} aria-hidden="true" />
+        <input ref={searchRef} className="dropdown__search" type="search" autoComplete="off"
+        role="combobox" aria-expanded="true" aria-autocomplete="list"
+        aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+        aria-label={search.placeholder} placeholder={search.placeholder} aria-controls={listId}
+        value={query} onChange={(event) => {
+          setQuery(event.target.value)
+          const nextTerm = event.target.value.trim().toLowerCase()
+          setActive(choices.findIndex((option) => !option.disabled && matches(option, nextTerm)))
+        }}
+        onBlur={(event) => { if (event.relatedTarget !== buttonRef.current) setOpen(false) }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(false)
+            buttonRef.current?.focus({ preventScroll: true })
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            move(event.key === 'ArrowDown' ? 1 : -1)
+          } else if (event.key === 'Enter') {
+            event.preventDefault()
+            choose(active)
+          }
+        }} />
+      </div>}
+      <div id={listId} role="listbox" aria-labelledby={controlId}>
+      {choices.map((option, index) => matches(option, term) && <div key={option.value} id={`${listId}-${index}`} data-index={index}
         role="option" aria-selected={index === selected} aria-disabled={option.disabled || undefined}
         className={`dropdown__option${index === active ? ' dropdown__option--active' : ''}`}
         onPointerMove={() => { if (!option.disabled) setActive(index) }} onClick={() => choose(index)}>
         <span>{option.label}{option.description && <small className="dropdown__description">{option.description}</small>}</span>
         {index === selected && <CheckIcon width={17} height={17} />}
       </div>)}
+      </div>
+      {search && term && !choices.some((option) => matches(option, term)) &&
+        <div className="dropdown__empty" role="status">{search.empty}</div>}
     </div></div>, document.body)}
   </div>
 })
