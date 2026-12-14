@@ -187,7 +187,7 @@ export default function MachinePage() {
         { label: t('row.view'), icon: EyeIcon, onClick: () => {
           if (!mutation.current) setViewing({ id: m.id, editing: false, opened: Date.now() })
         } },
-        canView && { label: t('machine.serviceHistory'), icon: WrenchIcon, onClick: () => setServiceMachine(m) },
+        canCreate && { label: t('machine.serviceHistory'), icon: WrenchIcon, onClick: () => setServiceMachine(m) },
         canEdit && { label: t('row.edit'), icon: PencilIcon, onClick: () => {
           if (!mutation.current) setViewing({ id: m.id, editing: true, opened: Date.now() })
         } },
@@ -263,7 +263,7 @@ export default function MachinePage() {
         machine={viewed} machines={machines} startEditing={canEdit && viewing.editing}
         onClose={() => setViewing(null)} onSave={canEdit ? (values) => updateMachine(viewing.id, values) : undefined}
       />}
-      {canView && serviceMachine && <MachineServiceHistoryPanel
+      {canCreate && serviceMachine && <MachineServiceHistoryPanel
         key={serviceMachine.id} machine={serviceMachine} onClose={() => setServiceMachine(null)}
         onSaved={() => {
           setServiceMachine(null)

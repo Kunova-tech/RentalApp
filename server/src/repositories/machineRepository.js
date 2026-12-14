@@ -26,6 +26,19 @@ export function createMachineRepository(db) {
         SELECT id, ?, ? FROM machines WHERE id = ? AND deleted_at IS NULL`, [date, remark, id])
       return result.affectedRows ? { id: result.insertId, date, remark } : null
     },
+    async updateServiceRecord(id, recordId, date, remark) {
+      const [result] = await db.execute(`UPDATE machine_service_history AS history
+        JOIN machines ON machines.id = history.machine_id
+        SET history.service_date = ?, history.remark = ?
+        WHERE history.machine_id = ? AND history.id = ? AND machines.deleted_at IS NULL`, [date, remark, id, recordId])
+      return result.affectedRows ? { id: recordId, date, remark } : null
+    },
+    async removeServiceRecord(id, recordId) {
+      const [result] = await db.execute(`DELETE history FROM machine_service_history AS history
+        JOIN machines ON machines.id = history.machine_id
+        WHERE history.machine_id = ? AND history.id = ? AND machines.deleted_at IS NULL`, [id, recordId])
+      return result.affectedRows
+    },
     async changeAvailability(id, availability) {
       const [result] = await db.execute(`UPDATE machines SET availability_override = ? WHERE id = ? AND deleted_at IS NULL${availability ? NO_ACTIVE_RENTAL : ''}`, [availability, id])
       return result.affectedRows

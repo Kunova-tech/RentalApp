@@ -18,8 +18,18 @@ function validateAvailability(body) {
   return body.availability === 'in_stock' ? null : body.availability
 }
 
+function serviceRecordValues(body) {
+  const date = body?.date
+  const remark = typeof body?.remark === 'string' ? body.remark.trim() : ''
+  if (!validDateOnly(date) || !remark || remark.length > 1000) {
+    throw Object.assign(new Error('Enter a valid service date and a remark of up to 1,000 characters.'), { status: 400 })
+  }
+  return [date, remark]
+}
+
 export function createMachineService(repository) {
   const notFound = () => Object.assign(new Error('Machine not found.'), { status: 404 })
+  const serviceNotFound = () => Object.assign(new Error('Service record not found.'), { status: 404 })
   const get = async (id, activeOnly = true) => {
     const row = await repository.find(id, activeOnly)
     if (!row) throw notFound()
@@ -39,14 +49,17 @@ export function createMachineService(repository) {
       return history
     },
     async addServiceRecord(id, body) {
-      const date = body?.date
-      const remark = typeof body?.remark === 'string' ? body.remark.trim() : ''
-      if (!validDateOnly(date) || !remark || remark.length > 1000) {
-        throw Object.assign(new Error('Enter a valid service date and a remark of up to 1,000 characters.'), { status: 400 })
-      }
-      const record = await repository.addServiceRecord(id, date, remark)
+      const record = await repository.addServiceRecord(id, ...serviceRecordValues(body))
       if (!record) throw notFound()
       return record
+    },
+    async updateServiceRecord(id, recordId, body) {
+      const record = await repository.updateServiceRecord(id, recordId, ...serviceRecordValues(body))
+      if (!record) throw serviceNotFound()
+      return record
+    },
+    async removeServiceRecord(id, recordId) {
+      if (!await repository.removeServiceRecord(id, recordId)) throw serviceNotFound()
     },
     async changeAvailability(id, body) {
       const availability = validateAvailability(body)

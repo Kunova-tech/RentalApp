@@ -33,7 +33,7 @@ function fixture(t, steps, permissions = DEFAULT_PERMISSIONS) {
   })
 }
 
-test('Machine View can add and read service records with a date and remark', async (t) => {
+test('Machine Create can add service records and Machine View can read them', async (t) => {
   const record = { id: 3, date: '2026-12-10', remark: 'Changed engine oil' }
   const request = fixture(t, [
     { sql: /LEFT JOIN machine_service_history/, params: [1], result: [{ id: null, date: null, remark: null }] },
@@ -41,7 +41,7 @@ test('Machine View can add and read service records with a date and remark', asy
     { sql: /ORDER BY history.service_date DESC, history.id DESC/, params: [1], result: [record] },
     { sql: /LEFT JOIN machine_service_history/, params: [2], result: [] },
     { sql: /INSERT INTO machine_service_history/, params: [record.date, record.remark, 2], result: { affectedRows: 0 } },
-  ], { machine: 'view' })
+  ], { machine: ['view', 'create'] })
   assert.deepEqual(await request('/1/service-history'), { status: 200, body: { data: [] } })
   assert.equal((await request('/1/service-history', 'POST', { date: '2026-02-30', remark: record.remark })).status, 400)
   assert.equal((await request('/1/service-history', 'POST', { date: record.date, remark: '   ' })).status, 400)
@@ -50,7 +50,42 @@ test('Machine View can add and read service records with a date and remark', asy
   assert.deepEqual(await request('/1/service-history'), { status: 200, body: { data: [record] } })
   assert.equal((await request('/2/service-history')).status, 404)
   assert.equal((await request('/2/service-history', 'POST', record)).status, 404)
+  assert.equal((await request('/1/service-history/3', 'PUT', record)).status, 403)
+  assert.equal((await request('/1/service-history/3', 'DELETE')).status, 403)
+})
+
+test('Machine View alone can read service history but cannot add records or machines', async (t) => {
+  const request = fixture(t, [
+    { sql: /LEFT JOIN machine_service_history/, params: [1], result: [{ id: null, date: null, remark: null }] },
+  ], { machine: 'view' })
+  assert.equal((await request('/1/service-history')).status, 200)
+  assert.equal((await request('/1/service-history', 'POST', { date: '2026-12-10', remark: 'Service' })).status, 403)
   assert.equal((await request('', 'POST', machine)).status, 403)
+})
+
+test('service records can be edited and deleted only under their own machine', async (t) => {
+  const record = { id: 3, date: '2026-12-10', remark: 'Changed filter' }
+  const request = fixture(t, [
+    { sql: /UPDATE machine_service_history[\s\S]+machines.deleted_at IS NULL/, params: [record.date, record.remark, 1, 3], result: { affectedRows: 1 } },
+    { sql: /UPDATE machine_service_history/, params: [record.date, record.remark, 2, 3], result: { affectedRows: 0 } },
+    { sql: /DELETE history FROM machine_service_history/, params: [2, 3], result: { affectedRows: 0 } },
+    { sql: /DELETE history FROM machine_service_history[\s\S]+machines.deleted_at IS NULL/, params: [1, 3], result: { affectedRows: 1 } },
+  ], { machine: ['view', 'edit', 'delete'] })
+  assert.equal((await request('/1/service-history/3', 'PUT', { ...record, remark: '' })).status, 400)
+  assert.deepEqual(await request('/1/service-history/3', 'PUT', record), { status: 200, body: { data: record } })
+  assert.equal((await request('/2/service-history/3', 'PUT', record)).status, 404)
+  assert.equal((await request('/2/service-history/3', 'DELETE')).status, 404)
+  assert.equal((await request('/1/service-history/3', 'DELETE')).status, 204)
+})
+
+test('Machine Edit can update service records but cannot create or delete them', async (t) => {
+  const record = { id: 3, date: '2026-12-10', remark: 'Changed filter' }
+  const request = fixture(t, [
+    { sql: /UPDATE machine_service_history/, params: [record.date, record.remark, 1, 3], result: { affectedRows: 1 } },
+  ], { machine: ['view', 'edit'] })
+  assert.equal((await request('/1/service-history/3', 'PUT', record)).status, 200)
+  assert.equal((await request('/1/service-history', 'POST', record)).status, 403)
+  assert.equal((await request('/1/service-history/3', 'DELETE')).status, 403)
 })
 
 test('service history denies both reading and writing without Machine View', async (t) => {
